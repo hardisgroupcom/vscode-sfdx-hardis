@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [8.22.0] 2026-11-29
+
 - Promotion branches, Backpromote, Replacement Rules, Org Initialization, delta deployment with dependencies, the Apex Tests tab of Pull Requests and Unused PS Licenses are no longer labelled Beta
 - The **Import AI agent skills** command is removed from the menus: Cloudity Agentic Factory is now distributed as private plugins of your coding agent
 - Documentation Workbench: the AI provider settings use the new LLM API names of sfdx-hardis, and replace the former LangChain ones when you save (requires sfdx-hardis 8.28.0)
