@@ -213,16 +213,6 @@ export class ExtraCommands {
         suggestedTopic: "help",
         keywords: ["cache", "troubleshooting"],
       },
-      {
-        id: "hardis:project:skills:import",
-        label: t("importAiSkills"),
-        tooltip: t("importAiSkillsTooltip"),
-        command: "sf hardis:project:skills:import",
-        requiresProject: false,
-        helpUrl: DOCSITE_URL + "/hardis/project/skills/import/",
-        suggestedTopic: "nerdy-stuff",
-        keywords: ["Claude Code", "skills", "agents", "AI"],
-      },
     ];
   }
 

@@ -1677,8 +1677,6 @@
   "iAlreadyHaveToken": "J'ai déjà un jeton",
   "ignore": "Ignore",
   "imageFilesOnly": "Fichiers image uniquement",
-  "importAiSkills": "Importer des skills d'agent IA",
-  "importAiSkillsTooltip": "Importe des skills, agents et règles Claude Code depuis un dépôt git vers le projet",
   "importDataToOrgWithSfdmu": "Importer des données dans l'org avec SFDMU",
   "importDataTooltip": "Importer des données dans l'org depuis les fichiers du projet",
   "importFilesIntoOrg": "Importer des fichiers dans l'org",
