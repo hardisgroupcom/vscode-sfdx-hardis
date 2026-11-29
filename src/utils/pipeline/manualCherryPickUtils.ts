@@ -15,7 +15,7 @@ import {
 } from "./promotionBranchUtils";
 
 /**
- * Manual cherry-picks (sfdx-hardis `detectManualCherryPicks`, Beta): what the DevOps Pipeline asks
+ * Manual cherry-picks (sfdx-hardis `detectManualCherryPicks`): what the DevOps Pipeline asks
  * the CLI. The detection itself lives in sfdx-hardis only: the extension runs
  * `sf hardis:project:promotion:list-candidates --json` once per promotion step, in parallel, and
  * places the answer (applyManualCherryPicks in promotionBranchUtils.ts).

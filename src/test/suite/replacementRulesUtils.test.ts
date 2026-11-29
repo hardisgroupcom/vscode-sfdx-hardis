@@ -586,7 +586,7 @@ suite("Replacement Rules panel", () => {
     );
     assert.strictEqual(
       loadLocale("en").replacementRulesTitle,
-      "Replacement Rules (Beta)",
+      "Replacement Rules",
     );
   });
 

@@ -809,7 +809,7 @@ export class HardisCommandsProvider implements vscode.TreeDataProvider<CommandTr
           },
           {
             id: "hardis:org:diagnose:unusedlicenses",
-            label: t("unusedPsLicensesBeta"),
+            label: t("unusedPsLicenses"),
             tooltip: t("unusedPsLicensesTooltip"),
             command: "sf hardis:org:diagnose:unusedlicenses",
             helpUrl: DOCSITE_URL + "/hardis/org/diagnose/unusedlicenses/",

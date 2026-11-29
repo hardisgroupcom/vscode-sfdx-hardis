@@ -653,7 +653,7 @@ export function enforceSinglePlacePerPullRequest(
 }
 
 /**
- * Manual cherry-picks (sfdx-hardis `detectManualCherryPicks`, Beta): User Stories that reached the
+ * Manual cherry-picks (sfdx-hardis `detectManualCherryPicks`): User Stories that reached the
  * next major branch through a cherry-pick made by hand rather than a promotion branch. The CLI is
  * the only engine (hardis:project:promotion:list-candidates); the extension only places what it
  * answers, one result per promotion step.
