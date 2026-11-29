@@ -142,7 +142,7 @@ function fakeDeps(overrides: Partial<ManualCherryPickDeps> = {}): {
 }
 
 suite("manual cherry-picks (detectManualCherryPicks)", () => {
-  test("is a Beta setting of the Danger Zone, at project level, next to enablePromotionBranches", () => {
+  test("is a setting of the Danger Zone, at project level, next to enablePromotionBranches", () => {
     const field = SfdxHardisConfigHelper.CONFIGURABLE_FIELDS.find(
       (entry) => entry.name === "detectManualCherryPicks",
     );
@@ -170,7 +170,7 @@ suite("manual cherry-picks (detectManualCherryPicks)", () => {
     const property = schema.properties.detectManualCherryPicks;
     assert.strictEqual(property?.type, "boolean");
     assert.strictEqual(property?.default, false);
-    assert.ok(String(property?.title).includes("(Beta)"));
+    assert.ok(!String(property?.title).includes("(Beta)"));
   });
 
   test("needs both enablePromotionBranches and detectManualCherryPicks", () => {

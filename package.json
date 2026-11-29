@@ -413,7 +413,7 @@
       },
       {
         "command": "vscode-sfdx-hardis.showOrgInit",
-        "title": "SFDX Hardis: Org Initialization (Beta)",
+        "title": "SFDX Hardis: Org Initialization",
         "icon": "$(rocket)"
       },
       {
@@ -423,7 +423,7 @@
       },
       {
         "command": "vscode-sfdx-hardis.showReplacementRules",
-        "title": "SFDX Hardis: Replacement Rules (Beta)",
+        "title": "SFDX Hardis: Replacement Rules",
         "icon": "$(replace-all)"
       },
       {
@@ -447,7 +447,7 @@
       },
       {
         "command": "vscode-sfdx-hardis.showBackpromote",
-        "title": "SFDX Hardis: Backpromote (Beta)",
+        "title": "SFDX Hardis: Backpromote",
         "icon": "$(git-merge)"
       },
       {
