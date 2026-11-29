@@ -1677,8 +1677,6 @@
   "iAlreadyHaveToken": "トークンはすでに持っています",
   "ignore": "Ignore",
   "imageFilesOnly": "画像ファイルのみ",
-  "importAiSkills": "AI エージェントスキルをインポート",
-  "importAiSkillsTooltip": "Claude Code のスキル、エージェント、ルールを git リポジトリからプロジェクトにインポートします",
   "importDataToOrgWithSfdmu": "SFDMU を使って組織へデータをインポート",
   "importDataTooltip": "プロジェクトファイルから組織へデータをインポート",
   "importFilesIntoOrg": "組織にファイルをインポート",

@@ -1677,8 +1677,6 @@
   "iAlreadyHaveToken": "Mam już token",
   "ignore": "Ignore",
   "imageFilesOnly": "Tylko pliki graficzne",
-  "importAiSkills": "Importuj skille agentów AI",
-  "importAiSkillsTooltip": "Importuje skille, agentów i reguły Claude Code z repozytorium git do projektu",
   "importDataToOrgWithSfdmu": "Importuj dane do orga za pomocą SFDMU",
   "importDataTooltip": "Importuj dane do orga z plików projektu",
   "importFilesIntoOrg": "Importuj pliki do orga",
