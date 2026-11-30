@@ -1,101 +1,209 @@
 <!-- markdownlint-disable-next-line MD041 -->
-[![sfdx-hardis by Cloudity Banner](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/sfdx-hardis-banner.png)](https://sfdx-hardis.cloudity.com)
+[![SFDX Hardis for VS Code: the DevOps Pipeline, the Metadata Retriever and a Data Dictionary](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/vscode-extension-collage.png)](https://sfdx-hardis.cloudity.com)
 
-# SFDX Hardis for Visual Studio Code
+# SFDX Hardis for VS Code
+
+**Salesforce DevOps and everyday org work, free, from VS Code.**
+
+Find what changed in an org and retrieve it, document every object and Flow, move data between orgs, and publish your work through a complete CI/CD pipeline, with buttons. Open source by [Cloudity](https://cloudity.com/?ref=sfdxhardis): no license to buy, no sfdx-hardis server.
 
 <!-- The VS Code installs badge is hardcoded: no live badge service exposes the Marketplace install count anymore, so its value is refreshed by the daily Pull Request of .github/workflows/update-badges.yml -->
 
 [![Visual Studio Marketplace Version](https://img.shields.io/github/v/release/hardisgroupcom/vscode-sfdx-hardis?label=VS%20Marketplace&color=blue)](https://marketplace.visualstudio.com/items?itemName=NicolasVuillamy.vscode-sfdx-hardis)
 [![Visual Studio Marketplace Installs](https://img.shields.io/badge/VS%20Code%20installs-15.7k-blue)](https://marketplace.visualstudio.com/items?itemName=NicolasVuillamy.vscode-sfdx-hardis)
 [![Open VSX Downloads](https://img.shields.io/open-vsx/dt/NicolasVuillamy/vscode-sfdx-hardis?label=Open%20VSX%20installs)](https://open-vsx.org/extension/NicolasVuillamy/vscode-sfdx-hardis)
-[![Tests](https://img.shields.io/github/actions/workflow/status/hardisgroupcom/vscode-sfdx-hardis/test.yml?branch=main&label=Tests)](https://github.com/hardisgroupcom/vscode-sfdx-hardis/actions/workflows/test.yml)
-[![Mega-Linter](https://img.shields.io/github/actions/workflow/status/hardisgroupcom/vscode-sfdx-hardis/mega-linter.yml?branch=main&label=Mega-Linter)](https://megalinter.io)
+[![sfdx-hardis npm downloads a month](https://img.shields.io/npm/dm/sfdx-hardis?label=npm%20downloads%20a%20month&color=blue)](https://www.npmjs.com/package/sfdx-hardis)
+[![sfdx-hardis GitHub stars](https://img.shields.io/github/stars/hardisgroupcom/sfdx-hardis?label=GitHub%20stars)](https://github.com/hardisgroupcom/sfdx-hardis/stargazers/)
+[![sfdx-hardis contributors](https://img.shields.io/github/contributors/hardisgroupcom/sfdx-hardis?label=contributors&color=blue)](https://github.com/hardisgroupcom/sfdx-hardis/graphs/contributors)
 [![License](https://img.shields.io/github/license/hardisgroupcom/vscode-sfdx-hardis)](https://github.com/hardisgroupcom/vscode-sfdx-hardis/blob/main/LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/hardisgroupcom/vscode-sfdx-hardis?label=Star)](https://github.com/hardisgroupcom/vscode-sfdx-hardis/stargazers/)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat)](https://makeapullrequest.com)
 
-> **The complete Salesforce DX toolkit - for everyone.**
-> A click-driven UI on top of the [sfdx-hardis](https://sfdx-hardis.cloudity.com/) CLI: deliver Salesforce projects with a state-of-the-art DevOps pipeline, monitor your orgs, generate AI-assisted documentation, and run hundreds of productivity commands - **without having to learn Salesforce DX or Git first**.
+[**Install**](#install) · [**Documentation**](https://sfdx-hardis.cloudity.com/vscode-extension/) · [**Free course**](#learn-by-doing) · [**Watch the walkthrough**](https://www.youtube.com/watch?v=t8jT6IPd9n4)
 
-Built and maintained by [**Cloudity**](https://cloudity.com/?ref=sfdxhardis) and the Trailblazer Community. Free, Open Source (AGPL-3.0), and **commercial use allowed**.
-
-[▶ Watch the **sfdx-hardis v7 walkthrough**](https://www.youtube.com/watch?v=t8jT6IPd9n4) · [▶ Watch the **Dreamforce session**](https://www.youtube.com/watch?v=o0Mm9F07UFs) · [📖 Online documentation](https://sfdx-hardis.cloudity.com/)
+| Work faster in any org                                                                                                                                                    | Deliver with a CI/CD pipeline                                                                                                                                   |
+|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| ![Metadata Retriever](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/vscode-guide/metadata-retriever.png)                                      | ![DevOps Pipeline](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/vscode-guide/devops-pipeline.png)                                  |
+| See what changed in an org and who changed it, retrieve it, document it, move its data. No CI/CD project needed.<br>[**Work faster in any org**](#work-faster-in-any-org) | Admins publish with clicks, the CI checks every Pull Request and deploys after the merge.<br>[**Deliver with a CI/CD pipeline**](#deliver-with-a-cicd-pipeline) |
 
 ---
 
-## Table of contents
+## Work faster in any org
 
-- [Why VS Code SFDX Hardis?](#why-vs-code-sfdx-hardis)
-- [Who is it for?](#who-is-it-for)
-- [Installation](#installation)
-- [Learn by doing](#learn-by-doing)
-- [Feature tour](#feature-tour)
-  - [Unified Welcome panel](#unified-welcome-panel)
-  - [Orgs Manager](#orgs-manager)
-  - [DevOps Pipeline (CI/CD)](#devops-pipeline-cicd)
-  - [User Story workflow](#user-story-workflow)
-  - [Promotion branches](#promotion-branches)
-  - [Backpromote](#backpromote)
-  - [Metadata Retriever](#metadata-retriever)
-  - [Metadata Dependencies](#metadata-dependencies)
-  - [Data Workbench (SFDMU)](#data-workbench-sfdmu)
-  - [Files Workbench](#files-workbench)
-  - [Documentation Workbench](#documentation-workbench)
-  - [Org Monitoring](#org-monitoring)
-  - [Monitoring Config Workbench](#monitoring-config-workbench)
-  - [Pipeline Settings](#pipeline-settings)
-  - [Installed Packages Manager](#installed-packages-manager)
-  - [Run Anonymous Apex & Apex Debugger](#run-anonymous-apex--apex-debugger)
-  - [Flow Visual Git Diff](#flow-visual-git-diff)
-  - [Productivity commands](#productivity-commands)
-  - [AI assistance](#ai-assistance)
-- [Commands tree & status panels](#commands-tree--status-panels)
-- [Per-org VS Code colors](#per-org-vs-code-colors)
-- [Multi-language UI](#multi-language-ui)
-- [Customize the extension](#customize-the-extension)
-  - [Custom commands](#custom-commands)
-  - [Custom plugins](#custom-plugins)
-- [Articles & talks](#articles--talks)
-- [Open Source dependencies](#open-source-dependencies)
-- [Telemetry & privacy](#telemetry--privacy)
-- [Who we are](#who-we-are)
+Not using sfdx-hardis for CI/CD? Install the extension anyway: its workbenches work with any pipeline, or none.
+
+### Metadata Retriever
+
+It replaces the Org Browser: see what changed in your org, who changed it and when, then retrieve only what you pick into your project. Filter by type, name, author, date or package, or search a whole group of types at once with a preset, yours or one of the defaults.
+
+![Metadata Retriever](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/metadata-retriever.gif)
+
+[Metadata Retriever guide](https://sfdx-hardis.cloudity.com/vscode-extension-metadata-retriever/)
+
+### Data Dictionary and project documentation
+
+The **Data Dictionary** is an Excel workbook of your org: one index sheet with every object, then one sheet per object with each field, its type, its picklist values, its formula.
+The **project documentation** is a site where every Flow, Object, Profile and Apex class is explained by AI, with the visual history of each Flow. Host it on your own servers, on GitHub or GitLab Pages, on Cloudflare or on Confluence.
+
+| Data Dictionary                                                                                                                | Project documentation                                                                                                         |
+|--------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------|
+| ![Data Dictionary](https://github.com/hardisgroupcom/vscode-sfdx-hardis/raw/main/docs/assets/images/data-dictionary-index.png) | ![Project documentation](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/project-documentation.gif) |
+
+[Data Dictionary](https://sfdx-hardis.cloudity.com/hardis/doc/data-dictionary/) · [Project documentation](https://sfdx-hardis.cloudity.com/salesforce-project-documentation/)
+
+### Orgs Manager and org colors
+
+Connect an org, reconnect an expired session, pick the default org, forget the orgs you no longer need.
+VS Code takes the color of the default org, so you never mistake production for a sandbox: red for production, orange for the major orgs, green for a dev sandbox, cyan for a scratch org.
+
+![Orgs Manager](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/orgs-manager.gif)
+
+[Orgs Manager guide](https://sfdx-hardis.cloudity.com/vscode-extension-orgs-manager/) · [Org colors](https://sfdx-hardis.cloudity.com/vscode-extension-customize/) · [Watch the colors video](https://www.youtube.com/watch?v=6WU4rezC2GM)
+
+### Metadata Dependencies, Data and Files Workbenches
+
+See what uses a field, or what a Flow uses, before you change it. Move records between orgs with [SFDMU](https://github.com/forcedotcom/SFDX-Data-Move-Utility), and files and attachments, without writing a script.
+
+| Metadata Dependencies                                                                                                         | Data Workbench                                                                                                  | Files Workbench                                                                                                   |
+|-------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
+| ![Metadata Dependencies](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/metadata-dependencies.gif) | ![Data Workbench](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/data-workbench.gif) | ![Files Workbench](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/files-workbench.gif) |
+| [Guide](https://sfdx-hardis.cloudity.com/vscode-extension-metadata-dependencies/)                                             | [Guide](https://sfdx-hardis.cloudity.com/vscode-extension-data-workbench/)                                      | [Guide](https://sfdx-hardis.cloudity.com/vscode-extension-files-workbench/)                                       |
+
+### And more
+
+- **200+ commands** in themed menus, each with a link to its documentation: [freeze users during a deployment](https://sfdx-hardis.cloudity.com/hardis/org/user/freeze/), [purge old Flow versions](https://sfdx-hardis.cloudity.com/hardis/org/purge/flow/), [reactivate the `.invalid` emails of a sandbox](https://sfdx-hardis.cloudity.com/hardis/org/user/activateinvalid/), [detect legacy API usage](https://sfdx-hardis.cloudity.com/hardis/org/diagnose/legacyapi/)...
+- **Anonymous Apex and the Apex debugger**: run anonymous Apex as in the Developer Console, replay debug, checkpoints, log tailing.
+- **[Flow visual git diff](https://sfdx-hardis.cloudity.com/salesforce-deployment-agent-flow-visual-git-diff/)**: two versions of a Flow, side by side, as diagrams.
+- **Installed Packages**: list, install and update packages, and add them to the CI/CD pipeline.
+- **[Deployment errors explained](https://sfdx-hardis.cloudity.com/salesforce-deployment-agent-home/)**: a tip for each known error, and an AI answer for the others if you turn AI on.
+- **AI, if you want it**: Agentforce, OpenAI, Anthropic, Gemini or Ollama, on your own account. See [AI setup](https://sfdx-hardis.cloudity.com/salesforce-ai-setup/).
+- **Side bar**: the Commands, Status and Plugins views. Plugins checks that every CLI dependency is installed and up to date.
+- **Nine languages**: English, French, Spanish, German, Italian, Dutch, Polish, Japanese and Brazilian Portuguese.
 
 ---
 
-## Why VS Code SFDX Hardis?
+## Deliver with a CI/CD pipeline
 
-Salesforce DX is powerful, but you have to glue together dozens of `sf` commands, plugins, YAML files, and Git operations to ship a project safely. **VS Code SFDX Hardis turns that toolbox into an integrated workspace:**
+Admins publish from VS Code with clicks. The CI checks every Pull Request, deploys after the merge, runs the deployment actions and updates the tickets.
 
-- 🖱️ **Click, don't memorize** - every operation is a button with sensible defaults, tooltips, and contextual help.
-- 🚦 **CI/CD-ready from day one** - set up a complete [Salesforce CI/CD pipeline](https://sfdx-hardis.cloudity.com/salesforce-devops-home/) and visualize it inside VS Code.
-- 🩺 **Watch your orgs** - [monitor production and sandbox health](https://sfdx-hardis.cloudity.com/salesforce-monitoring-home/), security, and limits, with notifications to Slack, MS Teams, email, Jira, Grafana…
-- 📚 **AI-generated documentation** - turn your metadata into a browsable, diagram-rich knowledge base.
-- 🤝 **Native integrations** - GitHub, GitLab, Azure DevOps, Bitbucket, Gitea · Jira, Azure Boards, ServiceNow, Aha! · Slack, MS Teams, Email · OpenAI, Anthropic, Agentforce, Ollama…
+| Role                 | What you get                                                                                                                                                                                                            |
+|----------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Admins**           | Configure in Setup as usual, then publish from the VS Code extension. No Git command, no XML to edit. ([Contributor guide](https://sfdx-hardis.cloudity.com/salesforce-devops-use-home/))                               |
+| **Developers**       | The same buttons, or the 200+ commands behind them, from the terminal. Apex tests, code quality and Flow diffs on every Pull Request.                                                                                   |
+| **Release managers** | The DevOps Pipeline shows what is waiting at each step. Promotion branches, backpromote, release versions and DORA metrics. ([Release manager guide](https://sfdx-hardis.cloudity.com/salesforce-devops-release-home/)) |
+| **Project managers** | Tickets are updated with each deployment, and the Pull Request comments say what reached which org.                                                                                                                     |
+
+### DevOps Pipeline
+
+Every branch, org and Pull Request of the project on one screen, with what is waiting at each step. The Pipeline Settings panel configures it, tab by tab.
+
+![DevOps Pipeline](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/sfdx-hardis-pipeline-view.gif)
+
+[DevOps Pipeline guide](https://sfdx-hardis.cloudity.com/vscode-extension-devops-pipeline/) · [Pipeline Settings guide](https://sfdx-hardis.cloudity.com/vscode-extension-pipeline-settings/) · [Set up your pipeline](https://sfdx-hardis.cloudity.com/salesforce-devops-setup-home/)
+
+### User Stories with clicks
+
+Start a User Story, work in the org, then save and publish, without opening a terminal.
+
+| New User Story                                                                                                       | Retrieve and commit                                                                                                            | Save and publish                                                                                                        |
+|----------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------|
+| ![New User Story](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/new-user-story-2026.gif) | ![Retrieve and commit](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/retrieve-and-commit-2026.gif) | ![Save and publish](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/save-publish-pr-2026.gif) |
+| [Start a User Story](https://sfdx-hardis.cloudity.com/hardis/work/new/)                                              | [Retrieve what you changed](https://sfdx-hardis.cloudity.com/hardis/scratch/pull/)                                             | [Save and publish](https://sfdx-hardis.cloudity.com/hardis/work/save/)                                                  |
+
+### Pull Requests and DORA metrics
+
+Find any Pull Request of the project, then read its validation, deployments, deployment actions, tickets and files in one window. The DORA metrics panel measures each major org from what your git provider already knows: no org login, no data export.
+
+| Pull Request window                                                                                                                            | DORA metrics                                                                                                      |
+|------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
+| ![Pull Request window](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/vscode-guide/pipeline-pr-view-validation.png) | ![DORA metrics](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/dora-metrics-panel.png) |
+| [Find and open any Pull Request](https://sfdx-hardis.cloudity.com/vscode-extension-devops-pipeline/#find-and-open-any-pull-request)            | [DORA metrics](https://sfdx-hardis.cloudity.com/hardis/doc/salesforce-devops-dora-report/)                        |
+
+### Deployment actions and replacement rules
+
+**Deployment actions** are the steps around a deployment, declared once on the Pull Request: load records, run an Apex script, publish an Experience Cloud site, schedule a batch, or remind someone to activate a setting. They run in every org the work reaches, once per org.
+**Replacement rules** change the metadata right before each deployment, for the org it goes to: the endpoint of a Named Credential, the sender of an email alert, the XML elements production does not know yet. Git keeps one version of each file.
+
+| Deployment actions                                                                                                                         | Replacement rules                                                                                                           |
+|--------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
+| ![Deployment actions](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/vscode-guide/pipeline-pr-actions-list.png) | ![Replacement rules](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/replacement-rules-panel.png) |
+| [Deployment actions](https://sfdx-hardis.cloudity.com/salesforce-devops-work-on-user-story-deployment-actions/)                            | [Replacement rules](https://sfdx-hardis.cloudity.com/salesforce-devops-config-replacement-rules/)                           |
+
+### Promotion branches and backpromote
+
+**Promotion branches** ship the User Stories business signed off without waiting for the rest: tick them in a branch window of the DevOps Pipeline, click **Create promotion**, and the jobs deploy them with their deployment actions, Apex test classes and tickets.
+**Backpromote** deploys into your developer sandbox what your teammates merged in the parent branch. For each item that differs, choose Overwrite, Keep org version or Merge.
+
+| Promotion branches                                                                                                          | Backpromote                                                                                                     |
+|-----------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
+| ![Create a promotion](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/promotion-branch-modal.png) | ![Backpromote panel](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/backpromote.png) |
+| [Promotion branches](https://sfdx-hardis.cloudity.com/salesforce-devops-promotion-branches/)                                | [Backpromote](https://sfdx-hardis.cloudity.com/salesforce-devops-backpromote/)                                  |
+
+### Development orgs, scratch org pool and org initialization
+
+- **[Dev orgs](https://sfdx-hardis.cloudity.com/salesforce-devops-dev-orgs/)**: the DevOps Pipeline shows the sandboxes and scratch orgs of the team, and how many merged Pull Requests each one misses.
+- **[Scratch org pool](https://sfdx-hardis.cloudity.com/salesforce-devops-setup-scratch-org-pool/)**: scratch orgs created during the night, taken in seconds by a job or a developer.
+- **[Org initialization](https://sfdx-hardis.cloudity.com/salesforce-devops-org-initialization/)**: packages, sources, permission sets, Apex scripts and test data in a new org, in the order your project defines.
+
+| Dev orgs                                                                                                     | Scratch org pool                                                                                                          |
+|--------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------|
+| ![Dev orgs](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/dev-orgs-pipeline.png) | ![Scratch org pool](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/scratch-org-pool-panel.png) |
+
+### Your coding agent drives the pipeline too
+
+Everything an admin does with a click, a coding agent can do with a command. Same pipeline, same checks, same Pull Request review.
+
+- **170+ commands with `--agent`**: no prompt, a clear error naming the missing flag, short outputs that save tokens.
+- **Base skills** for Claude Code, GitHub Copilot, Codex, Gemini and Cursor: start a User Story, then publish it.
+- **Ask your org history**: the monitoring repository explains itself to agents, so they answer what changed, when, and through which Pull Request.
+
+[Agentic engineering with sfdx-hardis](https://sfdx-hardis.cloudity.com/salesforce-agentic-automation/)
+
+### Org monitoring
+
+Know what changed in production, and what will break next. A daily metadata backup in Git shows every change and who made it. 30+ checks warn you before a release update, a retired API version or an expiring login method breaks an integration. Grafana dashboards, alerts in Slack or Teams, and no CI/CD project needed.
+
+![Org Monitoring](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/org-monitoring.gif)
+
+[Monitor your orgs](https://sfdx-hardis.cloudity.com/salesforce-monitoring-home/) · [What will break](https://sfdx-hardis.cloudity.com/salesforce-monitoring-what-will-break/)
+
+### It runs on the tools you already have
+
+sfdx-hardis has no server of its own. Your Git platform keeps the code, your CI runners deploy it, your ticketing and chat tools get the news.
+
+- **Git platforms and CI**: GitHub, GitLab, Azure DevOps, Bitbucket, Gitea, Jenkins
+- **Tickets**: Jira, Azure Boards, ServiceNow, Aha!, any other tool
+- **Notifications**: Slack, Microsoft Teams, Google Chat, Email, Grafana
+- **AI, if you want it**: Agentforce, OpenAI, Anthropic, Gemini, Ollama
+- **Documentation hosting**: your own servers, GitHub or GitLab Pages, Cloudflare, Confluence
 
 ![Native integrations](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/integrations.png)
 
+### The same workflow as a SaaS DevOps platform, without the platform
+
+|                                    | Typical SaaS DevOps platform                         | sfdx-hardis                                 |
+|------------------------------------|------------------------------------------------------|---------------------------------------------|
+| **Price**                          | 250+ EUR per contributor per month                   | Free and open source                        |
+| **Where your metadata goes**       | The vendor's cloud                                   | Your Git platform only                      |
+| **Security and compliance review** | A new vendor, contract and data processing agreement | Nothing new: it runs in your CI             |
+| **If you stop using it**           | The pipeline goes with the subscription              | Plain Git branches and YAML, still yours    |
+| **Admins without command line**    | Yes                                                  | Yes, from the VS Code extension             |
+| **Coding agents**                  | Depends on the vendor                                | 170+ commands with --agent, and base skills |
+| **Someone to call**                | The vendor's support                                 | Cloudity, the maintainers                   |
+
 ---
 
-## Who is it for?
+## Install
 
-| Role                                | What you get                                                                                                                             |
-|-------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|
-| **Salesforce Consultants / Admins** | A guided, Git-free UI to build user stories, pull changes, and publish work without touching the command line.                           |
-| **Developers**                      | Power-user shortcuts: anonymous Apex runner, debugger, delta deployment simulation, project cleaning, Flow git diff, package management. |
-| **Release Managers / Architects**   | A visual pipeline, deployment simulation, branch-strategy diagrams, and full org monitoring with notifications.                          |
-| **CTOs / Project sponsors**         | Open-Source tooling that standardizes DevOps across teams and makes Salesforce delivery auditable.                                       |
+1. Install [Visual Studio Code](https://code.visualstudio.com/), or any VS Code-compatible IDE (see below).
+2. Install the [**SFDX Hardis** extension](https://marketplace.visualstudio.com/items?itemName=NicolasVuillamy.vscode-sfdx-hardis), or get it from [Open VSX](https://open-vsx.org/extension/NicolasVuillamy/vscode-sfdx-hardis).
+3. Click the **Hardis** icon in the Activity Bar, then **Install dependencies**: the extension installs and updates everything for you (`@salesforce/cli`, `sfdx-hardis`, SFDMU, sfdx-git-delta, Browserforce...).
 
----
+![Install dependencies](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/install-dependencies-highlight.png)
 
-## Installation
-
-1. Install [Visual Studio Code](https://code.visualstudio.com/) (or any VS Code-compatible IDE, see below).
-2. Install the [**SFDX Hardis** extension](https://marketplace.visualstudio.com/items?itemName=NicolasVuillamy.vscode-sfdx-hardis) (or from [Open VSX](https://open-vsx.org/extension/NicolasVuillamy/vscode-sfdx-hardis)).
-3. Click the **Hardis** icon in the VS Code Activity Bar, then **Install dependencies** - the extension installs and updates everything for you (`@salesforce/cli`, `sfdx-hardis`, SFDMU, sfdx-git-delta, Browserforce…).
+[![Installation tutorial](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/play-install-tuto.png)](https://www.youtube.com/watch?v=LA8m-t7CjHA)
 
 ### Works in every VS Code-compatible IDE
 
-SFDX Hardis is published on both the Visual Studio Marketplace and the [Open VSX Registry](https://open-vsx.org/extension/NicolasVuillamy/vscode-sfdx-hardis), so it is fully compatible with every VS Code-based IDE, on desktop or in the browser:
+SFDX Hardis is published on the Visual Studio Marketplace and on the [Open VSX Registry](https://open-vsx.org/extension/NicolasVuillamy/vscode-sfdx-hardis), so it runs in every VS Code-based IDE, on desktop or in the browser:
 
 |                                                                                                                                                        | IDE                                                                                                              | Install from                                                                                                        |
 |:-------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
@@ -106,10 +214,6 @@ SFDX Hardis is published on both the Visual Studio Marketplace and the [Open VSX
 | <img src="https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/ide-vscodium.png" alt="VSCodium" height="48"/>                     | [VSCodium](https://vscodium.com/) and other VS Code forks                                                        | [Open VSX](https://open-vsx.org/extension/NicolasVuillamy/vscode-sfdx-hardis)                                       |
 
 The only requirement is the same as for VS Code: the IDE must be able to run the Salesforce CLI (Agentforce Vibes IDE ships it preinstalled).
-
-![Install dependencies](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/install-dependencies-highlight.png)
-
-[![Installation tutorial](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/play-install-tuto.png)](https://www.youtube.com/watch?v=LA8m-t7CjHA)
 
 ---
 
@@ -125,261 +229,30 @@ The only requirement is the same as for VS Code: the IDE must be able to run the
 
 <!-- training-links:end -->
 
-## Feature tour
-
-### Unified Welcome panel
-
-A single dashboard that gives one-click access to every workbench, with localized labels, light/dark theme switching, and your favorite custom menus pinned alongside the built-ins.
-
-![VS Code SFDX Hardis Welcome panel](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/welcome.png)
-
-### Orgs Manager
-
-Connect to new orgs, switch between sandboxes, scratch orgs and Dev Hubs, clean up stale authentications - all from one panel. Token and URL handling is performed safely by the sfdx-hardis CLI; nothing sensitive is ever displayed or logged.
-
-![Orgs Manager](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/orgs-manager.gif)
-
-### DevOps Pipeline (CI/CD)
-
-Visualize and manage your entire CI/CD pipeline inside VS Code: branches, environments, automated deployments, merge checks, delta deployment - everything in one screen.
-
-![DevOps Pipeline UI](https://sfdx-hardis.cloudity.com/assets/images/sfdx-hardis-pipeline-view.gif)
-
-The pipeline supports the major Git platforms out of the box: **GitHub, GitLab, Azure DevOps, Bitbucket, Gitea** - with [merge-request comments](https://sfdx-hardis.cloudity.com/salesforce-devops-handle-merge-request-results/), [Jira / Azure Boards / ServiceNow / Aha! integration](https://sfdx-hardis.cloudity.com/), and notifications to **Slack, MS Teams and Email**.
-
-### User Story workflow
-
-Designed for consultant profiles: **start a user story → work in the org → save & publish** without ever opening a terminal.
-
-| New user story                                                                                                       | Retrieve & commit                                                                                                              | Save & publish                                                                                                          |
-|----------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------|
-| ![New user story](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/new-user-story-2026.gif) | ![Retrieve and commit](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/retrieve-and-commit-2026.gif) | ![Save and publish](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/save-publish-pr-2026.gif) |
-
-- [Start a new user story](https://sfdx-hardis.cloudity.com/hardis/work/new/) - branches and configures everything for you.
-- [Pull from org](https://sfdx-hardis.cloudity.com/hardis/scratch/pull/) - retrieves only what you actually changed.
-- [Save / publish](https://sfdx-hardis.cloudity.com/hardis/work/save/) - cleans sources, commits, and opens the merge request.
-
-### Promotion branches
-
-Ship the approved User Stories of a branch without waiting for the rest of the window.
-Open a major branch in the DevOps Pipeline, tick the stories business signed off, and click **Create promotion**: the branch is assembled by cherry-pick, its Pull Request declares what it carries, and the deployment jobs give those stories their deployment actions, Apex test classes and tickets as if they had been merged directly.
-When a cherry-pick conflicts, the recommended answer commits every conflict at once and hands you a ready-to-paste prompt for your coding agent, which solves them all in a single pass.
-
-![Create a promotion from a branch window of the DevOps Pipeline](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/promotion-branch-modal.png)
-
-- [Promotion branches](https://sfdx-hardis.cloudity.com/salesforce-devops-promotion-branches/) - when to use one, how to assemble it, and what the jobs do with it.
-
-### Backpromote
-
-Deploy into your developer sandbox what your teammates merged in the parent branch since your last backpromote.
-The panel lists the merged Pull Requests, the metadata, the deletions and the deployment actions, and compares each item with your sandbox.
-For an item that differs, choose Overwrite, Keep org version or Merge. Merge opens the VS Code merge editor, and Merge all copies one prompt for your coding agent.
-Each Pull Request records the backpromote in a comment, so the next one starts where this one ended.
-
-![Backpromote panel](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/backpromote.png)
-
-| Merge all                                                                                                                     | Result                                                                                                                  |
-|-------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------|
-| ![Backpromote Merge all](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/backpromote-merge-all.png) | ![Backpromote result](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/backpromote-result.png) |
-
-- [Backpromote to your dev sandbox](https://sfdx-hardis.cloudity.com/salesforce-devops-backpromote/) - how it works, from VS Code and from a terminal.
-
-### Metadata Retriever
-
-A modern replacement for the standard Org Browser. Filter by **type, name, last modified by, last modified date, managed package**, multi-select and retrieve in a single click.
-
-![Metadata Retriever](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/metadata-retriever.gif)
-
-#### Metadata presets
-
-Instead of searching one metadata type at a time, select a **preset** to query a whole group of types at once.
-Two presets are available out of the box:
-
-- **Developer Metadata**: ApexClass, ApexTrigger, AuraDefinitionBundle, CustomLabel, CustomMetadata, Flow, LightningComponentBundle, StaticResource.
-- **General Metadata**: ApexClass, ApexTrigger, AuraDefinitionBundle, CustomField, CustomLabel, CustomMetadata, CustomObject, FlexiPage, Flow, GlobalValueSet, Layout, LightningComponentBundle, ListView, PermissionSet, PermissionSetGroup, QuickAction, RecordType, StaticResource, ValidationRule,
-
-Presets are configurable in your project `.sfdx-hardis.yml` (root or `config/` folder). Click **Manage Presets** in the
-panel to open the file: if it does not define any preset yet, the default ones are written into it, ready to be edited.
-Presets are reloaded as soon as you save the file.
-
-```yaml
-metadataRetrieverPresets:
-  - id: developerMetadata # a preset reusing a default id overrides that default preset
-    label: Developer Metadata
-    description: Apex, Flows and Lightning components
-    types:
-      - ApexClass
-      - ApexTrigger
-      - Flow
-      - LightningComponentBundle
-  - id: securityMetadata
-    label: Security Metadata
-    types:
-      - PermissionSet
-      - PermissionSetGroup
-      - Profile
-      - SharingRules
-
-# Set to true to hide the presets shipped with the extension
-metadataRetrieverPresetsOverrideDefaults: false
-```
-
-### Metadata Dependencies
-
-Find which components of an org use an Apex class, a Flow, a field, a layout or any other metadata, or which components it uses: the **Used by / Uses** switch reads the selected component either way. Open it from the row menu of the Metadata Retriever, the right-click menu of a metadata file (in the Explorer or in the file itself), the Commands menu or the Org Monitoring page.
-
-From the list, open the local file of a component or its page in Setup (Flow Builder for a Flow), drill down to what uses it or to what it uses, retrieve the selected ones into your project, and generate a CSV/Excel report. Dependencies are read from the org, so a change that is not deployed yet is not included.
-
-![Metadata Dependencies](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/metadata-dependencies.png)
-
-### Data Workbench (SFDMU)
-
-Import and export records between orgs using the [Salesforce Data Move Utility (SFDMU)](https://github.com/forcedotcom/SFDX-Data-Move-Utility), with full visual configuration support.
-
-![Data Workbench](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/data-workbench.png)
-
-- [Create export/import configurations](https://sfdx-hardis.cloudity.com/hardis/org/configure/data/)
-- [Export](https://sfdx-hardis.cloudity.com/hardis/org/data/export/) / [Import](https://sfdx-hardis.cloudity.com/hardis/org/data/import/) data with one click
-
-### Files Workbench
-
-Mass-download or upload **files and attachments** between orgs from a guided UI - no scripting required.
-
-![Files Workbench](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/files-workbench.png)
-
-- [Configure files export](https://sfdx-hardis.cloudity.com/hardis/org/configure/files/)
-- [Export files from org](https://sfdx-hardis.cloudity.com/hardis/org/files/export/)
-
-### Documentation Workbench
-
-Generate a complete, AI-enriched **knowledge base** of your Salesforce project: Apex, Flows, profiles, permission sets, custom objects, with relationship diagrams.
-
-![Documentation Workbench](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/documentation-workbench.png)
-
-![Project documentation](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/project-documentation.gif)
-
-![Object diagram](https://sfdx-hardis.cloudity.com/assets/images/screenshot-object-diagram.jpg)
-
-Deploy the docs to **GitHub Pages, Cloudflare Pages, Salesforce, or Confluence** - straight from the workbench.
-
-### Org Monitoring
-
-Set up scheduled monitoring jobs to track your Salesforce orgs over time: **metadata backup, legacy API usage, unused metadata / licenses / Apex, audit trail anomalies, inactive users, missing attributes, release updates, health checks, limits…**
-
-![Monitoring with Grafana](https://sfdx-hardis.cloudity.com/assets/images/grafana-screenshot.jpg)
-
-Results can be pushed to **Slack, MS Teams, Email, Jira, Grafana / Prometheus**, or browsed as Excel reports.
-
-### Data Dictionary
-
-Generate a **Data Dictionary** documenting all your org objects and fields as a navigable Excel workbook: an index sheet listing every object with its label, field count, validation rules, record types and key prefix, plus one detailed sheet per object describing each field (type, required, unique, references, picklist values, default value, formula…).
-
-![Data Dictionary index](https://github.com/hardisgroupcom/vscode-sfdx-hardis/raw/main/docs/assets/images/data-dictionary-index.png)
-
-![Data Dictionary object fields](https://github.com/hardisgroupcom/vscode-sfdx-hardis/raw/main/docs/assets/images/data-dictionary-object-fields.png)
-
-### Monitoring Config Workbench
-
-Edit triggers, frequency, and notification channels for every monitoring command in a single visual editor - no YAML editing required.
-
-![Monitoring config workbench](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/monitoring-config-2026.gif)
-
-### Pipeline Settings
-
-A dedicated workbench to configure your CI/CD pipeline behavior: **manual deployment actions, org authentication modes, branch strategies, deployment overrides, cleaning rules** - all backed by the JSON-schema-validated `.sfdx-hardis.yml`.
-
-### Installed Packages Manager
-
-List, install, update, and **register installed packages into your CI/CD pipeline** so every environment stays in sync.
-
-### Run Anonymous Apex & Apex Debugger
-
-- **Run Anonymous Apex** directly in VS Code, like the Developer Console.
-- **Apex Debugger shortcuts**: activate replay debug, toggle checkpoints, tail logs, and display only debug log lines.
-
-### Flow Visual Git Diff
-
-Compare two versions of a Salesforce Flow as a **side-by-side visual diagram** - see what changed at a glance, instead of squinting at XML.
-
-![Flow visual git diff](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/flow-visual-git-diff.jpg)
-
-### Productivity commands
-
-Hundreds of ready-to-use commands organized in themed menus - *Operations, Audit, Configuration, Packaging, Nerdy stuff* - each with a help button that opens the official documentation.
-
-![Productivity commands](https://sfdx-hardis.cloudity.com/assets/images/ProductivityCommands.png)
-
-A few favorites:
-
-- [Freeze / unfreeze users](https://sfdx-hardis.cloudity.com/hardis/org/user/freeze/) during a deployment
-- [Purge obsolete Flow versions](https://sfdx-hardis.cloudity.com/hardis/org/purge/flow/)
-- [Reactivate `.invalid` user emails in a sandbox](https://sfdx-hardis.cloudity.com/hardis/org/user/activateinvalid/)
-- [Detect legacy API usage](https://sfdx-hardis.cloudity.com/hardis/org/diagnose/legacyapi/)
-- [Simulate a deployment](https://sfdx-hardis.cloudity.com/hardis/project/deploy/sources/dx/)
-- [Clean SFDX project](https://sfdx-hardis.cloudity.com/hardis/project/clean/references/) from unwanted references
-- [Create and manage Package V2](https://sfdx-hardis.cloudity.com/) (managed & unlocked)
-- Generate `package.xml` from Git diff with [sfdx-git-delta](https://github.com/scolladon/sfdx-git-delta)
-
-### AI assistance
-
-sfdx-hardis ships with an **AI assistant** that explains deployment errors, suggests fixes, and helps you understand legacy metadata. Bring your own provider: **OpenAI, Anthropic, Salesforce Agentforce, Ollama** - full control on which traffic leaves your machine.
-
-![AI Assistant](https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/AI-Assistant.gif)
-
-See: [AI setup](https://sfdx-hardis.cloudity.com/salesforce-ai-setup/) · [AI prompts](https://sfdx-hardis.cloudity.com/salesforce-ai-prompts/)
+Your first badge on a real pipeline in about 2 hours, and a badge per level to share on LinkedIn:
+
+|                                                                                                  Level 1                                                                                                   |                                                                                                   Level 2                                                                                                    |                                                                                                 Level 3                                                                                                 |
+|:----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|
+| [<img src="https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/training/badge-level-1.png" alt="Contributor Basics badge" width="140"/>](https://sfdx-hardis-training.cloudity.com/) | [<img src="https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/training/badge-level-2.png" alt="Contributor Advanced badge" width="140"/>](https://sfdx-hardis-training.cloudity.com/) | [<img src="https://github.com/hardisgroupcom/sfdx-hardis/raw/main/docs/assets/images/training/badge-level-3.png" alt="Release Manager badge" width="140"/>](https://sfdx-hardis-training.cloudity.com/) |
+|                                                                                             Contributor Basics                                                                                             |                                                                                             Contributor Advanced                                                                                             |                                                                                             Release Manager                                                                                             |
 
 ---
 
-## Commands tree & status panels
+## Professional services by Cloudity
 
-In addition to the workbenches, the extension contributes three classic tree views in the side bar:
+sfdx-hardis is free, for any company size. When a release is blocked, you want someone who knows the tool inside out: [**Cloudity**](https://cloudity.com/?ref=sfdxhardis) builds sfdx-hardis, and the people who write the code set up your pipeline, train your team and answer when it matters.
 
-- **Commands** - every sfdx-hardis command, organized by menu, with help links and shortcut buttons (refresh, debugger, configuration files).
-- **Status** - current default org, Dev Hub, Git repo, branch, and org expiration date.
-- **Plugins** - checks that all CLI dependencies are present and up to date, and offers a one-click upgrade if not.
+Four service tiers: **Assisted Setup** (your team drives, a Cloudity expert rides along), **Full Setup Service** (end to end, done for you), **Support Subscription** and **Release Manager as a Service**.
 
----
+[**Talk to a Cloudity expert**](https://cloudity.com/contact-us/) · [See the four service tiers](https://sfdx-hardis.cloudity.com/salesforce-professional-services/)
 
-## Per-org VS Code colors
-
-VS Code is tinted according to the selected default org, so you never confuse Production with a sandbox, and a badge in the status bar always spells out which kind of org you are working on:
-
-<!-- The shield emoji below is 1 column wide for markdownlint's width model but 2 for markdown-table-formatter,
-     which owns the table layout here, so no amount of padding satisfies both linters. -->
-<!-- markdownlint-disable MD060 -->
-
-| Org type                      | Badge          | Color  |
-|-------------------------------|----------------|--------|
-| Production                    | 🛡️ **PROD**    | red    |
-| Major org (UAT, integration…) | ⚖️ **MAJOR**   | orange |
-| Dev sandbox                   | 🧪 **SANDBOX** | green  |
-| Scratch org                   | 🚀 **SCRATCH** | cyan   |
-| Other (Dev org, trial…)       | ☁️ **DEV ORG** | blue   |
-
-<!-- markdownlint-enable MD060 -->
-
-The colors come from the same design system palette as the extension panels, and adapt to your **light or dark** theme. High contrast themes are never recolored, so accessibility settings stay intact.
-
-Choose how much of the window is colored with `vsCodeSfdxHardis.orgColorMode`:
-
-- **`accent`** (default) - status bar and activity indicators only
-- **`tinted`** - also tints the title bar
-- **`full`** - also fills the activity bar
-- **`off`** - never change VS Code colors
-
-You can override a color per org, or per URL pattern (e.g. `https://*.scratch.my.salesforce.com`): run **Select color for current org** and pick one from the palette, previewed live. Use `vsCodeSfdxHardis.colorUpdateLocation` to apply the change to your workspace or user settings, and `vsCodeSfdxHardis.showOrgStatusBarItem` to hide the status bar badge.
-
-[![Colors video](https://img.youtube.com/vi/6WU4rezC2GM/0.jpg)](https://www.youtube.com/watch?v=6WU4rezC2GM)
-
----
-
-## Multi-language UI
-
-The whole extension UI is translated into **English, French, Spanish, German, Italian, Dutch, Polish, Japanese, and Brazilian Portuguese**. Switch language from the Welcome panel - VS Code auto-detection is also supported.
+[![Cloudity](https://sfdx-hardis.cloudity.com/assets/images/cloudity-banner.png)](https://cloudity.com/contact-us/)
 
 ---
 
 ## Customize the extension
+
+All the settings are described in [Customize the extension](https://sfdx-hardis.cloudity.com/vscode-extension-customize/).
 
 ### Custom commands
 
@@ -409,7 +282,7 @@ customCommands:
         command: sf org list --all
 ```
 
-Configurations can live in `config/.sfdx-hardis.yml`, in an absolute local path, or behind an HTTPS URL - perfect for sharing a common toolkit across your team.
+Configurations can live in `config/.sfdx-hardis.yml`, in an absolute local path, or behind an HTTPS URL, to share a common toolkit across your team.
 
 ### Custom plugins
 
@@ -427,6 +300,8 @@ plugins:
 
 ## Articles & talks
 
+- [▶ sfdx-hardis v7 walkthrough](https://www.youtube.com/watch?v=t8jT6IPd9n4)
+- [▶ Dreamforce session](https://www.youtube.com/watch?v=o0Mm9F07UFs)
 - [sfdx-hardis: A release management tool for open-source](https://salesforcedevops.net/index.php/2023/03/01/sfdx-hardis-open-source-salesforce-release-management/)
 - [What DevOps experts want to know about Salesforce CI/CD](https://nicolas.vuillamy.fr/what-devops-experts-want-to-know-about-salesforce-devops-with-sfdx-hardis-q-a-1f412db34476)
 - [Handle Salesforce API versions deprecation like a pro](https://nicolas.vuillamy.fr/handle-salesforce-api-versions-deprecation-like-a-pro-335065f52238)
@@ -445,7 +320,7 @@ plugins:
 
 ## Open Source dependencies
 
-[**sfdx-hardis**](https://github.com/hardisgroupcom/sfdx-hardis) builds on top of these excellent Open Source projects:
+[**sfdx-hardis**](https://github.com/hardisgroupcom/sfdx-hardis) builds on top of these Open Source projects:
 
 - [Salesforce Data Move Utility (SFDMU)](https://github.com/forcedotcom/SFDX-Data-Move-Utility)
 - [sfdx-git-delta](https://github.com/scolladon/sfdx-git-delta)
@@ -467,12 +342,11 @@ We **never** collect command arguments, output, org URLs, tokens, usernames, or 
 
 ---
 
-## Who we are
+## Contributing
 
-VS Code SFDX Hardis is graciously provided by [**Cloudity**](https://cloudity.com/?ref=sfdxhardis), an international Salesforce consulting partner, and developed with the help of the Trailblazer Community.
+[![Tests](https://img.shields.io/github/actions/workflow/status/hardisgroupcom/vscode-sfdx-hardis/test.yml?branch=main&label=Tests)](https://github.com/hardisgroupcom/vscode-sfdx-hardis/actions/workflows/test.yml)
+[![Mega-Linter](https://img.shields.io/github/actions/workflow/status/hardisgroupcom/vscode-sfdx-hardis/mega-linter.yml?branch=main&label=Mega-Linter)](https://megalinter.io)
+[![GitHub stars](https://img.shields.io/github/stars/hardisgroupcom/vscode-sfdx-hardis?label=Star)](https://github.com/hardisgroupcom/vscode-sfdx-hardis/stargazers/)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat)](https://makeapullrequest.com)
 
-If you need expert guidance to roll out Salesforce DevOps, monitoring, or AI-assisted documentation at your organization, [**get in touch with Cloudity**](https://cloudity.com/contact-us/) - our multi-cloud business and technical experts can help.
-
-[![Cloudity](https://sfdx-hardis.cloudity.com/assets/images/cloudity-banner.png)](https://cloudity.com/contact-us/)
-
-**Contributions are welcome!** Open an issue, suggest a feature, or send a pull request - see the [contributors guide](https://github.com/hardisgroupcom/sfdx-hardis/blob/main/docs/contributing.md).
+Open an issue, suggest a feature, or send a pull request: see the [contributors guide](https://github.com/hardisgroupcom/sfdx-hardis/blob/main/docs/contributing.md). VS Code SFDX Hardis is built by [Cloudity](https://cloudity.com/?ref=sfdxhardis) with the help of the Trailblazer Community.
