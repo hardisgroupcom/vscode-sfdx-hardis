@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New README and Marketplace description: the productivity workbenches and the CI/CD pipeline side by side, the free course and its badges, and Cloudity services
+
 ## [8.22.0] 2026-11-29
 
 - Promotion branches, Backpromote, Replacement Rules, Org Initialization, delta deployment with dependencies, the Apex Tests tab of Pull Requests and Unused PS Licenses are no longer labelled Beta

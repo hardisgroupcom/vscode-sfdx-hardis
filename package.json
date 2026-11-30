@@ -1,7 +1,7 @@
 {
   "name": "vscode-sfdx-hardis",
   "displayName": "SFDX Hardis by Cloudity",
-  "description": "Handle Salesforce DX and Git without knowing Salesforce DX or Git !",
+  "description": "Salesforce DevOps and everyday org work, free: retrieve what changed in an org, document it, move its data, and deploy through a CI/CD pipeline with clicks",
   "version": "8.22.0",
   "preview": false,
   "icon": "resources/sfdx-hardis-logo-square.png",
@@ -25,7 +25,15 @@
     "tool",
     "git",
     "clean",
-    "cloudity"
+    "cloudity",
+    "pipeline",
+    "deployment",
+    "monitoring",
+    "documentation",
+    "metadata",
+    "org",
+    "data",
+    "productivity"
   ],
   "repository": {
     "type": "git",
