@@ -1,0 +1,75 @@
+<template>
+  <div class="hardis-action-row slds-m-bottom_small">
+    <div class="hardis-action-row-main">
+      <lightning-button
+        variant="neutral"
+        label={checkLabel}
+        icon-name="utility:refresh"
+        disabled={checking}
+        onclick={handleCheck}
+      ></lightning-button>
+      <template if:true={canEdit}>
+        <lightning-button
+          class="hardis-btn-tinted-blue"
+          variant="neutral"
+          label={i18n.testRunAddGate}
+          icon-name="utility:add"
+          onclick={handleAddGate}
+        ></lightning-button>
+      </template>
+    </div>
+    <div class="hardis-action-row-aside">
+      <template if:true={checking}>
+        <span class="test-runs-checking">
+          <span class="hardis-button-spinner" aria-hidden="true"></span>
+          <span class="slds-text-color_weak">{i18n.testRunChecking}</span>
+        </span>
+      </template>
+      <template if:false={checking}>
+        <span class="slds-text-color_weak">{checkedAtLabel}</span>
+      </template>
+    </div>
+  </div>
+  <template if:true={hasBlocking}>
+    <div class="hardis-note error slds-m-bottom_small">{blockingNote}</div>
+  </template>
+  <template if:true={checkFailed}>
+    <div class="hardis-note warning slds-m-bottom_small">{i18n.testRunCheckFailed}</div>
+  </template>
+  <template if:true={deleteError}>
+    <div class="hardis-note error slds-m-bottom_small" role="alert">{deleteError}</div>
+  </template>
+  <s-hardis-datatable
+    key-field="key"
+    data={rows}
+    columns={gateColumns}
+    hide-checkbox-column
+    column-widths-mode="auto"
+    class="slds-no-row-hover"
+    onrowaction={handleRowAction}
+  ></s-hardis-datatable>
+  <template if:true={hasFailedTests}>
+    <div class="hardis-group-label slds-m-top_medium">{i18n.testRunFailedTestsTitle}</div>
+    <s-hardis-datatable
+      key-field="key"
+      data={failedTestRows}
+      columns={failedTestColumns}
+      hide-checkbox-column
+      column-widths-mode="auto"
+      class="slds-no-row-hover"
+    ></s-hardis-datatable>
+  </template>
+  <template if:true={showEditor}>
+    <s-test-run-gate-editor
+      gate={editorGate}
+      when={editorWhen}
+      schemas={schemas}
+      existing-ids={existingIds}
+      allow-when-change
+      saving={saving}
+      save-error={saveError}
+      onsave={handleEditorSave}
+      onclose={handleEditorClose}
+    ></s-test-run-gate-editor>
+  </template>
+</template>

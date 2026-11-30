@@ -18,6 +18,7 @@
  *  - SF_MOCK_LOG: path of the invocation log file (one JSON object per line)
  *  - SF_MOCK_NODE_MODULES: node_modules folder providing the `ws` package
  *  - SF_MOCK_BOOT_DELAY_MS: optional artificial CLI boot delay
+ *  - SF_MOCK_TEST_RUNS_FILE: answers of hardis:project:test-run:list / check (test-runs.json)
  *  - SFDX_HARDIS_COMMAND_CONTEXT_ID: provisional context id set by the extension
  */
 "use strict";
@@ -1497,6 +1498,17 @@ async function main() {
     return answerBackpromote();
   }
 
+  // Test run gates of the Pull Request view and of the DevOps Pipeline statuses, from the file a
+  // UI test names. Unset, the commands answer as before, so no gate shows anywhere.
+  if (
+    (first === "hardis:project:test-run:list" ||
+      first === "hardis:project:test-run:check") &&
+    args.includes("--json") &&
+    process.env.SF_MOCK_TEST_RUNS_FILE
+  ) {
+    return answerTestRuns(first);
+  }
+
   if (first.startsWith("hardis")) {
     return await runHardisCommand(first);
   }
@@ -2471,6 +2483,33 @@ function deltaPackageXml() {
   }
   lines.push("    <version>64.0</version>", "</Package>");
   return lines.join("\n");
+}
+
+/**
+ * `sf hardis:project:test-run:list --pr` and `check --pr` answer the gates and results of the
+ * fixture for any Pull Request, `check --branch` the results of that branch (none when the fixture
+ * has nothing for it).
+ */
+function answerTestRuns(command) {
+  const fixture = readJsonFileOr(process.env.SF_MOCK_TEST_RUNS_FILE, {});
+  const branchIndex = args.indexOf("--branch");
+  let result;
+  if (command === "hardis:project:test-run:check" && branchIndex > -1) {
+    const branch = args[branchIndex + 1] || "";
+    result = (fixture.branches || {})[branch] || {
+      status: 0,
+      branch,
+      results: [],
+      blocking: 0,
+    };
+  } else {
+    result =
+      (command === "hardis:project:test-run:list"
+        ? fixture.list
+        : fixture.check) || {};
+  }
+  outputJsonIfRequested({ status: 0, result }, "");
+  return 0;
 }
 
 /** The JSON content of a file named by an environment variable, or the fallback. */

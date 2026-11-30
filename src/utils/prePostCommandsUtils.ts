@@ -16,6 +16,7 @@ import {
 } from "./gitFileReader";
 import { isMergedPullRequest } from "./pipeline/promotionBranchUtils";
 import { getCurrentGitBranch } from "./pipeline/sfdxHardisConfig";
+import { TEST_RUN_GATE_LIST_KEYS, TestRunWhen } from "./pipeline/testRunUtils";
 
 /** Action types implemented by sfdx-hardis itself. A project custom function id is also valid. */
 export type BuiltInActionType =
@@ -144,6 +145,7 @@ export async function completePullRequestsWithActions(
   for (const pr of pullRequests) {
     pr.deploymentActionsSource = "workingTree";
     delete pr.deploymentActionsBranch;
+    delete pr.declaresTestRunGates;
     pr.deploymentActions = await listPrePostCommandsForPullRequest(pr, root);
     pr.deploymentApexTestClasses =
       await getDeploymentApexTestClassesForPullRequest(pr, root);
@@ -280,6 +282,10 @@ function parsePrActionsFile(
   if (!prConfigParsed) {
     return { commands, testClasses: [] };
   }
+  pr.declaresTestRunGates = Object.values(TEST_RUN_GATE_LIST_KEYS).some(
+    (key) =>
+      Array.isArray(prConfigParsed[key]) && prConfigParsed[key].length > 0,
+  );
   const lists: [string, "pre-deploy" | "post-deploy"][] = [
     ["commandsPreDeploy", "pre-deploy"],
     ["commandsPostDeploy", "post-deploy"],
@@ -438,51 +444,51 @@ export async function savePrePostCommand(
   // Injectable for unit tests, which cannot rely on a real VS Code workspace
   workspaceRootOverride?: string,
 ): Promise<string> {
-  const prConfigFileName = getPrConfigFilePath(prNumber, workspaceRootOverride);
-  const prConfigParsed = await loadPrConfig(prConfigFileName);
+  return await updatePrConfigFile(
+    prNumber,
+    (prConfigParsed) => {
+      const targetArrayName = getTargetArrayName(command.when);
+      ensureTargetArray(prConfigParsed, targetArrayName);
 
-  const targetArrayName = getTargetArrayName(command.when);
-  ensureTargetArray(prConfigParsed, targetArrayName);
+      // The action may have been moved between pre-deploy and post-deploy (the
+      // "when" field changed): look it up in the array it used to live in too, so it
+      // can be removed from there instead of ending up in both lists.
+      const originalWhen = originalCommand?.when;
+      const sourceArrayName = originalWhen
+        ? getTargetArrayName(originalWhen)
+        : null;
+      if (sourceArrayName && sourceArrayName !== targetArrayName) {
+        ensureTargetArray(prConfigParsed, sourceArrayName);
+        const sourceIndex = findPrePostCommandIndex(
+          prConfigParsed[sourceArrayName],
+          command,
+          originalCommand,
+        );
+        if (sourceIndex >= 0) {
+          prConfigParsed[sourceArrayName].splice(sourceIndex, 1);
+        }
+      }
 
-  // The action may have been moved between pre-deploy and post-deploy (the
-  // "when" field changed): look it up in the array it used to live in too, so it
-  // can be removed from there instead of ending up in both lists.
-  const originalWhen = originalCommand?.when;
-  const sourceArrayName = originalWhen
-    ? getTargetArrayName(originalWhen)
-    : null;
-  if (sourceArrayName && sourceArrayName !== targetArrayName) {
-    ensureTargetArray(prConfigParsed, sourceArrayName);
-    const sourceIndex = findPrePostCommandIndex(
-      prConfigParsed[sourceArrayName],
-      command,
-      originalCommand,
-    );
-    if (sourceIndex >= 0) {
-      prConfigParsed[sourceArrayName].splice(sourceIndex, 1);
-    }
-  }
-
-  const existingIndex = findPrePostCommandIndex(
-    prConfigParsed[targetArrayName],
-    command,
-    originalCommand,
+      const existingIndex = findPrePostCommandIndex(
+        prConfigParsed[targetArrayName],
+        command,
+        originalCommand,
+      );
+      if (existingIndex >= 0) {
+        prConfigParsed[targetArrayName][existingIndex] =
+          normalizePrePostCommandToSave(command);
+      } else {
+        // If Id not set, generate a new one with uuid
+        if (!command.id || command.id.trim() === "") {
+          command.id = randomUUID();
+        }
+        prConfigParsed[targetArrayName].push(
+          normalizePrePostCommandToSave(command),
+        );
+      }
+    },
+    workspaceRootOverride,
   );
-  if (existingIndex >= 0) {
-    prConfigParsed[targetArrayName][existingIndex] =
-      normalizePrePostCommandToSave(command);
-  } else {
-    // If Id not set, generate a new one with uuid
-    if (!command.id || command.id.trim() === "") {
-      command.id = randomUUID();
-    }
-    prConfigParsed[targetArrayName].push(
-      normalizePrePostCommandToSave(command),
-    );
-  }
-
-  await savePrConfig(prConfigFileName, prConfigParsed);
-  return prConfigFileName;
 }
 
 export async function getDeploymentApexTestClassesForPullRequest(
@@ -506,9 +512,6 @@ export async function saveDeploymentApexTestClasses(
   prNumber: number,
   deploymentApexTestClasses: string[],
 ): Promise<string> {
-  const prConfigFileName = getPrConfigFilePath(prNumber);
-  const prConfigParsed = await loadPrConfig(prConfigFileName);
-
   const normalized = (
     Array.isArray(deploymentApexTestClasses) ? deploymentApexTestClasses : []
   )
@@ -523,14 +526,176 @@ export async function saveDeploymentApexTestClasses(
     }
   }
 
-  if (unique.length > 0) {
-    prConfigParsed.deploymentApexTestClasses = unique;
-  } else {
-    delete prConfigParsed.deploymentApexTestClasses;
-  }
+  return await updatePrConfigFile(prNumber, (prConfigParsed) => {
+    if (unique.length > 0) {
+      prConfigParsed.deploymentApexTestClasses = unique;
+    } else {
+      delete prConfigParsed.deploymentApexTestClasses;
+    }
+  });
+}
 
-  await savePrConfig(prConfigFileName, prConfigParsed);
-  return prConfigFileName;
+/** A test run gate the actions file of a Pull Request cannot take, with the i18n key of why */
+export class TestRunGateSaveError extends Error {
+  constructor(
+    public readonly i18nKey:
+      | "testRunGateIdRequired"
+      | "testRunGateProviderRequired"
+      | "testRunGateDuplicateId",
+    public readonly gateId: string,
+  ) {
+    super(i18nKey);
+  }
+}
+
+/**
+ * Add or change a test run gate in the actions file of a Pull Request (testRunsPreDeploy or
+ * testRunsPostDeploy), every other key of the file staying as it was. `original` is the gate as
+ * it was before the edit: it is replaced where it was, or moved when its phase changed.
+ * An id already used by another gate of the file is refused, and nothing is written.
+ */
+export async function saveTestRunGate(
+  prNumber: number,
+  when: TestRunWhen,
+  gate: any,
+  original?: { id?: string; when?: TestRunWhen } | null,
+  // Injectable for unit tests, which cannot rely on a real VS Code workspace
+  workspaceRootOverride?: string,
+): Promise<string> {
+  const toSave = normalizeTestRunGateToSave(gate, when);
+  if (!toSave.id) {
+    throw new TestRunGateSaveError("testRunGateIdRequired", "");
+  }
+  if (!toSave.provider) {
+    throw new TestRunGateSaveError("testRunGateProviderRequired", toSave.id);
+  }
+  const targetKey = TEST_RUN_GATE_LIST_KEYS[when];
+  return await updatePrConfigFile(
+    prNumber,
+    (prConfigParsed) => {
+      let index = -1;
+      const originalKey = original?.when
+        ? TEST_RUN_GATE_LIST_KEYS[original.when]
+        : null;
+      if (original?.id && originalKey) {
+        const source = gateList(prConfigParsed, originalKey);
+        const sourceIndex = source.findIndex(
+          (candidate: any) => candidate?.id === original.id,
+        );
+        if (originalKey === targetKey) {
+          index = sourceIndex;
+        } else if (sourceIndex >= 0) {
+          source.splice(sourceIndex, 1);
+          setGateList(prConfigParsed, originalKey, source);
+        }
+      }
+      for (const key of Object.values(TEST_RUN_GATE_LIST_KEYS)) {
+        gateList(prConfigParsed, key).forEach(
+          (candidate: any, candidateIndex: number) => {
+            if (
+              candidate?.id === toSave.id &&
+              !(key === targetKey && candidateIndex === index)
+            ) {
+              throw new TestRunGateSaveError(
+                "testRunGateDuplicateId",
+                toSave.id,
+              );
+            }
+          },
+        );
+      }
+      const target = gateList(prConfigParsed, targetKey);
+      if (index >= 0) {
+        target[index] = toSave;
+      } else {
+        target.push(toSave);
+      }
+      setGateList(prConfigParsed, targetKey, target);
+    },
+    workspaceRootOverride,
+  );
+}
+
+/**
+ * Ids of the test run gates written in the actions file of a Pull Request, in the checked out
+ * branch: the only gates the extension can change. A gate of the Pull Request declared in its
+ * description is not there.
+ */
+export async function listTestRunGateIdsOfPullRequestFile(
+  prNumber: number,
+  // Injectable for unit tests, which cannot rely on a real VS Code workspace
+  workspaceRootOverride?: string,
+): Promise<string[]> {
+  const prConfigFileName = getPrConfigFilePath(prNumber, workspaceRootOverride);
+  if (!fs.existsSync(prConfigFileName)) {
+    return [];
+  }
+  try {
+    const prConfigParsed = await loadPrConfig(prConfigFileName);
+    return Object.values(TEST_RUN_GATE_LIST_KEYS)
+      .flatMap((key) => gateList(prConfigParsed, key))
+      .map((gate: any) => String(gate?.id || ""))
+      .filter((id) => id.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+/** Remove a test run gate from the actions file of a Pull Request. Null when it was not there */
+export async function deleteTestRunGate(
+  prNumber: number,
+  when: TestRunWhen,
+  gateId: string,
+  // Injectable for unit tests, which cannot rely on a real VS Code workspace
+  workspaceRootOverride?: string,
+): Promise<string | null> {
+  const prConfigFileName = getPrConfigFilePath(prNumber, workspaceRootOverride);
+  if (!fs.existsSync(prConfigFileName)) {
+    return null;
+  }
+  const key = TEST_RUN_GATE_LIST_KEYS[when];
+  const list = gateList(await loadPrConfig(prConfigFileName), key);
+  if (!list.some((candidate: any) => candidate?.id === gateId)) {
+    return null;
+  }
+  return await updatePrConfigFile(
+    prNumber,
+    (prConfigParsed) => {
+      setGateList(
+        prConfigParsed,
+        key,
+        gateList(prConfigParsed, key).filter(
+          (candidate: any) => candidate?.id !== gateId,
+        ),
+      );
+    },
+    workspaceRootOverride,
+  );
+}
+
+/**
+ * A gate as it is written in a config file: the properties of the sfdx-hardis schema only, in its
+ * order, without empty values nor false booleans (their default). A post-deployment gate has no
+ * mode (it always starts its tests), and none of the properties of a gate that waits or blocks.
+ */
+export function normalizeTestRunGateToSave(
+  gate: any,
+  when: TestRunWhen,
+): Record<string, any> {
+  const saved: Record<string, any> = {};
+  for (const key of TEST_RUN_GATE_PROPERTIES) {
+    if (
+      when === "post-deploy" &&
+      TEST_RUN_GATE_PRE_DEPLOY_ONLY_PROPERTIES.includes(key)
+    ) {
+      continue;
+    }
+    const value = normalizeTestRunGateValue(key, gate?.[key]);
+    if (value !== undefined) {
+      saved[key] = value;
+    }
+  }
+  return saved;
 }
 
 const APEX_TEST_CLASSES_CACHE_KEY = "projectApexTestClasses";
@@ -844,4 +1009,95 @@ async function findPackageDirectoriesFiles(
     new vscode.RelativePattern(workspaceRoot, combinedPattern),
     GLOB_IGNORE_PATTERNS,
   );
+}
+
+/**
+ * Load the actions file of a Pull Request, let `mutate` change it, and write it back. Every key
+ * `mutate` does not touch (deployment actions, test classes, test run gates...) is kept as it was.
+ * Nothing is written when `mutate` throws.
+ */
+async function updatePrConfigFile(
+  prNumber: number,
+  mutate: (prConfigParsed: any) => void,
+  // Injectable for unit tests, which cannot rely on a real VS Code workspace
+  workspaceRootOverride?: string,
+): Promise<string> {
+  const prConfigFileName = getPrConfigFilePath(prNumber, workspaceRootOverride);
+  const prConfigParsed = await loadPrConfig(prConfigFileName);
+  mutate(prConfigParsed);
+  await savePrConfig(prConfigFileName, prConfigParsed);
+  return prConfigFileName;
+}
+
+/** Properties of a test run gate, in the order of the sfdx-hardis schema */
+const TEST_RUN_GATE_PROPERTIES = [
+  "id",
+  "label",
+  "provider",
+  "mode",
+  "scope",
+  "tickets",
+  "suites",
+  "environment",
+  "testUsername",
+  "maxAgeDays",
+  "timeoutMinutes",
+  "allowFailure",
+  "stopImmediatelyIfFailure",
+  "requireTestsPerTicket",
+  "includeTargetBranches",
+  "excludeTargetBranches",
+  "parameters",
+];
+const TEST_RUN_GATE_INTEGER_PROPERTIES = ["maxAgeDays", "timeoutMinutes"];
+// Not in the schema of a post-deployment gate, which accepts no other property
+const TEST_RUN_GATE_PRE_DEPLOY_ONLY_PROPERTIES = [
+  "mode",
+  "maxAgeDays",
+  "timeoutMinutes",
+  "allowFailure",
+  "stopImmediatelyIfFailure",
+  "requireTestsPerTicket",
+];
+
+// The value to write, undefined when the property is left out
+function normalizeTestRunGateValue(key: string, raw: any): any {
+  if (TEST_RUN_GATE_INTEGER_PROPERTIES.includes(key)) {
+    const number = raw === "" || raw === null ? NaN : Number(raw);
+    return Number.isInteger(number) && number >= 1 ? number : undefined;
+  }
+  if (key === "parameters") {
+    return raw &&
+      typeof raw === "object" &&
+      !Array.isArray(raw) &&
+      Object.keys(raw).length > 0
+      ? raw
+      : undefined;
+  }
+  if (Array.isArray(raw)) {
+    const items = raw
+      .map((item) => String(item ?? "").trim())
+      .filter((item) => item.length > 0);
+    return items.length > 0 ? items : undefined;
+  }
+  if (typeof raw === "string") {
+    return raw.trim() || undefined;
+  }
+  if (raw === true) {
+    return true;
+  }
+  return undefined;
+}
+
+function gateList(prConfigParsed: any, key: string): any[] {
+  return Array.isArray(prConfigParsed[key]) ? [...prConfigParsed[key]] : [];
+}
+
+// An empty list is removed: the file keeps only what the Pull Request declares
+function setGateList(prConfigParsed: any, key: string, list: any[]): void {
+  if (list.length > 0) {
+    prConfigParsed[key] = list;
+  } else {
+    delete prConfigParsed[key];
+  }
 }

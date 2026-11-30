@@ -181,6 +181,10 @@ export class SfdxHardisConfigHelper {
     { name: "deploymentApexTestClasses", scopes: ["global", "branch"] },
     { name: "enableDeprecatedDeploymentPlan", scopes: ["global"] },
     { name: "testLevel", scopes: ["branch"] },
+    { name: "testRunsPreDeploy", scopes: ["global", "branch"] },
+    { name: "testRunsPostDeploy", scopes: ["global", "branch"] },
+    { name: "testUsername", scopes: ["global", "branch"] },
+    { name: "testRunEnvironment", scopes: ["branch"] },
     { name: "testCoverageNotBlocking", scopes: ["branch"] },
     { name: "skipCodeCoverage", scopes: ["branch"] },
     { name: "notifTranslateDeploymentMessages", scopes: ["global"] },
@@ -236,6 +240,17 @@ export class SfdxHardisConfigHelper {
       description: "",
       iconName: "utility:task",
       keys: ["commandsPreDeploy", "commandsPostDeploy"],
+    },
+    {
+      label: "testRunsSection",
+      description: "",
+      iconName: "utility:check",
+      keys: [
+        "testRunsPreDeploy",
+        "testRunsPostDeploy",
+        "testUsername",
+        "testRunEnvironment",
+      ],
     },
     {
       label: "userStories",
@@ -466,6 +481,16 @@ export class SfdxHardisConfigHelper {
         }));
       this.schemaLoaded = true;
     }
+  }
+
+  /**
+   * Schema of one item of a setting holding a list of objects (ex: a test run gate of
+   * testRunsPreDeploy), for an editor outside the Pipeline Settings panel. Null when unknown.
+   */
+  static async getArrayItemSchema(key: string): Promise<any | null> {
+    await this.loadSchema();
+    const field: any = this.allConfigFields.find((entry) => entry.key === key);
+    return field?.schema?.items || null;
   }
 
   /**

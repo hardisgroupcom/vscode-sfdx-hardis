@@ -2029,9 +2029,11 @@ suite("Pull Request view", () => {
       // The warning about someone else's Pull Request only shows while editing, or once saved
       assert.ok(!html.includes("if:true={showNotOwnPrNote}"));
       assert.match(html, /if:true=\{showNotOwnPrEditNote\}/);
+      // Sent with a deployment action saved or deleted, the test classes, and a test run gate
+      // saved or deleted
       assert.strictEqual(
         (js.match(/warning: this\.notOwnPrWarning/g) || []).length,
-        3,
+        5,
       );
     });
 

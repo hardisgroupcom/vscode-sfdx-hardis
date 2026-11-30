@@ -4,8 +4,13 @@ import * as os from "os";
 import * as path from "path";
 import * as yaml from "js-yaml";
 import {
+  deleteTestRunGate,
   listPrePostCommandsForPullRequest,
+  listTestRunGateIdsOfPullRequestFile,
+  normalizeTestRunGateToSave,
   savePrePostCommand,
+  saveTestRunGate,
+  TestRunGateSaveError,
 } from "../../utils/prePostCommandsUtils";
 import { PullRequest } from "../../utils/gitProviders/types";
 
@@ -404,6 +409,204 @@ suite("prePostCommandsUtils Test Suite", () => {
       const raw = fs.readFileSync(actionsFilePath(workspaceRoot, 5), "utf8");
       assert.ok(raw.includes('command: ""'), raw);
       assert.ok(!/: ''/.test(raw), raw);
+    });
+  });
+
+  // Test run gates of a Pull Request: written in the same file as its deployment actions
+  suite("test run gates", () => {
+    const deploymentAction = {
+      id: "a1",
+      label: "Keep me",
+      type: "command",
+      command: "echo hi",
+    };
+
+    test("adds a gate and keeps every other key of the file", async () => {
+      writeActionsFile(workspaceRoot, 12, {
+        commandsPreDeploy: [deploymentAction],
+        deploymentApexTestClasses: ["MyTest"],
+      });
+      await saveTestRunGate(
+        12,
+        "pre-deploy",
+        { id: "e2e", provider: "testzeus", scope: "suites", suites: ["s1"] },
+        null,
+        workspaceRoot,
+      );
+      const saved = readActionsFile(workspaceRoot, 12);
+      assert.deepStrictEqual(saved.commandsPreDeploy, [deploymentAction]);
+      assert.deepStrictEqual(saved.deploymentApexTestClasses, ["MyTest"]);
+      assert.deepStrictEqual(saved.testRunsPreDeploy, [
+        { id: "e2e", provider: "testzeus", scope: "suites", suites: ["s1"] },
+      ]);
+    });
+
+    test("creates the file of a Pull Request that has none", async () => {
+      await saveTestRunGate(
+        13,
+        "post-deploy",
+        { id: "after", provider: "generic" },
+        null,
+        workspaceRoot,
+      );
+      assert.deepStrictEqual(readActionsFile(workspaceRoot, 13), {
+        testRunsPostDeploy: [{ id: "after", provider: "generic" }],
+      });
+    });
+
+    test("refuses an id used by another gate of the file, in either phase, and writes nothing", async () => {
+      writeActionsFile(workspaceRoot, 14, {
+        testRunsPostDeploy: [{ id: "taken", provider: "testzeus" }],
+      });
+      await assert.rejects(
+        saveTestRunGate(
+          14,
+          "pre-deploy",
+          { id: "taken", provider: "xray" },
+          null,
+          workspaceRoot,
+        ),
+        (error: any) =>
+          error instanceof TestRunGateSaveError &&
+          error.i18nKey === "testRunGateDuplicateId" &&
+          error.gateId === "taken",
+      );
+      assert.deepStrictEqual(readActionsFile(workspaceRoot, 14), {
+        testRunsPostDeploy: [{ id: "taken", provider: "testzeus" }],
+      });
+    });
+
+    test("changes a gate where it is, even when its id changes", async () => {
+      writeActionsFile(workspaceRoot, 15, {
+        testRunsPreDeploy: [
+          { id: "first", provider: "testzeus" },
+          { id: "second", provider: "xray" },
+        ],
+      });
+      await saveTestRunGate(
+        15,
+        "pre-deploy",
+        { id: "renamed", provider: "xray", maxAgeDays: "7" },
+        { id: "second", when: "pre-deploy" },
+        workspaceRoot,
+      );
+      assert.deepStrictEqual(
+        readActionsFile(workspaceRoot, 15).testRunsPreDeploy,
+        [
+          { id: "first", provider: "testzeus" },
+          { id: "renamed", provider: "xray", maxAgeDays: 7 },
+        ],
+      );
+    });
+
+    test("moves a gate to the other phase, and removes the list it left when empty", async () => {
+      writeActionsFile(workspaceRoot, 16, {
+        testRunsPreDeploy: [
+          { id: "move-me", provider: "testzeus", mode: "run" },
+        ],
+      });
+      await saveTestRunGate(
+        16,
+        "post-deploy",
+        {
+          id: "move-me",
+          provider: "testzeus",
+          mode: "run",
+          maxAgeDays: 7,
+          timeoutMinutes: 30,
+          allowFailure: true,
+          stopImmediatelyIfFailure: true,
+          requireTestsPerTicket: true,
+        },
+        { id: "move-me", when: "pre-deploy" },
+        workspaceRoot,
+      );
+      assert.deepStrictEqual(readActionsFile(workspaceRoot, 16), {
+        // A post-deployment gate always starts its tests and never blocks: none of the properties
+        // of a gate that waits or blocks, which its schema refuses
+        testRunsPostDeploy: [{ id: "move-me", provider: "testzeus" }],
+      });
+    });
+
+    test("deletes a gate and leaves the rest of the file", async () => {
+      writeActionsFile(workspaceRoot, 17, {
+        commandsPostDeploy: [deploymentAction],
+        testRunsPreDeploy: [{ id: "gone", provider: "generic" }],
+      });
+      const file = await deleteTestRunGate(
+        17,
+        "pre-deploy",
+        "gone",
+        workspaceRoot,
+      );
+      assert.ok(file);
+      assert.deepStrictEqual(readActionsFile(workspaceRoot, 17), {
+        commandsPostDeploy: [deploymentAction],
+      });
+      assert.strictEqual(
+        await deleteTestRunGate(17, "pre-deploy", "gone", workspaceRoot),
+        null,
+      );
+    });
+
+    test("writes only the properties of a gate, in the schema order, without empty values", () => {
+      assert.deepStrictEqual(
+        normalizeTestRunGateToSave(
+          {
+            parameters: { needsOrg: false },
+            provider: "generic",
+            id: " apex-local ",
+            label: "",
+            when: "pre-deploy",
+            origin: "pull-request",
+            pullRequestId: 12,
+            tickets: [" PROJ-1 ", ""],
+            suites: [],
+            allowFailure: false,
+            stopImmediatelyIfFailure: true,
+            timeoutMinutes: 0,
+          },
+          "pre-deploy",
+        ),
+        {
+          id: "apex-local",
+          provider: "generic",
+          tickets: ["PROJ-1"],
+          stopImmediatelyIfFailure: true,
+          parameters: { needsOrg: false },
+        },
+      );
+    });
+
+    test("lists the ids of the gates written in the file, the only ones the window can change", async () => {
+      writeActionsFile(workspaceRoot, 20, {
+        testRunsPreDeploy: [{ id: "pre", provider: "xray" }],
+        testRunsPostDeploy: [{ id: "post", provider: "testzeus" }],
+      });
+      assert.deepStrictEqual(
+        await listTestRunGateIdsOfPullRequestFile(20, workspaceRoot),
+        ["pre", "post"],
+      );
+      assert.deepStrictEqual(
+        await listTestRunGateIdsOfPullRequestFile(21, workspaceRoot),
+        [],
+      );
+    });
+
+    test("tells when the file of a Pull Request declares gates", async () => {
+      writeActionsFile(workspaceRoot, 18, {
+        commandsPreDeploy: [deploymentAction],
+        testRunsPostDeploy: [{ id: "after", provider: "testzeus" }],
+      });
+      const withGates = pr(18);
+      await listPrePostCommandsForPullRequest(withGates, workspaceRoot);
+      assert.strictEqual(withGates.declaresTestRunGates, true);
+      writeActionsFile(workspaceRoot, 19, {
+        commandsPreDeploy: [deploymentAction],
+      });
+      const withoutGates = pr(19);
+      await listPrePostCommandsForPullRequest(withoutGates, workspaceRoot);
+      assert.strictEqual(withoutGates.declaresTestRunGates, false);
     });
   });
 });

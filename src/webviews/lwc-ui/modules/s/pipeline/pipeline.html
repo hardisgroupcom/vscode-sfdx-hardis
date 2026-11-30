@@ -366,9 +366,9 @@
                         <template if:true={gitAuthenticated}>
                             <s-hardis-datatable
                                 key-field="id"
-                                data={openPullRequests}
+                                data={openPullRequestRows}
                                 column-widths-mode="auto"
-                                columns={prColumns}
+                                columns={openPrColumns}
                                 hide-checkbox-column
                                 onrowaction={handlePRRowAction}
                             ></s-hardis-datatable>
@@ -788,6 +788,25 @@
                             </template>
                         </lightning-tab>
                         </template>
+                            <!-- Test runs tab: the test run gates of the Pull Request (only when one applies to it) -->
+                            <template if:true={showTestRunsTab}>
+                                <lightning-tab onactive={handleModalTabActive} label={testRunsTabLabel} value="testRuns" icon-name="utility:check" icon-assistive-text={i18n.testRunsTab}>
+                                    <s-test-runs
+                                        gates={testRunGates}
+                                        check={testRunCheck}
+                                        checked-at={testRunCheckedAt}
+                                        checking={testRunCheckLoading}
+                                        schemas={testRunSchemas}
+                                        can-edit={canEditTestRunGates}
+                                        running-gate-ids={testRunRunningIds}
+                                        save-outcome={testRunSaveOutcome}
+                                        oncheck={handleTestRunsCheck}
+                                        onrungate={handleTestRunGateRun}
+                                        onsavegate={handleTestRunGateSave}
+                                        ondeletegate={handleTestRunGateDelete}
+                                    ></s-test-runs>
+                                </lightning-tab>
+                            </template>
                             <!-- Apex Tests Tab (only when enabled in .sfdx-hardis.yml) -->
                             <template if:true={showApexTestsTab}>
                                 <lightning-tab onactive={handleModalTabActive} label={modalApexTestsTabLabel} value="apexTests" icon-name="utility:bug" icon-assistive-text={modalApexTestsTabLabel}>

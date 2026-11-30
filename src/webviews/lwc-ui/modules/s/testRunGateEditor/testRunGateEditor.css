@@ -1,0 +1,5 @@
+/* The parameters of a provider are JSON: room for a few lines */
+.test-run-gate-json {
+  display: block;
+  min-height: 6rem;
+}

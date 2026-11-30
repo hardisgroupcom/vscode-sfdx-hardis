@@ -23,6 +23,7 @@ import {
   requestBrowserforceCatalog,
   requestBrowserforceValidation,
 } from "s/browserforceHostUtils";
+import { describeGateTests } from "s/testRunUtils";
 
 // A section made only of these keys gets the compact "Salesforce Org" card
 // layout in read-only mode instead of a list of field rows.
@@ -92,6 +93,11 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
   _browserforceValidationRequestId = null;
   _deploymentActionKey = null; // commandsPreDeploy | commandsPostDeploy
   _deploymentActionEditIndex = -1;
+  // Test run gates (testRunsPreDeploy / testRunsPostDeploy): edited with the s-test-run-gate-editor modal
+  @track showTestRunGateModal = false;
+  @track currentTestRunGate = null;
+  _testRunGateKey = null;
+  _testRunGateEditIndex = -1;
   _schedulableClassesRequestId = null;
   _batchableClassesRequestId = null;
   _communitiesRequestId = null;
@@ -106,6 +112,43 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
       commandsPreDeploy: "pre-deploy",
       commandsPostDeploy: "post-deploy",
     };
+  }
+
+  // Config keys holding test run gates, and the phase each one implies
+  get testRunGateKeys() {
+    return {
+      testRunsPreDeploy: "pre-deploy",
+      testRunsPostDeploy: "post-deploy",
+    };
+  }
+
+  get currentTestRunGateWhen() {
+    return this.testRunGateKeys[this._testRunGateKey] || "pre-deploy";
+  }
+
+  // Schema of a gate of each phase, from the schema sfdx-hardis publishes
+  get testRunGateSchemas() {
+    const schema = this.configSchema || {};
+    return {
+      preDeploy: schema.testRunsPreDeploy?.items || null,
+      postDeploy: schema.testRunsPostDeploy?.items || null,
+    };
+  }
+
+  // Ids of the other gates of this config: an id must be unique
+  get testRunGateExistingIds() {
+    const ids = [];
+    for (const key of Object.keys(this.testRunGateKeys)) {
+      const list = this.editedConfig?.[key] || this.config?.[key] || [];
+      (Array.isArray(list) ? list : []).forEach((gate, index) => {
+        const isEdited =
+          key === this._testRunGateKey && index === this._testRunGateEditIndex;
+        if (gate?.id && !isEdited) {
+          ids.push(gate.id);
+        }
+      });
+    }
+    return ids;
   }
 
   get isEditMode() {
@@ -426,6 +469,8 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
             valueEdit.length > 0;
           const isDeploymentActions =
             isArrayObject && this.deploymentActionKeys[key] !== undefined;
+          const isTestRunGates =
+            isArrayObject && this.testRunGateKeys[key] !== undefined;
           // The field row always shows a one-line help text; the info bubble
           // is only kept for descriptions that are genuinely long/multi-line,
           // so it can still surface the full text.
@@ -527,7 +572,8 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
             keyValueNamePattern: schema.propertyNames?.pattern || null,
             keyValueValuePattern: schema.additionalProperties?.pattern || null,
             isDeploymentActions,
-            isGenericArrayObject: isArrayObject && !isDeploymentActions,
+            isGenericArrayObject:
+              isArrayObject && !isDeploymentActions && !isTestRunGates,
             label,
             description,
             isMultilineHelp,
@@ -1040,6 +1086,41 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     this.config = { ...this.config, ...arraysByKey };
   }
 
+  // --- Test run gates: edited with the s-test-run-gate-editor modal -------------
+
+  _openTestRunGateModal(key, index) {
+    const currentArray = this.editedConfig[key] || this.config[key] || [];
+    this._testRunGateKey = key;
+    this._testRunGateEditIndex = index;
+    this.currentTestRunGate =
+      index >= 0 ? JSON.parse(JSON.stringify(currentArray[index] || {})) : null;
+    this.showTestRunGateModal = true;
+  }
+
+  handleCloseTestRunGateModal() {
+    this.showTestRunGateModal = false;
+    this.currentTestRunGate = null;
+    this._testRunGateKey = null;
+    this._testRunGateEditIndex = -1;
+  }
+
+  handleSaveTestRunGateItem(event) {
+    const key = this._testRunGateKey;
+    const index = this._testRunGateEditIndex;
+    if (!key) {
+      return;
+    }
+    const gate = JSON.parse(JSON.stringify(event.detail?.gate || {}));
+    const array = [...(this.editedConfig[key] || this.config[key] || [])];
+    if (index >= 0) {
+      array[index] = gate;
+    } else {
+      array.push(gate);
+    }
+    this._applyDeploymentActions({ [key]: array });
+    this.handleCloseTestRunGateModal();
+  }
+
   handleLoadSchedulableClasses() {
     this.schedulableClassesLoading = true;
     const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -1191,6 +1272,10 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
       this._openDeploymentActionModal(key, -1);
       return;
     }
+    if (this.testRunGateKeys[key] !== undefined) {
+      this._openTestRunGateModal(key, -1);
+      return;
+    }
     const schema = this.configSchema[key];
     const formData = {};
     // Initialize form data with defaults from schema
@@ -1219,6 +1304,10 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     const index = parseInt(event.target.dataset.index, 10);
     if (this.deploymentActionKeys[key] !== undefined) {
       this._openDeploymentActionModal(key, index);
+      return;
+    }
+    if (this.testRunGateKeys[key] !== undefined) {
+      this._openTestRunGateModal(key, index);
       return;
     }
     const currentArray = this.editedConfig[key] || this.config[key] || [];
@@ -1316,6 +1405,10 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
       case "edit":
         if (this.deploymentActionKeys[key] !== undefined) {
           this._openDeploymentActionModal(key, index);
+          break;
+        }
+        if (this.testRunGateKeys[key] !== undefined) {
+          this._openTestRunGateModal(key, index);
           break;
         }
         const currentArrayEdit =
@@ -1440,6 +1533,29 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     ];
   }
 
+  // Compact columns for the test run gates: what a gate is and what it tests. Its other
+  // properties are read in the editor
+  getTestRunGatesDatatableColumns(properties) {
+    const titleOf = (key) => properties?.[key]?.title || key;
+    return [
+      { label: titleOf("id"), fieldName: "id", type: "text", wrapText: true },
+      {
+        label: titleOf("label"),
+        fieldName: "label",
+        type: "text",
+        wrapText: true,
+      },
+      { label: titleOf("provider"), fieldName: "provider", type: "text" },
+      { label: titleOf("mode"), fieldName: "_modeDisplay", type: "text" },
+      {
+        label: this.t("testRunColumnTests"),
+        fieldName: "_testsDisplay",
+        type: "text",
+        wrapText: true,
+      },
+    ];
+  }
+
   // Helper to get datatable columns for array of objects
   getArrayObjectDatatableColumns(entry) {
     if (!entry || !entry.schemaItems || !entry.schemaItems.properties)
@@ -1451,6 +1567,8 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
 
     if (isDeploymentActions) {
       columns.push(...this.getDeploymentActionsDatatableColumns());
+    } else if (this.testRunGateKeys[entry.key] !== undefined) {
+      columns.push(...this.getTestRunGatesDatatableColumns(properties));
     } else {
       // Add columns for each property - let lightning-datatable handle auto-sizing
       Object.keys(properties).forEach((fieldKey) => {
@@ -1527,6 +1645,17 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
             rowData[propKey] = Boolean(rowData[propKey]);
           }
         });
+      }
+
+      // Computed display fields for the compact test run gates columns
+      if (this.testRunGateKeys[entry.key] !== undefined) {
+        rowData._modeDisplay =
+          entry.key === "testRunsPostDeploy"
+            ? this.t("testRunModeTrigger")
+            : obj.mode || "check";
+        rowData._testsDisplay = describeGateTests(obj, (labelKey) =>
+          this.t(labelKey),
+        );
       }
 
       // Computed display fields for the compact deployment actions columns

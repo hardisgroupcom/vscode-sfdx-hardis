@@ -33,6 +33,10 @@ import {
 } from "s/browserforceHostUtils";
 import { countMarkdownMatches } from "s/markdownUtils";
 import {
+  testRunBadgeOfBranch,
+  testRunBadgeOfPullRequest,
+} from "s/testRunUtils";
+import {
   firstMatchOf,
   locateMatch,
   normalizeSearchQuery,
@@ -57,9 +61,32 @@ const SAFE_BRANCH_NAME = /^[\w./-]+$/;
 const SAFE_RELEASE_TAG = /^[\w.+-]+$/;
 // Org branch under which sfdx-hardis records the actions tried in a developer org
 const DEV_SANDBOXES_BRANCH = "dev-sandboxes";
+// A Pull Request whose description names a gate list may declare test run gates there
+const TEST_RUN_GATES_IN_TEXT = /testRunsP(?:re|ost)Deploy/;
 
 export default class Pipeline extends SharedMixin(LightningElement) {
   @track prButtonInfo;
+  // Test runs tab of a Pull Request (sfdx-hardis test run gates): the gates that apply to it
+  // (test-run:list), the schema of a gate for the editor, and their latest results
+  // (test-run:check). testRunCheckedAt is -1 when the results could not be read.
+  testRunGates = null;
+  testRunSchemas = null;
+  testRunCheck = null;
+  testRunCheckedAt = 0;
+  testRunGatesLoading = false;
+  testRunCheckLoading = false;
+  // Gates started in the command runner from the tab, until sfdx-hardis says the run ended
+  @track testRunRunningIds = [];
+  // Answer of the extension to the last save or delete of a gate, handed to the tab
+  testRunSaveOutcome = null;
+  // One counter per request kind: a Check clicked while the gates are listed again must not drop
+  // the list
+  _testRunGatesRequestId = 0;
+  _testRunCheckRequestId = 0;
+  // Test run statuses of the DevOps Pipeline, by "pr:<number>" and "branch:<name>"
+  @track testRunBadges = {};
+  // Asked once the pipeline is drawn, and again after a refresh that is not the timer's
+  _testRunBadgesWanted = true;
   enableDeploymentApexTestClasses = false;
   @track gitAuthenticated = false;
   @track connectedLabel = "Connect to Git";
@@ -792,6 +819,11 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     this._updatePanelTitle();
     // Start auto-refresh timer
     this._startAutoRefresh();
+    // The test run statuses of the open Pull Requests and the branches, read in the background
+    if (!this.prLoading && this._testRunBadgesWanted) {
+      this._testRunBadgesWanted = false;
+      this._requestTestRunBadges();
+    }
     // The diagram and the Pull Requests are there: the versions can be listed, if somebody
     // wants to see them
     if (!this.prLoading && this._releaseVersionsWanted) {
@@ -2053,6 +2085,21 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       case "returnGoLivePullRequests":
         this.handleReturnGoLivePullRequests(data);
         break;
+      case "returnTestRunGates":
+        this.handleReturnTestRunGates(data);
+        break;
+      case "returnTestRunCheck":
+        this.handleReturnTestRunCheck(data);
+        break;
+      case "returnTestRunBadge":
+        this.handleReturnTestRunBadge(data);
+        break;
+      case "testRunGateSaved":
+        this.handleTestRunGateSaved(data);
+        break;
+      case "testRunCompleted":
+        this.handleTestRunCompleted();
+        break;
       default:
         console.log("Unknown message type:", messageType, data);
     }
@@ -2223,6 +2270,9 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   // Added refreshPipeline method
   refreshPipeline(isAutoRefresh = false, manual = false) {
     this._isAutoRefresh = isAutoRefresh;
+    if (!isAutoRefresh) {
+      this._testRunBadgesWanted = true;
+    }
     // Manual refresh: overlay a spinner on the already-rendered diagram (keeping
     // it visible). If no diagram is shown yet, fall back to the full first-load
     // spinner. Auto-refresh (interval): keep current content visible, no spinner.
@@ -3585,9 +3635,11 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       .querySelectorAll(".hardis-count-bubble")
       .forEach((bubble) => bubble.remove());
     const svgScale = this._getMermaidEffectiveScale(mermaidSvg);
+    const testRunBranches = this._testRunBranchesByNode();
     mermaidSvg.querySelectorAll("g.node").forEach((node) => {
       this._drawNodeCountBubble(node, svgScale);
       this._drawNodeVersionChip(node);
+      this._drawNodeTestRunChip(node, testRunBranches);
     });
   }
 
@@ -4016,6 +4068,11 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     }
     this._requestTicketDetails(this.modalPullRequests);
     this._requestRunningJobs();
+    if (this.isSinglePRMode && this.testRunGates === null) {
+      this._requestTestRunGates();
+    } else if (this.showTestRunsTab && this.testRunCheck === null) {
+      this._requestTestRunCheck(false);
+    }
     this._showModalTab(entry.state.modalActiveTabValue);
   }
 
@@ -5100,6 +5157,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     this._resetActionFilters();
     this._requestActionStatuses();
     this._requestRunningJobs();
+    this.testRunRunningIds = [];
+    this._requestTestRunGates();
 
     // Set Apex tests list for this single PR
     const apexTests =
@@ -7442,6 +7501,340 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     return this.t("deploymentActionsAggregatedHint", {
       branch: this.modalBranchName,
     });
+  }
+
+  // ---- Test runs (sfdx-hardis test run gates) ----
+
+  // The tab is there when at least one gate applies to the Pull Request
+  get showTestRunsTab() {
+    return (
+      this.isSinglePRMode &&
+      (this.testRunGates?.preDeploy?.length || 0) +
+        (this.testRunGates?.postDeploy?.length || 0) >
+        0
+    );
+  }
+
+  get testRunsTabLabel() {
+    const count =
+      (this.testRunGates?.preDeploy?.length || 0) +
+      (this.testRunGates?.postDeploy?.length || 0);
+    return `${this.i18n.testRunsTab} (${count})`;
+  }
+
+  // The gates of the Pull Request live in its actions file: changed where its actions are
+  get canEditTestRunGates() {
+    return this.showAddActionButton && this.isSinglePRMode;
+  }
+
+  // The open Pull Requests, each one with its test run status once it is known
+  get openPullRequestRows() {
+    if (Object.keys(this.testRunBadges).length === 0) {
+      return this.openPullRequests;
+    }
+    return this.openPullRequests.map((pr) => {
+      const badge = this.testRunBadges[`pr:${pr.number}`];
+      return badge
+        ? {
+            ...pr,
+            testRunLabel: badge.label,
+            testRunPillClass: badge.pillClass,
+            testRunUrl: badge.url,
+          }
+        : pr;
+    });
+  }
+
+  // A Tests column, only when an open Pull Request has a status: a project without test run
+  // gates keeps its table as it was
+  get openPrColumns() {
+    const hasBadge = this.openPullRequests.some(
+      (pr) => !!this.testRunBadges[`pr:${pr.number}`],
+    );
+    if (!hasBadge) {
+      return this.prColumns;
+    }
+    const width = 140;
+    const columns = this.prColumns.map((column) =>
+      column.key === "title" && column.initialWidth > 200 + width
+        ? { ...column, initialWidth: column.initialWidth - width }
+        : column,
+    );
+    const statusIndex = columns.findIndex((column) => column.key === "status");
+    columns.splice(statusIndex + 1, 0, {
+      key: "testRuns",
+      label: this.i18n.testRunColumnTests,
+      fieldName: "testRunLabel",
+      type: "statusPill",
+      initialWidth: width,
+      wrapText: false,
+      typeAttributes: {
+        label: { fieldName: "testRunLabel" },
+        pillClass: { fieldName: "testRunPillClass" },
+        url: { fieldName: "testRunUrl" },
+      },
+    });
+    return columns;
+  }
+
+  // The gates of the Pull Request shown: sfdx-hardis lists them (no test tool is called), then
+  // their results are read when there is at least one
+  _requestTestRunGates(force = false) {
+    const pr = this.singlePullRequest;
+    if (!pr || !(pr.number > 0)) {
+      return;
+    }
+    this._testRunGatesRequestId += 1;
+    this.testRunGatesLoading = true;
+    window.sendMessageToVSCode({
+      type: "loadTestRunGates",
+      data: {
+        prNumber: pr.number,
+        requestId: this._testRunGatesRequestId,
+        mayDeclare: this._pullRequestMayDeclareTestRunGates(pr),
+        force,
+      },
+    });
+  }
+
+  handleReturnTestRunGates(data) {
+    if (
+      data?.requestId !== this._testRunGatesRequestId ||
+      data?.prNumber !== this.singlePullRequest?.number
+    ) {
+      return;
+    }
+    this.testRunGatesLoading = false;
+    this.testRunGates = data.gates || { preDeploy: [], postDeploy: [] };
+    this.testRunSchemas = data.schemas || null;
+    if (this.showTestRunsTab) {
+      this._requestTestRunCheck(false);
+    }
+  }
+
+  // Latest results of the gates, read by sfdx-hardis from the test tools (seconds)
+  _requestTestRunCheck(force) {
+    const pr = this.singlePullRequest;
+    if (!pr || !(pr.number > 0)) {
+      return;
+    }
+    this._testRunCheckRequestId += 1;
+    this.testRunCheckLoading = true;
+    window.sendMessageToVSCode({
+      type: "checkTestRuns",
+      data: {
+        prNumber: pr.number,
+        requestId: this._testRunCheckRequestId,
+        force: force === true,
+      },
+    });
+  }
+
+  handleReturnTestRunCheck(data) {
+    if (data?.prNumber > 0 && data.result) {
+      this._setTestRunBadge(
+        `pr:${data.prNumber}`,
+        testRunBadgeOfPullRequest(data.result, (key, vars) =>
+          this.t(key, vars),
+        ),
+      );
+    }
+    if (
+      data?.requestId !== this._testRunCheckRequestId ||
+      data?.prNumber !== this.singlePullRequest?.number
+    ) {
+      return;
+    }
+    this.testRunCheckLoading = false;
+    this.testRunCheck = data.result || null;
+    this.testRunCheckedAt = data.result ? data.checkedAt || Date.now() : -1;
+  }
+
+  // Check button of the tab: the test tools are read again
+  handleTestRunsCheck() {
+    this._requestTestRunCheck(true);
+  }
+
+  // Run button of a gate: sfdx-hardis runs it in the command runner, the tab reads the results
+  // again when it ends
+  handleTestRunGateRun(event) {
+    const gateId = String(event.detail?.id || "");
+    const pr = this.singlePullRequest;
+    if (!pr || !(pr.number > 0) || !gateId) {
+      return;
+    }
+    window.sendMessageToVSCode({
+      type: "runTestRunGate",
+      data: { prNumber: pr.number, gateId },
+    });
+    if (!this.testRunRunningIds.includes(gateId)) {
+      this.testRunRunningIds = [...this.testRunRunningIds, gateId];
+    }
+  }
+
+  handleTestRunGateSave(event) {
+    const pr = this.singlePullRequest;
+    if (!pr || !(pr.number > 0)) {
+      return;
+    }
+    window.sendMessageToVSCode({
+      type: "saveTestRunGate",
+      data: {
+        prNumber: pr.number,
+        when: event.detail?.when,
+        gate: JSON.parse(JSON.stringify(event.detail?.gate || {})),
+        original: event.detail?.original ? { ...event.detail.original } : null,
+        warning: this.notOwnPrWarning,
+      },
+    });
+  }
+
+  handleTestRunGateDelete(event) {
+    const pr = this.singlePullRequest;
+    if (!pr || !(pr.number > 0)) {
+      return;
+    }
+    window.sendMessageToVSCode({
+      type: "deleteTestRunGate",
+      data: {
+        prNumber: pr.number,
+        when: event.detail?.when,
+        gateId: event.detail?.id,
+        warning: this.notOwnPrWarning,
+      },
+    });
+  }
+
+  // The file of the Pull Request was written: the gates are listed again
+  handleTestRunGateSaved(data) {
+    this.testRunSaveOutcome = { ...(data || {}), token: Date.now() };
+    if (data?.ok && data.prNumber === this.singlePullRequest?.number) {
+      this._requestTestRunGates(true);
+    }
+  }
+
+  // A run started from the tab ended in the command runner
+  handleTestRunCompleted() {
+    this.testRunRunningIds = [];
+    if (this.showPRModal && this.showTestRunsTab) {
+      this._requestTestRunCheck(true);
+    }
+  }
+
+  // The file of deployment actions of the Pull Request, or its description, names a gate list
+  _pullRequestMayDeclareTestRunGates(pr) {
+    return (
+      pr?.declaresTestRunGates === true ||
+      TEST_RUN_GATES_IN_TEXT.test(String(pr?.description || ""))
+    );
+  }
+
+  // The statuses of the open Pull Requests and of the major branches. The extension answers from
+  // what it read recently, never for a project that declares no gate, and a few at a time
+  _requestTestRunBadges() {
+    const pullRequests = (this.openPullRequests || []).filter(
+      (pr) => pr && pr.number > 0,
+    );
+    const declaredInPullRequests = {};
+    for (const pr of pullRequests) {
+      if (this._pullRequestMayDeclareTestRunGates(pr)) {
+        declaredInPullRequests[String(pr.number)] = true;
+      }
+    }
+    window.sendMessageToVSCode({
+      type: "loadTestRunBadges",
+      data: {
+        prNumbers: pullRequests.map((pr) => pr.number),
+        branches: this.majorBranchNames,
+        declaredInPullRequests,
+      },
+    });
+  }
+
+  handleReturnTestRunBadge(data) {
+    if (!data?.key || !data.result) {
+      return;
+    }
+    const translate = (key, vars) => this.t(key, vars);
+    if (data.kind === "branch") {
+      this._setTestRunBadge(
+        `branch:${data.key}`,
+        testRunBadgeOfBranch(data.result, translate),
+      );
+      const mermaidSvg = this.template.querySelector(".mermaid svg");
+      if (mermaidSvg) {
+        this._drawNodeCountBubbles(mermaidSvg);
+      }
+    } else if (data.kind === "pr") {
+      this._setTestRunBadge(
+        `pr:${data.key}`,
+        testRunBadgeOfPullRequest(data.result, translate),
+      );
+    }
+  }
+
+  _setTestRunBadge(key, badge) {
+    const badges = { ...this.testRunBadges };
+    if (badge) {
+      badges[key] = badge;
+    } else {
+      delete badges[key];
+    }
+    this.testRunBadges = badges;
+  }
+
+  // Major branch of each node of the diagram, for its test run status
+  _testRunBranchesByNode() {
+    const branches = new Map();
+    for (const org of this.pipelineData?.orgs || []) {
+      if (org?.name && this.testRunBadges[`branch:${org.name}`]) {
+        branches.set(`${this._sanitizeBranchName(org.name)}Branch`, org.name);
+      }
+    }
+    return branches;
+  }
+
+  // The test run status of a major branch, above its node. Built like the version chip: an HTML
+  // pill in a foreignObject of its own, so the theme-aware pill classes color it. Drawn again at
+  // each fit, and when a status arrives
+  _drawNodeTestRunChip(node, branchesByNode) {
+    node
+      .querySelectorAll(".hardis-node-testrun-box")
+      .forEach((holder) => holder.remove());
+    const branch = branchesByNode.get(this._extractNodeIdentifier(node.id));
+    const badge = branch ? this.testRunBadges[`branch:${branch}`] : null;
+    const box = badge ? this._getNodeShapeBox(node) : null;
+    if (!box) {
+      return;
+    }
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const holder = document.createElementNS(SVG_NS, "foreignObject");
+    holder.setAttribute("class", "hardis-node-testrun-box");
+    holder.setAttribute("style", "overflow:visible;");
+    const wrapper = document.createElement("div");
+    wrapper.setAttribute(
+      "style",
+      "display:inline-flex;white-space:nowrap;line-height:normal;",
+    );
+    const pill = document.createElement("span");
+    pill.className = badge.pillClass;
+    pill.title = badge.label;
+    const dot = document.createElement("span");
+    dot.className = "hardis-pill-dot";
+    pill.appendChild(dot);
+    pill.appendChild(document.createTextNode(badge.label));
+    wrapper.appendChild(pill);
+    holder.appendChild(wrapper);
+    node.appendChild(holder);
+    holder.setAttribute("width", "400");
+    holder.setAttribute("height", "40");
+    const width = Math.ceil(wrapper.offsetWidth) + 2;
+    const height = Math.ceil(wrapper.offsetHeight) + 2;
+    const gap = 4;
+    holder.setAttribute("width", String(width));
+    holder.setAttribute("height", String(height));
+    holder.setAttribute("x", String(box.x + box.width / 2 - width / 2));
+    holder.setAttribute("y", String(box.y - height - gap));
   }
 
   handleAddNewAction() {

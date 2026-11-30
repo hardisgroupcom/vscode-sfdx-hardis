@@ -13,12 +13,28 @@ import { Ticket } from "../utils/ticketProviders/types";
 import { mapWithConcurrencySettled } from "../utils/concurrency";
 import {
   deletePrePostCommand,
+  deleteTestRunGate,
   listProjectApexScripts,
+  listTestRunGateIdsOfPullRequestFile,
   listProjectDataWorkspaces,
   listProjectApexTestClasses,
   saveDeploymentApexTestClasses,
   savePrePostCommand,
+  saveTestRunGate,
+  TestRunGateSaveError,
 } from "../utils/prePostCommandsUtils";
+import {
+  buildTestRunRunCommand,
+  checkTestRuns,
+  clearTestRunCache,
+  forgetTestRunChecks,
+  forgetTestRunGatesOf,
+  loadTestRunBadges,
+  loadTestRunGatesOfPullRequest,
+  SAFE_TEST_RUN_GATE_ID,
+  TestRunWhen,
+} from "../utils/pipeline/testRunUtils";
+import { SfdxHardisConfigHelper } from "../utils/pipeline/sfdxHardisConfigHelper";
 import {
   getConfig,
   getCurrentGitBranch,
@@ -590,9 +606,17 @@ export function registerShowPipeline(commands: Commands) {
       // read again with the pipeline. One listener, replaced like the focus one when the command
       // runs again over a panel that is still open.
       devOrgsCommandListener?.dispose();
-      devOrgsCommandListener = onCommandCompleted((command) => {
+      devOrgsCommandListener = onCommandCompleted((command, status) => {
         if (isDevOrgsChangeCommand(command) && !panel.isDisposed()) {
           void loadPipelineFull({ devOrgsMaxAgeMs: 0 });
+        }
+        // A gate was run from the Test runs tab: its results are read again by the open window
+        else if (
+          command === "hardis:project:test-run:run" &&
+          !panel.isDisposed()
+        ) {
+          forgetTestRunChecks();
+          panel.sendMessage({ type: "testRunCompleted", data: { status } });
         }
       });
       panel.addDisposable(devOrgsCommandListener);
@@ -634,6 +658,7 @@ export function registerShowPipeline(commands: Commands) {
             invalidateReleaseVersionsCache({
               keepAnswer: reloadReleaseVersions,
             });
+            clearTestRunCache();
           }
           // The timer of the panel reloads for the job statuses: the development orgs are read
           // again once an hour, or when somebody clicks Refresh
@@ -806,6 +831,65 @@ export function registerShowPipeline(commands: Commands) {
               ids: await extractTicketIdsFromText(String(data?.text || "")),
             },
           });
+        }
+        // Test runs tab: the gates of the Pull Request, then their latest results
+        else if (type === "loadTestRunGates") {
+          panel.sendMessage({
+            type: "returnTestRunGates",
+            data: await loadTestRunGatesForPanel(data),
+          });
+        } else if (type === "checkTestRuns") {
+          panel.sendMessage({
+            type: "returnTestRunCheck",
+            data: await checkTestRunsForPanel(data),
+          });
+        }
+        // Statuses of the open Pull Requests and the branches, sent one by one
+        else if (type === "loadTestRunBadges") {
+          void loadTestRunBadges(data, {
+            workspaceRoot: getWorkspaceRoot(),
+            send: (answer) => {
+              if (!panel.isDisposed()) {
+                panel.sendMessage({ type: "returnTestRunBadge", data: answer });
+              }
+            },
+          });
+        }
+        // Run one gate now, in the command runner: a pre-deployment gate waits for its tests
+        else if (type === "runTestRunGate") {
+          const prNumber = Number(data?.prNumber);
+          const gateId = String(data?.gateId || "");
+          if (
+            Number.isInteger(prNumber) &&
+            prNumber > 0 &&
+            SAFE_TEST_RUN_GATE_ID.test(gateId)
+          ) {
+            void vscode.commands.executeCommand(
+              "vscode-sfdx-hardis.execute-command",
+              buildTestRunRunCommand(prNumber, gateId),
+            );
+          }
+        }
+        // Add, change or delete a gate of the Pull Request, in its actions file
+        else if (type === "saveTestRunGate" || type === "deleteTestRunGate") {
+          const outcome = await writeTestRunGate(type, data);
+          panel.sendMessage({ type: "testRunGateSaved", data: outcome });
+          if (outcome.ok && type === "saveTestRunGate") {
+            const prLabel =
+              pipelineProperties?.prButtonInfo?.pullRequestLabel ||
+              "Pull Request";
+            showCommitReminder(
+              outcome.prNumber,
+              t("testRunGateSaved", {
+                prLabel,
+                prNumber: outcome.prNumber,
+                updatedFile: outcome.updatedFile,
+              }),
+            );
+          }
+          if (outcome.ok) {
+            warnAboutOtherPullRequest(data);
+          }
         }
         // Mark as done: recorded by sfdx-hardis in the background, no command panel for it
         else if (type === "markDeploymentActionDone") {
@@ -1836,6 +1920,135 @@ function warnAboutOtherPullRequest(data: any): void {
   if (warning !== "") {
     vscode.window.showWarningMessage(warning.slice(0, 600));
   }
+}
+
+/**
+ * The gates of a Pull Request for its Test runs tab, read by sfdx-hardis, with the schema of a
+ * gate of each phase for the editor. Null gates when sfdx-hardis could not answer (version
+ * without the test-run commands, no git provider): the tab is then not shown.
+ */
+async function loadTestRunGatesForPanel(data: any): Promise<{
+  prNumber: number;
+  requestId: number;
+  gates: { preDeploy: any[]; postDeploy: any[] } | null;
+  schemas: { preDeploy: any; postDeploy: any };
+}> {
+  const prNumber = Number(data?.prNumber) || 0;
+  const listed = await loadTestRunGatesOfPullRequest(prNumber, {
+    workspaceRoot: getWorkspaceRoot(),
+    mayDeclare: data?.mayDeclare === true,
+    force: data?.force === true,
+  });
+  let gates: { preDeploy: any[]; postDeploy: any[] } | null = null;
+  let schemas = { preDeploy: null, postDeploy: null };
+  if (listed) {
+    // A gate of the Pull Request can be changed when it is written in its file of the checked out
+    // branch: one declared in its description, or in a file of another branch, cannot
+    const idsInFile = await listTestRunGateIdsOfPullRequestFile(prNumber);
+    const withEditable = (gate: any) => ({
+      ...gate,
+      editable: gate?.origin === "pull-request" && idsInFile.includes(gate?.id),
+    });
+    gates = {
+      preDeploy: listed.preDeploy.map(withEditable),
+      postDeploy: listed.postDeploy.map(withEditable),
+    };
+  }
+  if ((gates?.preDeploy.length || 0) + (gates?.postDeploy.length || 0) > 0) {
+    try {
+      schemas = {
+        preDeploy:
+          await SfdxHardisConfigHelper.getArrayItemSchema("testRunsPreDeploy"),
+        postDeploy:
+          await SfdxHardisConfigHelper.getArrayItemSchema("testRunsPostDeploy"),
+      };
+    } catch (e: any) {
+      Logger.log(
+        `[vscode-sfdx-hardis] Test run gate schema not loaded: ${e?.message || e}`,
+      );
+    }
+  }
+  return {
+    prNumber,
+    requestId: Number(data?.requestId) || 0,
+    gates,
+    schemas,
+  };
+}
+
+/** The latest results of the gates of a Pull Request, read by sfdx-hardis from the test tools */
+async function checkTestRunsForPanel(data: any): Promise<{
+  prNumber: number;
+  requestId: number;
+  result: any;
+  checkedAt: number;
+}> {
+  const prNumber = Number(data?.prNumber) || 0;
+  const answer =
+    Number.isInteger(prNumber) && prNumber > 0
+      ? await checkTestRuns({ prNumber }, { force: data?.force === true })
+      : null;
+  return {
+    prNumber,
+    requestId: Number(data?.requestId) || 0,
+    result: answer?.value || null,
+    checkedAt: answer?.checkedAt || 0,
+  };
+}
+
+/** Save or delete a gate of the actions file of a Pull Request, and say how it went */
+async function writeTestRunGate(
+  type: "saveTestRunGate" | "deleteTestRunGate",
+  data: any,
+): Promise<{
+  prNumber: number;
+  ok: boolean;
+  error: string;
+  updatedFile: string;
+}> {
+  const prNumber = Number(data?.prNumber);
+  const when: TestRunWhen =
+    data?.when === "post-deploy" ? "post-deploy" : "pre-deploy";
+  const outcome = { prNumber, ok: false, error: "", updatedFile: "" };
+  if (!Number.isInteger(prNumber) || prNumber <= 0) {
+    return outcome;
+  }
+  try {
+    if (type === "deleteTestRunGate") {
+      outcome.updatedFile =
+        (await deleteTestRunGate(prNumber, when, String(data?.gateId || ""))) ||
+        "";
+    } else {
+      const originalWhen: TestRunWhen | undefined =
+        data?.original?.when === "post-deploy"
+          ? "post-deploy"
+          : data?.original?.when === "pre-deploy"
+            ? "pre-deploy"
+            : undefined;
+      outcome.updatedFile = await saveTestRunGate(
+        prNumber,
+        when,
+        data?.gate || {},
+        data?.original?.id
+          ? { id: String(data.original.id), when: originalWhen }
+          : null,
+      );
+    }
+    outcome.ok = true;
+    forgetTestRunGatesOf(prNumber);
+    Logger.log(
+      `[vscode-sfdx-hardis] Test run gate ${type === "deleteTestRunGate" ? "deleted from" : "saved in"} ${outcome.updatedFile || "(no file)"}`,
+    );
+  } catch (e: any) {
+    outcome.error =
+      e instanceof TestRunGateSaveError
+        ? t(e.i18nKey, { id: e.gateId })
+        : String(e?.message || e);
+    Logger.log(
+      `[vscode-sfdx-hardis] Test run gate not saved: ${outcome.error}`,
+    );
+  }
+  return outcome;
 }
 
 // True once the installed sfdx-hardis refused --with-workflows: not asked again this session

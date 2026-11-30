@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Test runs: tie the merge of a Pull Request to tests run in TestZeus, Xray, Azure DevOps Test Plans or your own test command (requires sfdx-hardis 8.29.0)
+  - New **Test runs** tab in the Pull Request window: the gates that apply, their latest results, the tests that did not pass and the gates that block the merge
+  - **Check** reads the results again, **Run** runs the tests of one gate now
+  - Add, edit or delete the gates of a Pull Request from the same tab
+  - The DevOps Pipeline shows whether the tests passed on the open Pull Requests and on the branches
+  - Pipeline Settings: new **Test runs** tab for the gates of the project and of each branch, the test user and the environment of each org in the test tool
 - New README and Marketplace description: the productivity workbenches and the CI/CD pipeline side by side, the free course and its badges, and Cloudity services
 
 ## [8.22.0] 2026-11-29

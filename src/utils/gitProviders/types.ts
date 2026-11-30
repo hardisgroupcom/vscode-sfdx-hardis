@@ -164,6 +164,10 @@ export type PullRequest = {
   // Optional list of Apex Test Classes to run during deployments (stored in scripts/actions/.sfdx-hardis.<PR>.yml)
   deploymentApexTestClasses?: string[];
 
+  // True when that same file declares test run gates (testRunsPreDeploy / testRunsPostDeploy): the
+  // DevOps Pipeline then asks sfdx-hardis for the gates of the Pull Request
+  declaresTestRunGates?: boolean;
+
   // Promotion branches (sfdx-hardis enablePromotionBranches), see utils/pipeline/promotionBranchUtils.ts
   // True when this Pull Request comes from a promotion branch and declares the stories it carries
   isPromotion?: boolean;

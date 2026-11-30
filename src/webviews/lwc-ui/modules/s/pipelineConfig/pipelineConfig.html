@@ -572,6 +572,18 @@
       ></s-deployment-action>
     </template>
 
+    <!-- Test run gate editor: same editor as the Test runs tab of the DevOps Pipeline panel -->
+    <template if:true={showTestRunGateModal}>
+      <s-test-run-gate-editor
+          gate={currentTestRunGate}
+          when={currentTestRunGateWhen}
+          schemas={testRunGateSchemas}
+          existing-ids={testRunGateExistingIds}
+          onsave={handleSaveTestRunGateItem}
+          onclose={handleCloseTestRunGateModal}
+      ></s-test-run-gate-editor>
+    </template>
+
     <!-- Custom function editor -->
     <template if:true={showCustomFunctionModal}>
       <s-custom-function
