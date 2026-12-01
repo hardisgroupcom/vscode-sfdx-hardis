@@ -28,10 +28,12 @@
                 <template if:true={hasExternalTestProviderIcons}>
                     <span class="pipeline-test-providers slds-m-right_medium">
                         <template for:each={externalTestProviderIcons} for:item="externalTestProvider">
-                            <button key={externalTestProvider.key} class="slds-button provider-button" title={externalTestProvider.tooltip} aria-label={externalTestProvider.tooltip} data-provider={externalTestProvider.provider} onclick={handleShowExternalTestProviders}>
+                            <button key={externalTestProvider.key} class="slds-button provider-button test-provider-button" title={externalTestProvider.tooltip} aria-label={externalTestProvider.tooltip} data-provider={externalTestProvider.provider} onclick={handleShowExternalTestProviders}>
                                 <span class={externalTestProvider.iconClass}>
                                     <lightning-icon icon-name="utility:check" size="small"></lightning-icon>
                                 </span>
+                                <!-- Same generic icon for every tool: its name tells them apart -->
+                                <span class="test-provider-name">{externalTestProvider.label}</span>
                             </button>
                         </template>
                     </span>

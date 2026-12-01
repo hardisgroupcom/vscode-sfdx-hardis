@@ -129,6 +129,24 @@
     align-items: center;
 }
 
+/* A test tool: its icon, its name under it (every tool has the same generic icon) */
+.test-provider-button {
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 4px;
+    padding-bottom: 2px;
+}
+
+.test-provider-name {
+    font-size: 0.6875rem;
+    line-height: 1.1;
+    max-width: 5.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--slds-g-color-neutral-base-50);
+}
+
 /* The header actions are wide (provider icons, the toggle, the settings
    buttons): the title and subtitle give way first, down to 16rem, before the
    actions row (.hardis-page-head-actions, which wraps) has to wrap. A modifier
