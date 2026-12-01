@@ -2,7 +2,11 @@ import { PrePostCommand } from "../prePostCommandsUtils";
 import { Ticket } from "../ticketProviders/types";
 
 export type ProviderName =
-  "gitlab" | "github" | "azure" | "bitbucket" | "gitea";
+  | "gitlab"
+  | "github"
+  | "azure"
+  | "bitbucket"
+  | "gitea";
 
 /**
  * An access token the user can create on a git provider to authenticate the extension.
@@ -59,7 +63,11 @@ export type PullRequestMergeStatus = "mergeable" | "conflicts" | "unknown";
 
 // Job run status for CI workflows associated with a pull request commit
 export type JobStatus =
-  "running" | "success" | "failed" | "pending" | "unknown";
+  | "running"
+  | "success"
+  | "failed"
+  | "pending"
+  | "unknown";
 
 // What a CI job does for a Pull Request, told from its name: see utils/pipeline/jobKindUtils.ts
 export type JobKind = "validation" | "codeQuality" | "deployment" | "other";
@@ -163,6 +171,10 @@ export type PullRequest = {
 
   // Optional list of Apex Test Classes to run during deployments (stored in scripts/actions/.sfdx-hardis.<PR>.yml)
   deploymentApexTestClasses?: string[];
+
+  // True when that same file declares external tests (externalTestsPreDeploy / externalTestsPostDeploy): the
+  // DevOps Pipeline then asks sfdx-hardis for the gates of the Pull Request
+  declaresExternalTestGates?: boolean;
 
   // Promotion branches (sfdx-hardis enablePromotionBranches), see utils/pipeline/promotionBranchUtils.ts
   // True when this Pull Request comes from a promotion branch and declares the stories it carries

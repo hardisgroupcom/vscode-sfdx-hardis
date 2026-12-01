@@ -13,12 +13,30 @@ import { Ticket } from "../utils/ticketProviders/types";
 import { mapWithConcurrencySettled } from "../utils/concurrency";
 import {
   deletePrePostCommand,
+  deleteExternalTestGate,
   listProjectApexScripts,
+  listExternalTestGateIdsOfPullRequestFile,
   listProjectDataWorkspaces,
   listProjectApexTestClasses,
   saveDeploymentApexTestClasses,
   savePrePostCommand,
+  saveExternalTestGate,
+  ExternalTestGateSaveError,
 } from "../utils/prePostCommandsUtils";
+import {
+  buildExternalTestRunCommand,
+  checkExternalTests,
+  clearExternalTestCache,
+  forgetExternalTestChecks,
+  forgetExternalTestGatesOf,
+  loadExternalTestBadges,
+  loadExternalTestGatesOfPullRequest,
+  loadExternalTestProviderStatuses,
+  SAFE_BRANCH_NAME,
+  SAFE_EXTERNAL_TEST_GATE_ID,
+  ExternalTestWhen,
+} from "../utils/pipeline/externalTestUtils";
+import { SfdxHardisConfigHelper } from "../utils/pipeline/sfdxHardisConfigHelper";
 import {
   getConfig,
   getCurrentGitBranch,
@@ -306,6 +324,11 @@ export function registerShowPipeline(commands: Commands) {
             azureboards: ["icons", "azureboards.svg"],
             servicenow: ["icons", "servicenow.svg"],
             aha: ["icons", "aha.svg"],
+            // Test tools of externalTestProviders, by their key. A generic command has no logo of its
+            // own: it keeps the test icon
+            testzeus: ["icons", "testzeus.svg"],
+            xray: ["icons", "xray.svg"],
+            "azure-devops": ["icons", "azure.svg"],
           },
         },
       );
@@ -590,9 +613,20 @@ export function registerShowPipeline(commands: Commands) {
       // read again with the pipeline. One listener, replaced like the focus one when the command
       // runs again over a panel that is still open.
       devOrgsCommandListener?.dispose();
-      devOrgsCommandListener = onCommandCompleted((command) => {
+      devOrgsCommandListener = onCommandCompleted((command, status) => {
         if (isDevOrgsChangeCommand(command) && !panel.isDisposed()) {
           void loadPipelineFull({ devOrgsMaxAgeMs: 0 });
+        }
+        // A gate was run from the External tests tab: its results are read again by the open window
+        else if (
+          command === "hardis:project:external-test:run" &&
+          !panel.isDisposed()
+        ) {
+          forgetExternalTestChecks();
+          panel.sendMessage({
+            type: "externalTestCompleted",
+            data: { status },
+          });
         }
       });
       panel.addDisposable(devOrgsCommandListener);
@@ -634,6 +668,7 @@ export function registerShowPipeline(commands: Commands) {
             invalidateReleaseVersionsCache({
               keepAnswer: reloadReleaseVersions,
             });
+            clearExternalTestCache();
           }
           // The timer of the panel reloads for the job statuses: the development orgs are read
           // again once an hour, or when somebody clicks Refresh
@@ -806,6 +841,105 @@ export function registerShowPipeline(commands: Commands) {
               ids: await extractTicketIdsFromText(String(data?.text || "")),
             },
           });
+        }
+        // External tests tab: the gates of the Pull Request, then their latest results
+        else if (type === "loadExternalTestGates") {
+          panel.sendMessage({
+            type: "returnExternalTestGates",
+            data: await loadExternalTestGatesForPanel(data),
+          });
+        } else if (type === "checkExternalTests") {
+          panel.sendMessage({
+            type: "returnExternalTestCheck",
+            data: await checkExternalTestsForPanel(data),
+          });
+        }
+        // Test tools of the project in the header, then whether each one is connected
+        else if (type === "loadExternalTestProviders") {
+          void loadExternalTestProviderStatuses(
+            { force: data?.force === true },
+            (answer) => {
+              if (!panel.isDisposed()) {
+                panel.sendMessage({
+                  type: "returnExternalTestProviders",
+                  data: answer,
+                });
+              }
+            },
+          );
+        }
+        // Click on the logo of a test tool: enter its secrets, or open or disconnect it
+        else if (type === "connectExternalTestProvider") {
+          const { connectExternalTestProvider } = await import(
+            "../utils/pipeline/externalTestConnect"
+          );
+          if (await connectExternalTestProvider(String(data?.provider || ""))) {
+            void loadExternalTestProviderStatuses({}, (answer) => {
+              if (!panel.isDisposed()) {
+                panel.sendMessage({
+                  type: "returnExternalTestProviders",
+                  data: answer,
+                });
+              }
+            });
+          }
+        }
+        // Statuses of the open Pull Requests and the branches, sent one by one
+        else if (type === "loadExternalTestBadges") {
+          void loadExternalTestBadges(data, {
+            workspaceRoot: getWorkspaceRoot(),
+            send: (answer) => {
+              if (!panel.isDisposed()) {
+                panel.sendMessage({
+                  type: "returnExternalTestBadge",
+                  data: answer,
+                });
+              }
+            },
+          });
+        }
+        // Run one gate now, in the command runner: a pre-deployment gate waits for its tests
+        else if (type === "runExternalTestGate") {
+          const prNumber = Number(data?.prNumber);
+          const branch = String(data?.branch || "");
+          const gateId = String(data?.gateId || "");
+          // A Pull Request, or a branch whose pre-deployment tests run on its sources
+          const target =
+            Number.isInteger(prNumber) && prNumber > 0
+              ? { prNumber }
+              : SAFE_BRANCH_NAME.test(branch)
+                ? { branch }
+                : null;
+          if (target && SAFE_EXTERNAL_TEST_GATE_ID.test(gateId)) {
+            void vscode.commands.executeCommand(
+              "vscode-sfdx-hardis.execute-command",
+              buildExternalTestRunCommand(target, gateId),
+            );
+          }
+        }
+        // Add, change or delete a gate of the Pull Request, in its actions file
+        else if (
+          type === "saveExternalTestGate" ||
+          type === "deleteExternalTestGate"
+        ) {
+          const outcome = await writeExternalTestGate(type, data);
+          panel.sendMessage({ type: "externalTestGateSaved", data: outcome });
+          if (outcome.ok && type === "saveExternalTestGate") {
+            const prLabel =
+              pipelineProperties?.prButtonInfo?.pullRequestLabel ||
+              "Pull Request";
+            showCommitReminder(
+              outcome.prNumber,
+              t("externalTestGateSaved", {
+                prLabel,
+                prNumber: outcome.prNumber,
+                updatedFile: outcome.updatedFile,
+              }),
+            );
+          }
+          if (outcome.ok) {
+            warnAboutOtherPullRequest(data);
+          }
         }
         // Mark as done: recorded by sfdx-hardis in the background, no command panel for it
         else if (type === "markDeploymentActionDone") {
@@ -1836,6 +1970,165 @@ function warnAboutOtherPullRequest(data: any): void {
   if (warning !== "") {
     vscode.window.showWarningMessage(warning.slice(0, 600));
   }
+}
+
+/**
+ * The gates of a Pull Request for its External tests tab, read by sfdx-hardis, with the schema of a
+ * gate of each phase for the editor. Null gates when sfdx-hardis could not answer (version
+ * without the external-test commands, no git provider): the tab is then not shown.
+ */
+async function loadExternalTestGatesForPanel(data: any): Promise<{
+  prNumber: number;
+  requestId: number;
+  gates: { preDeploy: any[]; postDeploy: any[] } | null;
+  schemas: { preDeploy: any; postDeploy: any };
+  // The test tools the project declares, null when sfdx-hardis does not say (older version)
+  providers: any[] | null;
+}> {
+  const prNumber = Number(data?.prNumber) || 0;
+  const listed = await loadExternalTestGatesOfPullRequest(prNumber, {
+    workspaceRoot: getWorkspaceRoot(),
+    mayDeclare: data?.mayDeclare === true,
+    force: data?.force === true,
+  });
+  let gates: { preDeploy: any[]; postDeploy: any[] } | null = null;
+  let schemas = { preDeploy: null, postDeploy: null };
+  if (listed) {
+    // A gate of the Pull Request can be changed when it is written in its file of the checked out
+    // branch: one declared in its description, or in a file of another branch, cannot
+    const idsInFile = await listExternalTestGateIdsOfPullRequestFile(prNumber);
+    const withEditable = (gate: any) => ({
+      ...gate,
+      editable: gate?.origin === "pull-request" && idsInFile.includes(gate?.id),
+    });
+    gates = {
+      preDeploy: listed.preDeploy.map(withEditable),
+      postDeploy: listed.postDeploy.map(withEditable),
+    };
+  }
+  if ((gates?.preDeploy.length || 0) + (gates?.postDeploy.length || 0) > 0) {
+    try {
+      schemas = {
+        preDeploy: await SfdxHardisConfigHelper.getArrayItemSchema(
+          "externalTestsPreDeploy",
+        ),
+        postDeploy: await SfdxHardisConfigHelper.getArrayItemSchema(
+          "externalTestsPostDeploy",
+        ),
+      };
+    } catch (e: any) {
+      Logger.log(
+        `[vscode-sfdx-hardis] External test schema not loaded: ${e?.message || e}`,
+      );
+    }
+  }
+  return {
+    prNumber,
+    requestId: Number(data?.requestId) || 0,
+    gates,
+    schemas,
+    providers: Array.isArray(listed?.providers) ? listed.providers : null,
+  };
+}
+
+/** The latest results of the gates of a Pull Request, read by sfdx-hardis from the test tools */
+async function checkExternalTestsForPanel(data: any): Promise<{
+  prNumber: number;
+  branch?: string;
+  requestId: number;
+  result: any;
+  checkedAt: number;
+}> {
+  // The External tests tab of a major branch: the results behind its pill
+  const branch = String(data?.branch || "");
+  if (branch) {
+    const answer = SAFE_BRANCH_NAME.test(branch)
+      ? await checkExternalTests({ branch }, { force: data?.force === true })
+      : null;
+    return {
+      prNumber: 0,
+      branch,
+      requestId: Number(data?.requestId) || 0,
+      result: answer?.value || null,
+      checkedAt: answer?.checkedAt || 0,
+    };
+  }
+  const prNumber = Number(data?.prNumber) || 0;
+  const answer =
+    Number.isInteger(prNumber) && prNumber > 0
+      ? await checkExternalTests({ prNumber }, { force: data?.force === true })
+      : null;
+  return {
+    prNumber,
+    requestId: Number(data?.requestId) || 0,
+    result: answer?.value || null,
+    checkedAt: answer?.checkedAt || 0,
+  };
+}
+
+/** Save or delete a gate of the actions file of a Pull Request, and say how it went */
+async function writeExternalTestGate(
+  type: "saveExternalTestGate" | "deleteExternalTestGate",
+  data: any,
+): Promise<{
+  prNumber: number;
+  ok: boolean;
+  error: string;
+  updatedFile: string;
+}> {
+  const prNumber = Number(data?.prNumber);
+  const when: ExternalTestWhen =
+    data?.when === "post-deploy" ? "post-deploy" : "pre-deploy";
+  const outcome = { prNumber, ok: false, error: "", updatedFile: "" };
+  if (!Number.isInteger(prNumber) || prNumber <= 0) {
+    return outcome;
+  }
+  try {
+    if (type === "deleteExternalTestGate") {
+      const updatedFile = await deleteExternalTestGate(
+        prNumber,
+        when,
+        String(data?.gateId || ""),
+      );
+      // Not in the file of the Pull Request: nothing was deleted, the tab says so
+      if (!updatedFile) {
+        Logger.log(
+          `[vscode-sfdx-hardis] External test ${data?.gateId} not found in the file of #${prNumber}`,
+        );
+        return outcome;
+      }
+      outcome.updatedFile = updatedFile;
+    } else {
+      const originalWhen: ExternalTestWhen | undefined =
+        data?.original?.when === "post-deploy"
+          ? "post-deploy"
+          : data?.original?.when === "pre-deploy"
+            ? "pre-deploy"
+            : undefined;
+      outcome.updatedFile = await saveExternalTestGate(
+        prNumber,
+        when,
+        data?.gate || {},
+        data?.original?.id
+          ? { id: String(data.original.id), when: originalWhen }
+          : null,
+      );
+    }
+    outcome.ok = true;
+    forgetExternalTestGatesOf(prNumber);
+    Logger.log(
+      `[vscode-sfdx-hardis] External test ${type === "deleteExternalTestGate" ? "deleted from" : "saved in"} ${outcome.updatedFile || "(no file)"}`,
+    );
+  } catch (e: any) {
+    outcome.error =
+      e instanceof ExternalTestGateSaveError
+        ? t(e.i18nKey, { id: e.gateId })
+        : String(e?.message || e);
+    Logger.log(
+      `[vscode-sfdx-hardis] External test not saved: ${outcome.error}`,
+    );
+  }
+  return outcome;
 }
 
 // True once the installed sfdx-hardis refused --with-workflows: not asked again this session

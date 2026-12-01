@@ -1,0 +1,148 @@
+{
+  "connections": [
+    {
+      "type": "external-tests",
+      "provider": "testzeus",
+      "label": "TestZeus",
+      "connected": false,
+      "tokenSource": null,
+      "detail": "Missing TESTZEUS_TOKEN (or TESTZEUS_EMAIL + TESTZEUS_PASSWORD)"
+    },
+    {
+      "type": "external-tests",
+      "provider": "generic",
+      "label": "Generic command",
+      "connected": true,
+      "tokenSource": null,
+      "detail": null
+    }
+  ],
+  "list": {
+    "status": 0,
+    "pullRequest": {
+      "id": 128,
+      "sourceBranch": "feature/CRM-1042-account-hierarchy",
+      "targetBranch": "integration"
+    },
+    "preDeploy": [
+      {
+        "id": "e2e-tickets",
+        "label": "End to end tests of the tickets",
+        "provider": "testzeus",
+        "mode": "check",
+        "scope": "tickets",
+        "maxAgeDays": 7,
+        "when": "pre-deploy",
+        "origin": "project"
+      }
+    ],
+    "postDeploy": [
+      {
+        "id": "regression",
+        "label": "Regression tests",
+        "provider": "testzeus",
+        "scope": "suites",
+        "suites": ["regression_suite"],
+        "when": "post-deploy",
+        "origin": "branch"
+      }
+    ],
+    "providers": [
+      { "provider": "testzeus", "label": "TestZeus", "known": true },
+      { "provider": "generic", "label": "Generic command", "known": true }
+    ]
+  },
+  "check": {
+    "status": 0,
+    "pullRequest": {
+      "id": 128,
+      "sourceBranch": "feature/CRM-1042-account-hierarchy",
+      "targetBranch": "integration"
+    },
+    "preDeploy": [
+      {
+        "id": "e2e-tickets",
+        "label": "End to end tests of the tickets",
+        "provider": "testzeus",
+        "providerLabel": "TestZeus",
+        "when": "pre-deploy",
+        "mode": "check",
+        "environment": "integration_env",
+        "branch": "integration",
+        "status": "failed",
+        "blocking": true,
+        "allowFailure": false,
+        "tests": [
+          {
+            "name": "Account hierarchy is displayed",
+            "status": "passed",
+            "ticket": "CRM-1042"
+          },
+          {
+            "name": "Parent account can be changed",
+            "status": "failed",
+            "ticket": "CRM-1042",
+            "message": "Save button stayed disabled",
+            "run": {
+              "id": "run-17",
+              "url": "https://app.testzeus.example.com/runs/run-17"
+            }
+          }
+        ],
+        "runs": [
+          {
+            "id": "run-17",
+            "url": "https://app.testzeus.example.com/runs/run-17"
+          }
+        ],
+        "ticketsWithoutTests": [],
+        "origin": "project"
+      }
+    ],
+    "postDeploy": [
+      {
+        "id": "regression",
+        "label": "Regression tests",
+        "provider": "testzeus",
+        "providerLabel": "TestZeus",
+        "when": "post-deploy",
+        "mode": "trigger",
+        "environment": "integration_env",
+        "branch": "integration",
+        "status": "passed",
+        "blocking": false,
+        "allowFailure": false,
+        "tests": [{ "name": "Quote regression", "status": "passed" }],
+        "runs": [],
+        "ticketsWithoutTests": [],
+        "origin": "branch"
+      }
+    ],
+    "blocking": 1
+  },
+  "branches": {
+    "uat": {
+      "status": 0,
+      "branch": "uat",
+      "results": [
+        {
+          "id": "regression",
+          "label": "Regression tests",
+          "provider": "testzeus",
+          "providerLabel": "TestZeus",
+          "when": "post-deploy",
+          "mode": "trigger",
+          "environment": "dummy_sfdx_project_uat",
+          "branch": "uat",
+          "status": "passed",
+          "blocking": false,
+          "allowFailure": false,
+          "tests": [{ "name": "Quote regression", "status": "passed" }],
+          "runs": [],
+          "ticketsWithoutTests": []
+        }
+      ],
+      "blocking": 0
+    }
+  }
+}

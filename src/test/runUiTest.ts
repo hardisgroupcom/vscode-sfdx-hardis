@@ -122,6 +122,11 @@ async function main() {
   // src/test/ui/releaseVersionsReal.test.ts.
   const realReleaseVersions =
     process.env.SFDX_HARDIS_REAL_RELEASE_VERSIONS === "true";
+  // Real run of the external tests (SFDX_HARDIS_REAL_EXTERNAL_TESTS=true): same setting, it only
+  // reads and captures the DevOps Pipeline, the Pipeline Settings and a Pull Request window during
+  // the external-tests end to end scenario of sfdx-hardis. See src/test/ui/externalTestsReal.test.ts.
+  const realExternalTests =
+    process.env.SFDX_HARDIS_REAL_EXTERNAL_TESTS === "true";
 
   // Command screenshots of sfdx-hardis (SFDX_HARDIS_COMMAND_SHOTS=true, started by its
   // scripts/command-screenshots/run.mjs): like the lab driver, a real project given by
@@ -136,6 +141,7 @@ async function main() {
     realRetriever ||
     realJobArtifacts ||
     realReleaseVersions ||
+    realExternalTests ||
     process.argv.includes("--labs") ||
     process.env.SFDX_HARDIS_LAB_DRIVER === "true";
 
@@ -708,6 +714,7 @@ async function main() {
     realRetriever ||
     realJobArtifacts ||
     realReleaseVersions ||
+    realExternalTests ||
     commandShots
       ? await findFreePort()
       : 0;
@@ -721,7 +728,11 @@ async function main() {
   const hiddenDesktop =
     process.platform === "win32" &&
     !process.env.CI &&
-    (!labDriver || realJobArtifacts || realReleaseVersions || commandShots) &&
+    (!labDriver ||
+      realJobArtifacts ||
+      realReleaseVersions ||
+      realExternalTests ||
+      commandShots) &&
     process.env.SFDX_HARDIS_UI_VISIBLE !== "true";
   let vscodeExecutablePath: string | undefined;
   if (hiddenDesktop) {
@@ -780,6 +791,9 @@ async function main() {
               ...(realRetriever ? { SFDX_HARDIS_REAL_RETRIEVER: "true" } : {}),
               ...(realReleaseVersions
                 ? { SFDX_HARDIS_REAL_RELEASE_VERSIONS: "true" }
+                : {}),
+              ...(realExternalTests
+                ? { SFDX_HARDIS_REAL_EXTERNAL_TESTS: "true" }
                 : {}),
               ...(realRunningJobs
                 ? { SFDX_HARDIS_REAL_RUNNING_JOBS: "true" }

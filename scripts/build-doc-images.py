@@ -95,6 +95,9 @@ PANEL_SHOTS = {
     # Same view before any org is registered: a "+" node per target branch, taken with
     # SFDX_HARDIS_DOC_SCREENSHOTS_DEV_ORGS_EMPTY=true into doc-screenshots/dev-orgs-empty
     "dev-orgs-pipeline-empty.png": "dev-orgs-empty/dev-orgs-pipeline",
+    # External tests tab of the Pipeline Settings, with the test tools and gates of the project
+    # (test/fixtures/screenshot/external-tests-mock.json)
+    "external-tests-settings.png": "pipeline-config-external-tests",
 }
 
 # Width of the activity bar + side bar in a capture: the editor area (the
@@ -144,6 +147,7 @@ WEBVIEW_ONLY = {
     "major-branch-check-settings.png",
     "dev-orgs-pipeline.png",
     "dev-orgs-pipeline-empty.png",
+    "external-tests-settings.png",
     "scratch-org-pool-menu.png",
 }
 
@@ -193,6 +197,18 @@ BOX_CROPS = {
     "screenshot-pr-deployment-actions-list.jpg": (
         "pipeline-pr-actions-list",
         (401, 40, 1863, 922),
+    ),
+    # External tests tab of the window of the promotion #125 (one zoom level out):
+    # its external tests and their latest results, one of them blocking
+    "screenshot-pr-external-tests.jpg": (
+        "pipeline-pr-external-tests",
+        (413, 42, 1852, 772),
+    ),
+    # Header of the DevOps Pipeline of a project that declares test tools: the logo of each one,
+    # the generic command with the name of the tool it runs (aer)
+    "external-test-tools-header.png": (
+        "pipeline-external-test-tools",
+        (452, 50, 1886, 160),
     ),
     # Branch modal of the pipeline, on its Deployment Actions tab
     "screenshot-deployment-actions.jpg": (

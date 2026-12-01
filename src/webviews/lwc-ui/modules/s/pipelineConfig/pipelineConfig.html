@@ -39,7 +39,7 @@
         <div class="hardis-panel-body">
           <lightning-tabset data-id="config-tabset" active-tab-value={activeTabValue}>
             <template for:each={configSections} for:item="section" for:index="index">
-              <lightning-tab key={section.label} label={section.label} value={section.label} icon-name={section.iconName} icon-assistive-text={section.label}>
+              <lightning-tab key={section.label} label={section.label} value={section.label} icon-name={section.iconName} icon-assistive-text={section.label} onactive={handleSectionActive}>
                 <div class="slds-p-around_medium pipeline-config-tab-body">
                   <template if:true={section.description}>
                     <div class="slds-text-body_regular slds-text-color_weak slds-m-bottom_medium">
@@ -202,14 +202,7 @@
                                       <lightning-icon icon-name="utility:close" alternative-text={i18n.close} size="small"></lightning-icon>
                                       <span class="slds-assistive-text">{i18n.close}</span>
                                     </button>
-                                    <h2 class="slds-modal__title slds-hyphenate">
-                                      <template if:true={entry.arrayObjectEditIndex}>
-                                        {i18n.editItem}
-                                      </template>
-                                      <template if:false={entry.arrayObjectEditIndex}>
-                                        {i18n.addNewItem}
-                                      </template>
-                                    </h2>
+                                    <h2 class="slds-modal__title slds-hyphenate">{entry.arrayObjectEditorTitle}</h2>
                                   </header>
                                   <div class="slds-modal__content slds-p-around_medium">
                                     <template for:each={entry.arrayObjectFormFields} for:item="field">
@@ -570,6 +563,20 @@
           onvalidatebrowserforceconfig={handleValidateBrowserforceConfig}
           onsave={handleSaveDeploymentActionItem}
       ></s-deployment-action>
+    </template>
+
+    <!-- External test editor: same editor as the External tests tab of the DevOps Pipeline panel -->
+    <template if:true={showExternalTestGateModal}>
+      <s-external-test-gate-editor
+          gate={currentExternalTestGate}
+          when={currentExternalTestGateWhen}
+          schemas={externalTestGateSchemas}
+          existing-ids={externalTestGateExistingIds}
+          declared-providers={externalTestGateDeclaredProviders}
+          provider-forms={externalTestGateProviderForms}
+          onsave={handleSaveExternalTestGateItem}
+          onclose={handleCloseExternalTestGateModal}
+      ></s-external-test-gate-editor>
     </template>
 
     <!-- Custom function editor -->
