@@ -60,6 +60,9 @@ const EXPORTED = [
   "tailoredGateFormValues",
   "gateFromTailoredFormValues",
   "gateIdFromLabel",
+  "buildExternalTestRecordedRows",
+  "buildExternalTestRecordedTestRows",
+  "formatExternalTestDuration",
   "SAFE_EXTERNAL_TEST_GATE_ID",
 ];
 
@@ -302,6 +305,168 @@ suite("External tests", () => {
       );
       assert.strictEqual(rows[0].url, "https://tool.example.com/runs/r1");
       assert.strictEqual(rows[0].message, "Expected 10");
+    });
+
+    test("lists the tests a suite ran, not the suite, among the tests that did not pass", () => {
+      const rows = utils.buildExternalTestFailedTestRows(
+        {
+          preDeploy: [
+            {
+              id: "smoke",
+              label: "Smoke",
+              when: "pre-deploy",
+              tests: [
+                {
+                  name: "smoke",
+                  suite: "smoke",
+                  status: "failed",
+                  children: [
+                    { name: "Login", status: "passed" },
+                    { name: "Create quote", status: "failed" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        translate,
+      );
+      assert.deepStrictEqual(
+        rows.map((row: any) => [row.name, row.ticket]),
+        [["Create quote", "smoke"]],
+      );
+    });
+
+    test("lists the results kept on the Pull Request, one per external test, phase and org, with their tests", () => {
+      const recorded = [
+        {
+          id: "e2e",
+          label: "End to end",
+          provider: "testzeus",
+          providerLabel: "TestZeus",
+          when: "post-deploy",
+          orgBranch: "uat",
+          status: "failed",
+          passed: 1,
+          failed: 1,
+          missing: 0,
+          running: 0,
+          date: "2026-12-01T10:00:00Z",
+          runs: [{ id: "sr1", url: "https://tz.example/test-suite-runs/sr1" }],
+          tests: [
+            {
+              name: "Create quote",
+              status: "failed",
+              suite: "smoke",
+              finishedAt: "2026-12-01T10:05:00Z",
+              message: "Button not found",
+            },
+            {
+              name: "Login",
+              status: "passed",
+              suite: "smoke",
+              durationSeconds: 75,
+              url: "https://tz.example/test-runs/r1",
+            },
+          ],
+          testsLeftOut: 3,
+          prNumber: 12,
+        },
+        {
+          id: "e2e",
+          label: "End to end",
+          providerLabel: "TestZeus",
+          when: "pre-deploy",
+          orgBranch: "integration",
+          status: "triggered",
+          passed: 0,
+          failed: 0,
+          missing: 0,
+          running: 0,
+          date: "2026-11-30T10:00:00Z",
+          runs: [],
+          jobUrl: "javascript:alert(1)",
+          tests: [],
+          prNumber: 12,
+        },
+      ];
+      const rows = utils.buildExternalTestRecordedRows({ recorded }, translate);
+      assert.deepStrictEqual(
+        rows.map((row: any) => [
+          row.whenLabel,
+          row.orgBranch,
+          row.statusLabel,
+          row.summary,
+          row.dateLabel,
+          row.testsLabel,
+          row.testsDisabled,
+        ]),
+        [
+          [
+            "Before deployment",
+            "integration",
+            "Started",
+            "",
+            "2026-11-30",
+            "Tests (0)",
+            true,
+          ],
+          [
+            "After deployment",
+            "uat",
+            "Failed",
+            "1 of 2 tests passed",
+            "2026-12-01",
+            "Tests (2)",
+            false,
+          ],
+        ],
+      );
+      assert.strictEqual(
+        rows[1].runUrl,
+        "https://tz.example/test-suite-runs/sr1",
+      );
+      assert.strictEqual(rows[0].runUrl, "");
+      const tests = utils.buildExternalTestRecordedTestRows(
+        rows[1].entry,
+        translate,
+      );
+      assert.deepStrictEqual(
+        tests.map((test: any) => [
+          test.name,
+          test.ticket,
+          test.statusLabel,
+          test.duration,
+          test.finished,
+          test.url,
+          test.message,
+        ]),
+        [
+          [
+            "Create quote",
+            "smoke",
+            "Failed",
+            "",
+            "2026-12-01 10:05",
+            "",
+            "Button not found",
+          ],
+          [
+            "Login",
+            "smoke",
+            "Passed",
+            "1m 15s",
+            "",
+            "https://tz.example/test-runs/r1",
+            "",
+          ],
+        ],
+      );
+      assert.deepStrictEqual(
+        utils.buildExternalTestRecordedRows({}, translate),
+        [],
+      );
+      assert.strictEqual(utils.formatExternalTestDuration(3720), "1h 02m");
     });
 
     test("describes what a gate tests", () => {

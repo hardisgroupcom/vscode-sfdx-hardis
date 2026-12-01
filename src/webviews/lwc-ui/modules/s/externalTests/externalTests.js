@@ -7,6 +7,8 @@ import { SharedMixin } from "s/sharedMixin";
 import {
   buildExternalTestFailedTestRows,
   buildExternalTestGateRows,
+  buildExternalTestRecordedRows,
+  buildExternalTestRecordedTestRows,
   declaredExternalTestProviderKeys,
   listedGates,
   externalTestProviderNotes,
@@ -49,6 +51,8 @@ export default class ExternalTests extends SharedMixin(LightningElement) {
   @track saveError = "";
   // Why the last delete of a gate failed
   @track deleteError = "";
+  // The kept result whose tests are listed under the table (its row key)
+  @track selectedRecordedKey = "";
   _saveOutcome = null;
   _saveOutcomeToken = 0;
 
@@ -314,6 +318,163 @@ export default class ExternalTests extends SharedMixin(LightningElement) {
     ]);
   }
 
+  // Results kept on the Pull Request (its External tests comment): only on a Pull Request, and only
+  // when sfdx-hardis says what it keeps (recorded is missing with an older sfdx-hardis)
+  get showRecorded() {
+    return !this.readOnly && Array.isArray(this.check?.recorded);
+  }
+
+  get recordedRows() {
+    return buildExternalTestRecordedRows(this.check, (key, vars) =>
+      this.t(key, vars),
+    );
+  }
+
+  get hasRecorded() {
+    return this.recordedRows.length > 0;
+  }
+
+  get recordedColumns() {
+    return withoutHeaderActions([
+      {
+        label: this.i18n.externalTestColumnGate,
+        fieldName: "label",
+        type: "text",
+        wrapText: true,
+        initialWidth: 170,
+      },
+      {
+        label: this.i18n.externalTestColumnWhen,
+        fieldName: "whenLabel",
+        type: "text",
+        wrapText: true,
+        initialWidth: 95,
+      },
+      {
+        label: this.i18n.externalTestColumnOrg,
+        fieldName: "orgBranch",
+        type: "text",
+        wrapText: true,
+        initialWidth: 120,
+      },
+      {
+        label: this.i18n.externalTestColumnStatus,
+        fieldName: "statusLabel",
+        type: "statusPill",
+        initialWidth: 92,
+        typeAttributes: {
+          label: { fieldName: "statusLabel" },
+          pillClass: { fieldName: "statusPillClass" },
+          url: { fieldName: "runUrl" },
+        },
+      },
+      {
+        label: this.i18n.externalTestColumnResult,
+        fieldName: "summary",
+        type: "text",
+        wrapText: true,
+      },
+      {
+        label: this.i18n.externalTestColumnDate,
+        fieldName: "dateLabel",
+        type: "text",
+        initialWidth: 100,
+      },
+      {
+        label: "",
+        type: "button",
+        initialWidth: 100,
+        typeAttributes: {
+          label: { fieldName: "testsLabel" },
+          name: "tests",
+          variant: "neutral",
+          disabled: { fieldName: "testsDisabled" },
+          title: this.i18n.externalTestShowTestsTitle,
+        },
+      },
+    ]);
+  }
+
+  get selectedRecorded() {
+    return (
+      this.recordedRows.find((row) => row.key === this.selectedRecordedKey) ||
+      null
+    );
+  }
+
+  get recordedTestRows() {
+    return this.selectedRecorded
+      ? buildExternalTestRecordedTestRows(
+          this.selectedRecorded.entry,
+          (key, vars) => this.t(key, vars),
+        )
+      : [];
+  }
+
+  get recordedTestsTitle() {
+    const row = this.selectedRecorded;
+    return row
+      ? this.t("externalTestRecordedTestsTitle", {
+          label: row.label,
+          org: row.orgBranch,
+        })
+      : "";
+  }
+
+  get recordedTestsLeftOut() {
+    const leftOut = this.selectedRecorded?.entry?.testsLeftOut || 0;
+    return leftOut > 0
+      ? this.t("externalTestRecordedLeftOut", { count: leftOut })
+      : "";
+  }
+
+  get recordedTestColumns() {
+    return withoutHeaderActions([
+      {
+        label: this.i18n.externalTestColumnStatus,
+        fieldName: "statusLabel",
+        type: "statusPill",
+        initialWidth: 100,
+        typeAttributes: {
+          label: { fieldName: "statusLabel" },
+          pillClass: { fieldName: "statusPillClass" },
+          url: { fieldName: "url" },
+        },
+      },
+      {
+        label: this.i18n.externalTestColumnTest,
+        fieldName: "name",
+        type: "text",
+        wrapText: true,
+      },
+      {
+        label: this.i18n.externalTestColumnTicket,
+        fieldName: "ticket",
+        type: "text",
+        wrapText: true,
+        initialWidth: 140,
+      },
+      {
+        label: this.i18n.externalTestColumnDuration,
+        fieldName: "duration",
+        type: "text",
+        initialWidth: 90,
+      },
+      {
+        label: this.i18n.externalTestColumnFinished,
+        fieldName: "finished",
+        type: "text",
+        initialWidth: 130,
+      },
+      {
+        label: this.i18n.externalTestColumnMessage,
+        fieldName: "message",
+        type: "text",
+        wrapText: true,
+      },
+    ]);
+  }
+
   // Ids of every gate of the Pull Request, whatever its level: an id is unique across all of them
   get existingIds() {
     return listedGates(this.gates).map((gate) => gate.id);
@@ -327,6 +488,16 @@ export default class ExternalTests extends SharedMixin(LightningElement) {
     this.editorGate = null;
     this.editorWhen = "pre-deploy";
     this._openEditor();
+  }
+
+  // Tests (n) of a kept result: list them under the table, a second click folds them
+  handleRecordedRowAction(event) {
+    const row = event.detail?.row;
+    if (event.detail?.action?.name !== "tests" || !row) {
+      return;
+    }
+    this.selectedRecordedKey =
+      this.selectedRecordedKey === row.key ? "" : row.key;
   }
 
   handleRowAction(event) {

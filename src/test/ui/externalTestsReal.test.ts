@@ -26,7 +26,9 @@ import { getAllTranslations, t } from "../../i18n/i18n";
  *   SFDX_HARDIS_REAL_EXTERNAL_TESTS_EXPECT    optional JSON, what must be shown before the capture:
  *                                             { "providers": { "<tool>": "connected" | "notConnected"
  *                                                 | "notChecked" },
- *                                               "pr": { "<external test id or label>": "<status>" } }
+ *                                               "pr": { "<external test id or label>": "<status>" },
+ *                                               "recorded": { "<external test id>@<org branch>":
+ *                                                 "<status>" } }
  *                                             status: passed, failed, error, missing, running,
  *                                             triggered or skipped
  *   plus GITHUB_TOKEN (the Pull Requests) and TESTZEUS_TOKEN (the test tool) in the environment,
@@ -37,7 +39,9 @@ import { getAllTranslations, t } from "../../i18n/i18n";
  *
  * Captures, in SHOTS: <prefix>-pipeline, <prefix>-settings-external-tests (and -2 when the lists do
  * not fit), <prefix>-settings-external-tests-uat (and -2), <prefix>-pr-external-tests (and -2 when
- * the tests that did not pass are below the window).
+ * the tests that did not pass are below the window), <prefix>-pr-external-tests-kept and
+ * <prefix>-pr-external-tests-kept-tests (the results kept on the Pull Request, and the tests of the
+ * first one that has some).
  */
 
 const REAL_MODE = process.env.SFDX_HARDIS_REAL_EXTERNAL_TESTS === "true";
@@ -242,6 +246,7 @@ suite("External tests on a real project", function () {
   const prNumber = Number(process.env.SFDX_HARDIS_REAL_EXTERNAL_TESTS_PR || "");
   let expectedProviders: Record<string, string> = {};
   let expectedPr: Record<string, string> = {};
+  let expectedRecorded: Record<string, string> = {};
   let panelManager: any;
   // Label of each test tool shown by the header, by key: how the Pipeline Settings rows are matched
   const providerLabels: Record<string, string> = {};
@@ -254,6 +259,7 @@ suite("External tests on a real project", function () {
     const expected = parseExpected();
     expectedProviders = expected.providers;
     expectedPr = expected.pr;
+    expectedRecorded = expected.recorded;
     i18nKeys = Object.keys(getAllTranslations());
     const api = await activateExtension();
     panelManager = api.getLwcPanelManager();
@@ -542,16 +548,23 @@ suite("External tests on a real project", function () {
     await capture("pr-external-tests");
     if (result.failedTests.length > 0 && !result.failedTestsVisible) {
       await inWebview(`
-        const label = deepAll(panelDocument, "s-external-tests .hardis-group-label")[0];
-        if (!label) {
+        const failed = deepAll(panelDocument, 's-external-tests s-hardis-datatable[data-table="failedTests"]')[0];
+        if (!failed) {
           return null;
         }
-        label.scrollIntoView({ block: "start" });
+        failed.scrollIntoView({ block: "end" });
         return true;
       `);
       await sleep(1000);
       await capture("pr-external-tests-2");
     }
+    const kept = await checkRecorded(result);
+    problems.push(...kept.problems);
+    problems.push(
+      ...kept.defects.map(
+        (defect: string) => `[pr #${prNumber}] UI defect: ${defect}`,
+      ),
+    );
     for (const [key, status] of Object.entries(expectedPr)) {
       const gate = result.gates.find(
         (candidate: any) => candidate.id === key || candidate.label === key,
@@ -585,10 +598,11 @@ suite("External tests on a real project", function () {
   function parseExpected(): {
     providers: Record<string, string>;
     pr: Record<string, string>;
+    recorded: Record<string, string>;
   } {
     const raw = process.env.SFDX_HARDIS_REAL_EXTERNAL_TESTS_EXPECT || "";
     if (!raw.trim()) {
-      return { providers: {}, pr: {} };
+      return { providers: {}, pr: {}, recorded: {} };
     }
     let parsed: any;
     try {
@@ -609,7 +623,11 @@ suite("External tests on a real project", function () {
     for (const [key, status] of Object.entries(parsed?.pr || {})) {
       pr[key] = String(status).trim().toLowerCase();
     }
-    return { providers, pr };
+    const recorded: Record<string, string> = {};
+    for (const [key, status] of Object.entries(parsed?.recorded || {})) {
+      recorded[key] = String(status).trim().toLowerCase();
+    }
+    return { providers, pr, recorded };
   }
 
   // A notification of VS Code can come at any time and cover the bottom right corner: cleared
@@ -819,6 +837,96 @@ suite("External tests on a real project", function () {
     return Array.isArray(defects) ? defects : [];
   }
 
+  // The results kept on the Pull Request: each one read and compared with "recorded" of EXPECT, then
+  // the tests of the first one that has some, opened with its Tests button. Both captured.
+  async function checkRecorded(
+    result: any,
+  ): Promise<{ problems: string[]; defects: string[] }> {
+    const problems: string[] = [];
+    if (!result.recordedShown) {
+      if (Object.keys(expectedRecorded).length > 0) {
+        problems.push(
+          `[pr #${prNumber}] the results kept on the Pull Request are not shown`,
+        );
+      }
+      return { problems, defects: [] };
+    }
+    for (const row of result.recorded) {
+      console.log(
+        `      kept: ${row.label} / ${row.orgBranch}: ${row.status} - ${row.summary} (${row.date})`,
+      );
+    }
+    for (const [key, status] of Object.entries(expectedRecorded)) {
+      const [id, org] = key.split("@");
+      const row = result.recorded.find(
+        (candidate: any) =>
+          candidate.key.startsWith(`${id}|`) && candidate.orgBranch === org,
+      );
+      const label = STATUS_LABEL_KEYS[status]
+        ? t(STATUS_LABEL_KEYS[status])
+        : status;
+      if (!row) {
+        problems.push(`[pr #${prNumber}] kept result ${key} not shown`);
+      } else if (row.status.toLowerCase() !== label.toLowerCase()) {
+        problems.push(
+          `[pr #${prNumber}] kept result ${key} expected ${status} ("${label}"), shown "${row.status}"`,
+        );
+      }
+    }
+    await inWebview(`
+      const label = deepAll(panelDocument, "s-external-tests .hardis-group-label").find(
+        (candidate) => (candidate.textContent || "").trim() === ${JSON.stringify(t("externalTestRecordedTitle"))},
+      );
+      if (label) {
+        label.scrollIntoView({ block: "start" });
+      }
+      return true;
+    `);
+    await sleep(1000);
+    await capture("pr-external-tests-kept");
+    // The first Tests button that is not disabled: the tests the tool ran for that result
+    const opened = await inWebview(`
+      const table = deepAll(panelDocument, 's-external-tests s-hardis-datatable[data-table="recorded"]')[0];
+      if (!table) {
+        return false;
+      }
+      const button = deepAll(table.shadowRoot || table, "button").find((candidate) => !candidate.disabled);
+      if (!button) {
+        return false;
+      }
+      button.click();
+      return true;
+    `);
+    if (!opened) {
+      return { problems, defects: [] };
+    }
+    const tests: any = await waitFor(
+      async () => {
+        const read = await prExternalTests();
+        return read && read.recordedTests.length > 0 ? read : null;
+      },
+      10000,
+      `the tests of a result kept on #${prNumber}`,
+      500,
+    );
+    for (const test of tests.recordedTests) {
+      console.log(
+        `      kept test: ${test.name} ${test.ticket} ${test.status} ${test.duration}`,
+      );
+    }
+    await inWebview(`
+      // Its title is the last group label of the tab
+      const labels = deepAll(panelDocument, "s-external-tests .hardis-group-label");
+      if (labels.length > 0) {
+        labels[labels.length - 1].scrollIntoView({ block: "start" });
+      }
+      return true;
+    `);
+    await sleep(1000);
+    await capture("pr-external-tests-kept-tests");
+    return { problems, defects: tests.defects };
+  }
+
   // What the External tests tab of the Pull Request window shows: each external test with its status,
   // the tests that did not pass and whether they fit in the window, the notes, the UI defects
   async function prExternalTests(): Promise<any> {
@@ -829,9 +937,10 @@ suite("External tests on a real project", function () {
         return null;
       }
       const base = tab.shadowRoot || tab;
-      const tables = deepAll(base, "s-hardis-datatable");
-      const gates = tables[0]
-        ? tableRows(tables[0]).map((row) => ({
+      const table = (name) => deepAll(base, 's-hardis-datatable[data-table="' + name + '"]')[0] || null;
+      const gatesTable = table("gates");
+      const gates = gatesTable
+        ? tableRows(gatesTable).map((row) => ({
             id: row.key.replace(/^(pre|post)-deploy:/, ""),
             when: row.key.split(":")[0],
             label: (row.cells.label || {}).text || "",
@@ -841,7 +950,7 @@ suite("External tests on a real project", function () {
             summary: (row.cells.summary || {}).text || "",
           }))
         : [];
-      const failedTable = deepAll(base, ".hardis-group-label").length > 0 ? tables[1] : null;
+      const failedTable = table("failedTests");
       const failedTests = failedTable
         ? tableRows(failedTable).map((row) => ({
             gate: (row.cells.gateLabel || {}).text || "",
@@ -855,21 +964,59 @@ suite("External tests on a real project", function () {
           failedTable.getBoundingClientRect().top >= 0
         : true;
       const notes = deepAll(base, ".hardis-note").filter(isVisible).map((note) => deepText(note));
+      // The results kept on the Pull Request, and the tests of the one opened with its Tests button
+      const recordedTable = table("recorded");
+      const recorded = recordedTable
+        ? tableRows(recordedTable).map((row) => ({
+            key: row.key,
+            label: (row.cells.label || {}).text || "",
+            orgBranch: (row.cells.orgBranch || {}).text || "",
+            status: (row.cells.statusLabel || {}).text || "",
+            summary: (row.cells.summary || {}).text || "",
+            date: (row.cells.dateLabel || {}).text || "",
+          }))
+        : [];
+      const recordedTestsTable = table("recordedTests");
+      const recordedTests = recordedTestsTable
+        ? tableRows(recordedTestsTable).map((row) => ({
+            name: (row.cells.name || {}).text || "",
+            status: (row.cells.statusLabel || {}).text || "",
+            ticket: (row.cells.ticket || {}).text || "",
+            duration: (row.cells.duration || {}).text || "",
+          }))
+        : [];
       return {
         checking: deepAll(base, ".external-tests-checking").length > 0,
         gates,
         failedTests,
         failedTestsVisible,
+        recordedShown: deepAll(base, ".hardis-group-label").some((label) => deepText(label) === ${JSON.stringify(t("externalTestRecordedTitle"))}),
+        recorded,
+        recordedTests,
         notes,
         defects: findDefects([tab], ${defectOptions({
-          // The external tests, then the tests that did not pass
-          "s-hardis-datatable": [
+          // The external tests, the tests that did not pass, the kept results and their tests
+          's-hardis-datatable[data-table="gates"]': [
             "label",
             "whenLabel",
             "providerLabel",
             "statusLabel",
+          ],
+          's-hardis-datatable[data-table="failedTests"]': [
             "gateLabel",
             "name",
+            "statusLabel",
+          ],
+          's-hardis-datatable[data-table="recorded"]': [
+            "label",
+            "whenLabel",
+            "orgBranch",
+            "statusLabel",
+            "dateLabel",
+          ],
+          's-hardis-datatable[data-table="recordedTests"]': [
+            "name",
+            "statusLabel",
           ],
         })}),
       };

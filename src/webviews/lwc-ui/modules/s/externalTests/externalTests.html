@@ -48,6 +48,7 @@
     <div class="hardis-note error slds-m-bottom_small" role="alert">{deleteError}</div>
   </template>
   <s-hardis-datatable
+    data-table="gates"
     key-field="key"
     data={rows}
     columns={gateColumns}
@@ -59,6 +60,7 @@
   <template if:true={hasFailedTests}>
     <div class="hardis-group-label slds-m-top_medium">{i18n.externalTestFailedTestsTitle}</div>
     <s-hardis-datatable
+      data-table="failedTests"
       key-field="key"
       data={failedTestRows}
       columns={failedTestColumns}
@@ -66,6 +68,40 @@
       column-widths-mode="fixed"
       class="slds-no-row-hover"
     ></s-hardis-datatable>
+  </template>
+  <template if:true={showRecorded}>
+    <div class="hardis-group-label slds-m-top_medium">{i18n.externalTestRecordedTitle}</div>
+    <template if:true={hasRecorded}>
+      <p class="hardis-note slds-m-bottom_small">{i18n.externalTestRecordedNote}</p>
+      <s-hardis-datatable
+        data-table="recorded"
+        key-field="key"
+        data={recordedRows}
+        columns={recordedColumns}
+        hide-checkbox-column
+        column-widths-mode="fixed"
+        class="slds-no-row-hover"
+        onrowaction={handleRecordedRowAction}
+      ></s-hardis-datatable>
+      <template if:true={selectedRecorded}>
+        <div class="hardis-group-label slds-m-top_medium">{recordedTestsTitle}</div>
+        <s-hardis-datatable
+          data-table="recordedTests"
+          key-field="key"
+          data={recordedTestRows}
+          columns={recordedTestColumns}
+          hide-checkbox-column
+          column-widths-mode="fixed"
+          class="slds-no-row-hover"
+        ></s-hardis-datatable>
+        <template if:true={recordedTestsLeftOut}>
+          <p class="slds-text-color_weak slds-m-top_x-small">{recordedTestsLeftOut}</p>
+        </template>
+      </template>
+    </template>
+    <template if:false={hasRecorded}>
+      <p class="slds-text-color_weak">{i18n.externalTestNoRecordedResults}</p>
+    </template>
   </template>
   <template if:true={showEditor}>
     <s-external-test-gate-editor

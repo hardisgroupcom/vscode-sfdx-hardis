@@ -91,6 +91,91 @@ export function externalTestStatusLabel(status, translate) {
   return key ? translate(key) : String(status || "");
 }
 
+/**
+ * The results the Pull Request keeps (recorded of the external-test:check answer, from its External
+ * tests comment): one row per external test, phase and org, the latest result there. Empty when
+ * sfdx-hardis kept none or is too old to say.
+ */
+export function buildExternalTestRecordedRows(check, translate) {
+  const entries = Array.isArray(check?.recorded) ? check.recorded : [];
+  return entries
+    .filter((entry) => entry && entry.id && entry.orgBranch)
+    .map((entry) => {
+      const tests = Array.isArray(entry.tests) ? entry.tests : [];
+      const runUrl =
+        (Array.isArray(entry.runs) ? entry.runs : [])
+          .map((run) => safeUrl(run?.url))
+          .find(Boolean) || safeUrl(entry.jobUrl);
+      return {
+        key: `${entry.id}|${entry.when}|${entry.orgBranch}`,
+        id: entry.id,
+        label: entry.label || entry.id,
+        when: entry.when,
+        whenLabel: translate(
+          entry.when === "post-deploy"
+            ? "externalTestWhenPostDeploy"
+            : "externalTestWhenPreDeploy",
+        ),
+        orgBranch: entry.orgBranch,
+        providerLabel: entry.providerLabel || entry.provider || "",
+        statusLabel: externalTestStatusLabel(entry.status, translate),
+        statusPillClass: externalTestStatusPillClass(entry.status),
+        runUrl,
+        summary: describeRecordedCounts(entry, translate),
+        dateLabel: formatRecordedDate(entry.date),
+        sortDate: Date.parse(entry.date) || 0,
+        testsLabel: translate("externalTestShowTests", { count: tests.length }),
+        testsDisabled: tests.length === 0,
+        entry,
+      };
+    })
+    .sort(
+      (a, b) =>
+        a.label.localeCompare(b.label) ||
+        (a.when === b.when ? 0 : a.when === "pre-deploy" ? -1 : 1) ||
+        a.sortDate - b.sortDate,
+    );
+}
+
+/** The tests a kept result ran, as the test tool returned them: the ones that did not pass first */
+export function buildExternalTestRecordedTestRows(entry, translate) {
+  const tests = Array.isArray(entry?.tests) ? entry.tests : [];
+  return tests.map((test, index) => ({
+    key: `${index}`,
+    name: test.name || "",
+    ticket: test.suite || test.ticket || "",
+    statusLabel: externalTestStatusLabel(test.status, translate),
+    statusPillClass: externalTestStatusPillClass(test.status),
+    url: safeUrl(test.url),
+    duration: formatExternalTestDuration(test.durationSeconds),
+    finished: formatRecordedDate(test.finishedAt, true),
+    message: test.message || "",
+  }));
+}
+
+/** "12s", "3m 05s", "1h 02m": how long a test ran (same format as the sfdx-hardis comments) */
+export function formatExternalTestDuration(seconds) {
+  if (
+    seconds === undefined ||
+    seconds === null ||
+    !Number.isFinite(seconds) ||
+    seconds < 0
+  ) {
+    return "";
+  }
+  const total = Math.round(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const rest = total % 60;
+  if (hours > 0) {
+    return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+  }
+  if (minutes > 0) {
+    return `${minutes}m ${String(rest).padStart(2, "0")}s`;
+  }
+  return `${rest}s`;
+}
+
 /** The gates of an external-test:list answer, both phases, each one with its phase */
 export function listedGates(gates) {
   const preDeploy = Array.isArray(gates?.preDeploy) ? gates.preDeploy : [];
@@ -193,7 +278,7 @@ export function buildExternalTestFailedTestRows(check, translate) {
     ...(Array.isArray(check?.postDeploy) ? check.postDeploy : []),
   ];
   results.forEach((result) => {
-    (Array.isArray(result?.tests) ? result.tests : [])
+    flattenExternalTestResults(result?.tests)
       .filter(
         (test) => test && test.status !== "passed" && test.status !== "skipped",
       )
@@ -919,4 +1004,45 @@ function firstRunUrl(result) {
 function safeUrl(url) {
   const text = String(url || "");
   return /^https?:\/\/[^\s"'<>]+$/i.test(text) ? text : "";
+}
+
+// The tests of a list of results, a suite replaced by the tests it ran when the tool listed them
+function flattenExternalTestResults(tests) {
+  return (Array.isArray(tests) ? tests : []).flatMap((test) =>
+    Array.isArray(test?.children) && test.children.length > 0
+      ? test.children.map((child) => ({
+          ...child,
+          suite: child.suite || test.suite || test.name,
+        }))
+      : [test],
+  );
+}
+
+function describeRecordedCounts(entry, translate) {
+  if (entry.status === "error") {
+    return entry.message || "";
+  }
+  const total =
+    (entry.passed || 0) +
+    (entry.failed || 0) +
+    (entry.missing || 0) +
+    (entry.running || 0);
+  if (total === 0) {
+    return entry.message || "";
+  }
+  return translate("externalTestTestsPassedCount", {
+    passed: entry.passed || 0,
+    total,
+  });
+}
+
+function formatRecordedDate(date, withTime = false) {
+  const time = Date.parse(date || "");
+  if (Number.isNaN(time)) {
+    return "";
+  }
+  const iso = new Date(time).toISOString();
+  return withTime
+    ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}`
+    : iso.slice(0, 10);
 }
