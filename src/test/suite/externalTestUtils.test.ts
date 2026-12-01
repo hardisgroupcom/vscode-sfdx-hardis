@@ -47,6 +47,7 @@ const EXPORTED = [
   "externalTestProviderSettingApplies",
   "cleanExternalTestProviderEntry",
   "buildExternalTestProviderRows",
+  "externalTestProviderDisplayName",
   "externalTestProviderNotes",
   "SAFE_EXTERNAL_TEST_GATE_ID",
 ];
@@ -612,6 +613,48 @@ suite("External tests", () => {
       assert.strictEqual(rows[1].connected, true);
     });
 
+    test("names a generic command by the tool its declaration gives", () => {
+      const declared = [{ provider: "generic", label: " aer " }];
+      const [row] = utils.buildExternalTestProviderRows(
+        declared,
+        [
+          {
+            type: "external-tests",
+            provider: "generic",
+            label: "aer",
+            connected: true,
+          },
+        ],
+        translate,
+        { labels: { generic: "Generic command" } },
+      );
+      // Header: the tool. Tables: the kind of tool, then the tool
+      assert.strictEqual(row.label, "aer");
+      assert.strictEqual(row.tableLabel, "Generic command (aer)");
+      // The label is a name, not a setting of the tool
+      assert.strictEqual(row.settings, "");
+      assert.ok(utils.externalTestProviderSettingApplies("generic", "label"));
+      assert.ok(!utils.externalTestProviderSettingApplies("testzeus", "label"));
+      assert.strictEqual(
+        utils.externalTestProviderDisplayName(
+          "GENERIC",
+          "Generic command",
+          declared,
+        ),
+        "Generic command (aer)",
+      );
+      assert.strictEqual(
+        utils.externalTestProviderDisplayName("testzeus", "TestZeus", declared),
+        "TestZeus",
+      );
+      assert.strictEqual(
+        utils.externalTestProviderDisplayName("generic", "Generic command", [
+          { provider: "generic" },
+        ]),
+        "Generic command",
+      );
+    });
+
     test("says once per tool why its gates are in error", () => {
       const gate = (
         id: string,
@@ -701,9 +744,10 @@ suite("External tests", () => {
               { provider: "" },
               { baseUrl: "https://nothing" },
               { provider: "custom" },
+              { provider: "generic", label: " aer " },
             ],
           },
-          { testzeus: "TestZeus" },
+          { testzeus: "TestZeus", generic: "Generic command" },
         ),
         [
           {
@@ -712,6 +756,8 @@ suite("External tests", () => {
             label: "TestZeus",
           },
           { provider: "custom", label: "custom" },
+          // A generic command keeps the name of the tool it runs
+          { provider: "generic", label: "aer" },
         ],
       );
       assert.deepStrictEqual(declaredExternalTestProvidersOf({}), []);

@@ -873,11 +873,13 @@ suite("External tests on a real project", function () {
     `);
   }
 
-  // Whether a row of the test tools table is that tool: the label its header icon showed, else
-  // a label that starts like its key (TestZeus for testzeus, Generic command for generic)
+  // Whether a row of the test tools table is that tool: it shows the label its header icon showed
+  // (aer in "Generic command (aer)"), else a label that starts like its key (TestZeus for testzeus,
+  // Generic command for generic)
   function isProviderRow(provider: string, label: string): boolean {
     return providerLabels[provider]
-      ? providerLabels[provider] === label
+      ? label === providerLabels[provider] ||
+          label.endsWith(`(${providerLabels[provider]})`)
       : sameProvider(provider, label);
   }
 

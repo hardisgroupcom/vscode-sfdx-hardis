@@ -7557,8 +7557,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       : "slds-button provider-button slds-m-right_medium";
   }
 
-  // Test tools of the project and whether each one is connected: a generic test icon each,
-  // greyed when not connected (or not checked yet)
+  // Test tools of the project and whether each one is connected: the logo of the tool, or a test
+  // icon for a tool without one (a generic command), greyed when not connected (or not checked yet)
   handleReturnExternalTestProviders(data) {
     const rows = buildExternalTestProviderRows(
       Array.isArray(data?.declared) ? data.declared : [],
@@ -7566,10 +7566,15 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       (key, vars) => this.t(key, vars),
       { checking: data?.checking === true },
     );
-    this.externalTestProviderIcons = rows.map((row) => ({
-      ...row,
-      iconClass: `hardis-tile tests provider-icon ${row.connected ? "provider-colored" : "provider-grey"}`,
-    }));
+    this.externalTestProviderIcons = rows.map((row) => {
+      const stateClass = row.connected ? "provider-colored" : "provider-grey";
+      return {
+        ...row,
+        logoUrl: this.getImageUrl(row.provider),
+        logoClass: `provider-icon ${stateClass}`,
+        iconClass: `hardis-tile tests provider-icon ${stateClass}`,
+      };
+    });
   }
 
   // A test tool of the header, or the link of the External tests tab: the Pipeline Settings open on

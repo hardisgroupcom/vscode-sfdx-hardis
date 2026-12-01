@@ -63,6 +63,7 @@ const EXTERNAL_TEST_PROVIDER_SETTINGS = {
   baseUrl: ["testzeus"],
   appUrl: ["testzeus"],
   region: ["xray"],
+  label: ["generic"],
 };
 // Connection of a declared test tool -> hue of its pill and its i18n key
 const PROVIDER_STATES = {
@@ -498,6 +499,25 @@ export function declaredExternalTestProviderKeys(declared) {
   return [...new Set(keys)];
 }
 
+/**
+ * The name of a test tool in a table: its name in the schema, then the label its declaration gives
+ * when it has one (a generic command names the tool it runs: "Generic command (aer)").
+ * `declared` is the externalTestProviders list.
+ */
+export function externalTestProviderDisplayName(provider, toolName, declared) {
+  const key = String(provider || "")
+    .trim()
+    .toLowerCase();
+  const entry = (Array.isArray(declared) ? declared : []).find(
+    (candidate) =>
+      String(candidate?.provider || "")
+        .trim()
+        .toLowerCase() === key,
+  );
+  const label = String(entry?.label || "").trim();
+  return label && label !== toolName ? `${toolName} (${label})` : toolName;
+}
+
 /** Whether a setting of an externalTestProviders entry is read by its tool: the others are hidden */
 export function externalTestProviderSettingApplies(provider, settingKey) {
   const tools = EXTERNAL_TEST_PROVIDER_SETTINGS[settingKey];
@@ -564,8 +584,13 @@ export function buildExternalTestProviderRows(
     } else if (!Array.isArray(statuses) && options.checking) {
       state = "checking";
     }
+    // The name the declaration gives (a generic command names the tool it runs) comes first
     const label =
-      status?.label || entry?.label || labels[provider] || provider || "";
+      String(entry?.label || "").trim() ||
+      status?.label ||
+      labels[provider] ||
+      provider ||
+      "";
     const detail = state === "notConnected" ? String(status.detail || "") : "";
     const settings = Object.keys(entry || {})
       .filter(
@@ -591,6 +616,11 @@ export function buildExternalTestProviderRows(
       key: `${provider}:${index}`,
       provider,
       label,
+      tableLabel: externalTestProviderDisplayName(
+        provider,
+        labels[provider] || status?.label || provider,
+        [entry],
+      ),
       settings,
       state,
       connected: state === "connected",

@@ -8,7 +8,8 @@
   - Add, edit or delete the external tests of a Pull Request from the same tab
   - The DevOps Pipeline shows whether the tests passed on the open Pull Requests and on the branches
   - Pipeline Settings: new **External tests** tab for the test tools of the project with their connection status, the external tests of the project and of each branch, the test user and the environment of each org in the test tool
-  - The test tools of the project show in the DevOps Pipeline header, greyed when they are not connected
+  - The test tools of the project show with their logo in the DevOps Pipeline header, greyed when they are not connected
+  - A generic test command shows the name of the tool it runs (aer) in the header and in the Pipeline Settings
 - New README and Marketplace description: the productivity workbenches and the CI/CD pipeline side by side, the free course and its badges, and Cloudity services
 
 ## [8.22.0] 2026-11-29

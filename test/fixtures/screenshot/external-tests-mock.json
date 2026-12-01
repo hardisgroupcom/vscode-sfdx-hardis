@@ -4,6 +4,7 @@
       "externalTestProviders:",
       "  - provider: testzeus",
       "  - provider: generic",
+      "    label: aer",
       "externalTestsPreDeploy:",
       "  - id: e2e-tickets",
       "    label: End to end tests of the tickets",
@@ -55,7 +56,7 @@
     {
       "type": "external-tests",
       "provider": "generic",
-      "label": "Generic command",
+      "label": "aer",
       "connected": true,
       "tokenSource": null,
       "detail": null
@@ -114,7 +115,7 @@
     ],
     "providers": [
       { "provider": "testzeus", "label": "TestZeus", "known": true },
-      { "provider": "generic", "label": "Generic command", "known": true }
+      { "provider": "generic", "label": "aer", "known": true }
     ]
   },
   "check": {
@@ -232,7 +233,7 @@
         "id": "apex-aer",
         "label": "Apex tests (aer)",
         "provider": "generic",
-        "providerLabel": "Generic command",
+        "providerLabel": "aer",
         "when": "pre-deploy",
         "mode": "run",
         "environment": "MyCompany-CRM_integration",

@@ -27,6 +27,7 @@ import {
   buildExternalTestProviderRows,
   cleanExternalTestProviderEntry,
   declaredExternalTestProviderKeys,
+  externalTestProviderDisplayName,
   describeGateTests,
   externalTestProviderSettingApplies,
 } from "s/externalTestUtils";
@@ -152,6 +153,13 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
 
   // The test tools a gate may use: the ones of the project config, being edited or saved
   get externalTestGateDeclaredProviders() {
+    return declaredExternalTestProviderKeys(
+      this._externalTestDeclaredEntries(),
+    );
+  }
+
+  // The externalTestProviders list of the project config, being edited or saved
+  _externalTestDeclaredEntries() {
     let declared = this.config?.[EXTERNAL_TEST_PROVIDERS_KEY];
     if (this.isBranch) {
       declared = (this.globalConfig || this.config || {})[
@@ -163,7 +171,7 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     ) {
       declared = this.editedConfig[EXTERNAL_TEST_PROVIDERS_KEY];
     }
-    return declaredExternalTestProviderKeys(declared);
+    return declared;
   }
 
   // Ids of the other gates of this config: an id must be unique
@@ -1656,7 +1664,12 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     const titleOf = (key) => properties?.[key]?.title || key;
     return [
       // An id is one word: wide enough not to break it, the mode and the tool take what they need
-      { label: titleOf("id"), fieldName: "id", type: "text", initialWidth: 170 },
+      {
+        label: titleOf("id"),
+        fieldName: "id",
+        type: "text",
+        initialWidth: 170,
+      },
       {
         label: titleOf("label"),
         fieldName: "label",
@@ -1831,16 +1844,20 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
         rowData._testsDisplay = describeGateTests(obj, (labelKey) =>
           this.t(labelKey),
         );
-        // The name of the tool in the schema (enumNames), as the declared tools table shows it
+        // The name of the tool in the schema (enumNames) and the label of its declaration, as the
+        // declared tools table shows it
         const providerSchema = entry.schemaItems?.properties?.provider || {};
         const providerIndex = (providerSchema.enum || []).indexOf(obj.provider);
-        rowData._providerDisplay =
-          (providerSchema.enumNames || [])[providerIndex] || obj.provider || "";
+        rowData._providerDisplay = externalTestProviderDisplayName(
+          obj.provider,
+          (providerSchema.enumNames || [])[providerIndex] || obj.provider || "",
+          this._externalTestDeclaredEntries(),
+        );
       }
 
       // Name, settings and connection of a test tool
       if (providerRows[idx]) {
-        rowData._providerLabel = providerRows[idx].label;
+        rowData._providerLabel = providerRows[idx].tableLabel;
         rowData._settings = providerRows[idx].settings;
         rowData._statusLabel = providerRows[idx].statusLabel;
         rowData._statusPillClass = providerRows[idx].statusPillClass;

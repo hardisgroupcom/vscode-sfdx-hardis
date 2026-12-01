@@ -323,6 +323,11 @@ export function registerShowPipeline(commands: Commands) {
             azureboards: ["icons", "azureboards.svg"],
             servicenow: ["icons", "servicenow.svg"],
             aha: ["icons", "aha.svg"],
+            // Test tools of externalTestProviders, by their key. A generic command has no logo of its
+            // own: it keeps the test icon
+            testzeus: ["icons", "testzeus.svg"],
+            xray: ["icons", "xray.svg"],
+            "azure-devops": ["icons", "azure.svg"],
           },
         },
       );

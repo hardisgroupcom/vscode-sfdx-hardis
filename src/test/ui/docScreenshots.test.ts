@@ -3746,6 +3746,26 @@ suite("Documentation screenshots", function () {
     });
   });
 
+  // DevOps Pipeline of a project that declares test tools: the logo of each one in the header, a
+  // generic command keeping the test icon with the name of the tool it runs (aer), for
+  // docs/salesforce-devops-external-tests.md. Feeds external-test-tools-header.png.
+  test("devops pipeline (external test tools)", async function () {
+    if (!shouldTake("pipeline-external-test-tools")) {
+      this.skip();
+    }
+    await withExternalTestGates(async () => {
+      await shootPanel(panelManager, {
+        name: "pipeline-external-test-tools",
+        command: "vscode-sfdx-hardis.showPipeline",
+        lwcId: "s-pipeline",
+        ready: pipelineFullyLoaded,
+        // The test tools are asked for once the panel is loaded
+        settleMs: 9000,
+        force: true,
+      });
+    });
+  });
+
   // Every tab of Pipeline Settings, on the project scope then on a branch scope, for the
   // reference page of sfdx-hardis (docs/vscode-extension-pipeline-settings.md). A tab taller
   // than the window is captured in several parts. Next to the images, the test writes

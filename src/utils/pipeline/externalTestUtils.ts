@@ -318,8 +318,9 @@ export async function loadExternalTestBadges(
 
 /**
  * The test tools a project config declares in externalTestProviders, the way sfdx-hardis reads them:
- * an entry without provider is left out, the key is in lower case. `labels` gives the name shown
- * for a key (enumNames of the schema), the key itself otherwise.
+ * an entry without provider is left out, the key is in lower case. The name shown is the label of
+ * the entry (a generic command names the tool it runs), else `labels` (enumNames of the schema),
+ * else the key.
  */
 export function declaredExternalTestProvidersOf(
   config: any,
@@ -338,7 +339,9 @@ export function declaredExternalTestProvidersOf(
     )
     .map((entry: any) => {
       const provider = String(entry.provider).trim().toLowerCase();
-      return { ...entry, provider, label: labels[provider] || provider };
+      const label =
+        String(entry.label || "").trim() || labels[provider] || provider;
+      return { ...entry, provider, label };
     });
 }
 

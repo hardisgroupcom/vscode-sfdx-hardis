@@ -204,6 +204,12 @@ BOX_CROPS = {
         "pipeline-pr-external-tests",
         (413, 42, 1852, 772),
     ),
+    # Header of the DevOps Pipeline of a project that declares test tools: the logo of each one,
+    # the generic command with the name of the tool it runs (aer)
+    "external-test-tools-header.png": (
+        "pipeline-external-test-tools",
+        (452, 50, 1886, 160),
+    ),
     # Branch modal of the pipeline, on its Deployment Actions tab
     "screenshot-deployment-actions.jpg": (
         "pipeline-branch-modal-actions",
