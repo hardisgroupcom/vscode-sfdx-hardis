@@ -54,6 +54,8 @@ const EXPORTED = [
   "cleanExternalTestProviderEntry",
   "buildExternalTestProviderRows",
   "externalTestProviderDisplayName",
+  "externalTestToolId",
+  "externalTestToolKind",
   "externalTestProviderNotes",
   "buildTailoredGateSections",
   "isTailoredGateFieldShown",
@@ -818,8 +820,10 @@ suite("External tests", () => {
           { provider: "" },
           null,
           { provider: "testzeus", baseUrl: "https://api.example.com" },
+          // A generic command is named by its id
+          { provider: "generic", id: " AER " },
         ]),
-        ["testzeus", "generic"],
+        ["testzeus", "generic", "aer"],
       );
       assert.deepStrictEqual(
         utils.declaredExternalTestProviderKeys(undefined),
@@ -914,46 +918,136 @@ suite("External tests", () => {
       assert.strictEqual(rows[1].connected, true);
     });
 
-    test("names a generic command by the tool its declaration gives", () => {
-      const declared = [{ provider: "generic", label: " aer " }];
+    test("names a generic command by the tool its declaration gives, keyed by its id", () => {
+      const declared = [
+        {
+          provider: "generic",
+          id: "aer",
+          label: " aer ",
+          runCommand:
+            "sf aer apex run test --install-aer --test-level RunLocalTests --result-format junit",
+        },
+      ];
+      const kindNames = { testzeus: "TestZeus", generic: "Generic command" };
       const [row] = utils.buildExternalTestProviderRows(
         declared,
         [
           {
             type: "external-tests",
-            provider: "generic",
+            provider: "aer",
+            providerType: "generic",
             label: "aer",
             connected: true,
           },
         ],
         translate,
-        { labels: { generic: "Generic command" } },
+        { labels: kindNames, settingTitles: { runCommand: "Run command" } },
       );
-      // Header: the tool. Tables: the kind of tool, then the tool
+      // Header: the tool, its logo by its kind. Tables: the kind of tool, then the tool
+      assert.strictEqual(row.provider, "aer");
+      assert.strictEqual(row.providerType, "generic");
+      assert.strictEqual(row.state, "connected");
       assert.strictEqual(row.label, "aer");
       assert.strictEqual(row.tableLabel, "Generic command (aer)");
-      // The label is a name, not a setting of the tool
-      assert.strictEqual(row.settings, "");
-      assert.ok(utils.externalTestProviderSettingApplies("generic", "label"));
-      assert.ok(!utils.externalTestProviderSettingApplies("testzeus", "label"));
+      // The label is a name, not a setting of the tool; a long command shows its start
+      assert.ok(
+        row.settings.startsWith("id: aer, Run command: sf aer apex run test"),
+      );
+      assert.ok(row.settings.endsWith("…"));
+      for (const setting of [
+        "id",
+        "label",
+        "checkCommand",
+        "runCommand",
+        "needsOrg",
+      ]) {
+        assert.ok(utils.externalTestProviderSettingApplies("generic", setting));
+        assert.ok(
+          !utils.externalTestProviderSettingApplies("testzeus", setting),
+        );
+      }
       assert.strictEqual(
-        utils.externalTestProviderDisplayName(
-          "GENERIC",
-          "Generic command",
-          declared,
-        ),
+        utils.externalTestProviderDisplayName("AER", kindNames, declared),
         "Generic command (aer)",
       );
       assert.strictEqual(
-        utils.externalTestProviderDisplayName("testzeus", "TestZeus", declared),
+        utils.externalTestProviderDisplayName("testzeus", kindNames, [
+          { provider: "testzeus" },
+        ]),
         "TestZeus",
       );
       assert.strictEqual(
-        utils.externalTestProviderDisplayName("generic", "Generic command", [
+        utils.externalTestProviderDisplayName("generic", kindNames, [
           { provider: "generic" },
         ]),
         "Generic command",
       );
+      assert.strictEqual(
+        utils.externalTestToolId({ provider: "aer", providerType: "generic" }),
+        "aer",
+      );
+      assert.strictEqual(
+        utils.externalTestToolKind({
+          provider: "aer",
+          providerType: "generic",
+        }),
+        "generic",
+      );
+      assert.strictEqual(
+        utils.externalTestToolId({ provider: "generic", id: "aer" }),
+        "aer",
+      );
+      assert.strictEqual(
+        utils.externalTestToolKind({ provider: "generic", id: "aer" }),
+        "generic",
+      );
+    });
+
+    test("offers the declared tools by their id as the provider of an external test", () => {
+      const [field] = utils.withDeclaredExternalTestProviders(
+        [
+          {
+            key: "provider",
+            value: "playwright",
+            options: [],
+            isEnum: false,
+            isText: true,
+            kind: "text",
+          },
+        ],
+        ["testzeus", "aer"],
+        translate,
+      );
+      assert.strictEqual(field.isEnum, true);
+      assert.strictEqual(field.isText, false);
+      assert.deepStrictEqual(
+        field.options.map((option: any) => option.value),
+        ["testzeus", "aer", "playwright"],
+      );
+    });
+
+    test("shows an external test of a tool not connected here as unknown, and its badge too", () => {
+      assert.strictEqual(
+        utils.externalTestStatusLabel("unknown", translate),
+        "Unknown",
+      );
+      assert.strictEqual(
+        utils.externalTestStatusPillClass("unknown"),
+        "hardis-pill hardis-status-unknown",
+      );
+      const badge = utils.externalTestBadgeOfPullRequest(
+        {
+          preDeploy: [
+            { id: "a", status: "passed", blocking: false },
+            { id: "b", status: "unknown", blocking: false },
+          ],
+          postDeploy: [],
+          blocking: 0,
+        },
+        translate,
+      );
+      assert.strictEqual(badge.code, "unknown");
+      assert.strictEqual(badge.pillClass, "hardis-pill hardis-status-unknown");
     });
 
     test("says once per tool why its gates are in error", () => {

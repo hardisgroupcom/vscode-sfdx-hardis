@@ -33,6 +33,8 @@ const STATUS_HUES = {
   // Started in the test tool after a deployment: a fact, not an activity followed here
   triggered: "info",
   skipped: "unknown",
+  // The test tool is not connected here: nothing is known of the tests
+  unknown: "unknown",
 };
 const STATUS_LABEL_KEYS = {
   passed: "externalTestStatusPassed",
@@ -42,6 +44,7 @@ const STATUS_LABEL_KEYS = {
   running: "externalTestStatusRunning",
   triggered: "externalTestStatusTriggered",
   skipped: "externalTestStatusSkipped",
+  unknown: "externalTestStatusUnknown",
 };
 const ORIGIN_LABEL_KEYS = {
   project: "externalTestOriginProject",
@@ -53,6 +56,7 @@ const BADGES = {
   blocking: { labelKey: "externalTestBadgeBlocking", hue: "failed" },
   notPassed: { labelKey: "externalTestBadgeNotPassed", hue: "pending" },
   started: { labelKey: "externalTestBadgeStarted", hue: "info" },
+  unknown: { labelKey: "externalTestBadgeUnknown", hue: "unknown" },
   passed: { labelKey: "externalTestBadgePassed", hue: "success" },
 };
 // Fields of the editor whose value is a list typed one item per line
@@ -67,7 +71,12 @@ const EXTERNAL_TEST_PROVIDER_SETTINGS = {
   baseUrl: ["testzeus"],
   appUrl: ["testzeus"],
   region: ["xray"],
+  // A generic command is named after the tool it runs, and holds its commands
+  id: ["generic"],
   label: ["generic"],
+  checkCommand: ["generic"],
+  runCommand: ["generic"],
+  needsOrg: ["generic"],
 };
 // Connection of a declared test tool -> hue of its pill and its i18n key
 const PROVIDER_STATES = {
@@ -680,35 +689,66 @@ export function withDeclaredExternalTestProviders(
     return fields;
   }
   return fields.map((field) => {
-    if (field.key !== "provider" || !field.isEnum) {
+    if (field.key !== "provider") {
       return field;
     }
+    // The provider of an external test is the id of a declared tool (testzeus, aer): the choices
+    // are the declared ids, named as the schema names their kind when it lists them
     const current = String(field.value || "");
-    const options = field.options.filter((option) =>
-      declaredKeys.includes(option.value),
-    );
+    const schemaOptions = Array.isArray(field.options) ? field.options : [];
+    const optionOf = (key) =>
+      schemaOptions.find((option) => option.value === key) || {
+        label: key,
+        value: key,
+      };
+    const options = declaredKeys.map((key) => optionOf(key));
     if (current && !declaredKeys.includes(current)) {
-      field.options
-        .filter((option) => option.value === current)
-        .forEach((option) =>
-          options.push({
-            ...option,
-            label: translate("externalTestProviderNotDeclaredOption", {
-              label: option.label,
-            }),
-          }),
-        );
+      const option = optionOf(current);
+      options.push({
+        ...option,
+        label: translate("externalTestProviderNotDeclaredOption", {
+          label: option.label,
+        }),
+      });
     }
     if (options.length === 0) {
       return { ...field, options, isEnum: false, noProviderDeclared: true };
     }
-    return { ...field, options, noProviderDeclared: false };
+    return {
+      ...field,
+      kind: "enum",
+      options,
+      isEnum: true,
+      isText: false,
+      noProviderDeclared: false,
+    };
   });
 }
 
 /**
- * The keys of the test tools of an externalTestProviders list, the way sfdx-hardis reads them: an entry
- * without provider is left out, the key is in lower case (declaredExternalTestProvidersOf of
+ * The id of a test tool, what the provider of an external test names: the id of its
+ * externalTestProviders entry, else its provider, in lower case. Also reads the tools sfdx-hardis
+ * describes (their provider is already the id).
+ */
+export function externalTestToolId(entry) {
+  return String(entry?.id || entry?.provider || "")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * The kind of a test tool (testzeus, generic...), which gives its logo and its settings: the
+ * provider of an externalTestProviders entry, the providerType sfdx-hardis gives with a connection.
+ */
+export function externalTestToolKind(entry) {
+  return String(entry?.providerType || entry?.provider || "")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * The ids of the test tools of an externalTestProviders list, the way sfdx-hardis reads them: an entry
+ * without provider is left out, the id is in lower case (declaredExternalTestProvidersOf of
  * src/utils/pipeline/externalTestUtils.ts does the same, keep in sync).
  */
 export function declaredExternalTestProviderKeys(declared) {
@@ -722,25 +762,25 @@ export function declaredExternalTestProviderKeys(declared) {
         typeof entry === "object" &&
         String(entry.provider || "").trim() !== "",
     )
-    .map((entry) => String(entry.provider).trim().toLowerCase());
+    .map((entry) => externalTestToolId(entry));
   return [...new Set(keys)];
 }
 
 /**
- * The name of a test tool in a table: its name in the schema, then the label its declaration gives
- * when it has one (a generic command names the tool it runs: "Generic command (aer)").
- * `declared` is the externalTestProviders list.
+ * The name of a test tool in a table: the name of its kind (`kindNames`: enumNames of the schema, by
+ * key), then the label its declaration gives when it has one (a generic command names the tool it
+ * runs: "Generic command (aer)"). `id` is what the provider of an external test names, `declared`
+ * the externalTestProviders list.
  */
-export function externalTestProviderDisplayName(provider, toolName, declared) {
-  const key = String(provider || "")
+export function externalTestProviderDisplayName(id, kindNames, declared) {
+  const key = String(id || "")
     .trim()
     .toLowerCase();
   const entry = (Array.isArray(declared) ? declared : []).find(
-    (candidate) =>
-      String(candidate?.provider || "")
-        .trim()
-        .toLowerCase() === key,
+    (candidate) => externalTestToolId(candidate) === key,
   );
+  const kind = entry ? externalTestToolKind(entry) : key;
+  const toolName = (kindNames || {})[kind] || entry?.provider || id || "";
   const label = String(entry?.label || "").trim();
   return label && label !== toolName ? `${toolName} (${label})` : toolName;
 }
@@ -796,14 +836,11 @@ export function buildExternalTestProviderRows(
   const labels = options.labels || {};
   const settingTitles = options.settingTitles || {};
   return (Array.isArray(declared) ? declared : []).map((entry, index) => {
-    const provider = String(entry?.provider || "")
-      .trim()
-      .toLowerCase();
+    // Its id (aer for a generic command named aer), and its kind, which gives its logo
+    const provider = externalTestToolId(entry);
+    const providerType = externalTestToolKind(entry);
     const status = Array.isArray(statuses)
-      ? statuses.find(
-          (candidate) =>
-            String(candidate?.provider || "").toLowerCase() === provider,
-        )
+      ? statuses.find((candidate) => externalTestToolId(candidate) === provider)
       : null;
     let state = "notChecked";
     if (status) {
@@ -815,10 +852,11 @@ export function buildExternalTestProviderRows(
     const label =
       String(entry?.label || "").trim() ||
       status?.label ||
-      labels[provider] ||
+      labels[providerType] ||
       provider ||
       "";
     const detail = state === "notConnected" ? String(status.detail || "") : "";
+    // A command can be long: the start of it says which one
     const settings = Object.keys(entry || {})
       .filter(
         (key) =>
@@ -828,7 +866,11 @@ export function buildExternalTestProviderRows(
           entry[key] !== undefined &&
           entry[key] !== null,
       )
-      .map((key) => `${settingTitles[key] || key}: ${entry[key]}`)
+      .map((key) => {
+        const value = String(entry[key]);
+        const shown = value.length > 60 ? `${value.slice(0, 59)}…` : value;
+        return `${settingTitles[key] || key}: ${shown}`;
+      })
       .join(", ");
     let tooltip = translate("externalTestProviderTooltipNotChecked", { label });
     if (state === "connected") {
@@ -842,12 +884,9 @@ export function buildExternalTestProviderRows(
     return {
       key: `${provider}:${index}`,
       provider,
+      providerType,
       label,
-      tableLabel: externalTestProviderDisplayName(
-        provider,
-        labels[provider] || status?.label || provider,
-        [entry],
-      ),
+      tableLabel: externalTestProviderDisplayName(provider, labels, [entry]),
       settings,
       state,
       connected: state === "connected",
@@ -909,6 +948,9 @@ function badgeOf(results, blocking, translate) {
     statuses.some((status) => ["running", "triggered"].includes(status))
   ) {
     code = "started";
+  } else if (statuses.includes("unknown")) {
+    // A test tool not connected here: the tests that passed say nothing of the others
+    code = "unknown";
   } else if (statuses.includes("passed")) {
     code = "passed";
   }

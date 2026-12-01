@@ -30,7 +30,7 @@ import { getAllTranslations, t } from "../../i18n/i18n";
  *                                               "recorded": { "<external test id>@<org branch>":
  *                                                 "<status>" } }
  *                                             status: passed, failed, error, missing, running,
- *                                             triggered or skipped
+ *                                             triggered, skipped or unknown
  *   plus GITHUB_TOKEN (the Pull Requests) and TESTZEUS_TOKEN (the test tool) in the environment,
  *   and an sf CLI whose sfdx-hardis has hardis:project:external-test:* (sf plugins link of the
  *   branch under test)
@@ -70,6 +70,7 @@ const STATUS_LABEL_KEYS: Record<string, string> = {
   running: "externalTestStatusRunning",
   triggered: "externalTestStatusTriggered",
   skipped: "externalTestStatusSkipped",
+  unknown: "externalTestStatusUnknown",
 };
 // Hue of a connection pill of the Pipeline Settings -> state (PROVIDER_STATES of s/externalTestUtils)
 const PILL_STATES: Record<string, string> = {

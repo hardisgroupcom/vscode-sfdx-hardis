@@ -1223,6 +1223,19 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     });
   }
 
+  // The name of each kind of test tool (TestZeus, Generic command...), by key: enumNames of the
+  // provider of externalTestProviders in the schema
+  _externalTestToolKindNames() {
+    const providerSchema =
+      (this.configSchema || {})[EXTERNAL_TEST_PROVIDERS_KEY]?.items?.properties
+        ?.provider || {};
+    const names = {};
+    (providerSchema.enum || []).forEach((key, index) => {
+      names[key] = (providerSchema.enumNames || [])[index] || key;
+    });
+    return names;
+  }
+
   _externalTestProviderRows(declared, schemaItems) {
     const properties = schemaItems?.properties || {};
     const providerSchema = properties.provider || {};
@@ -1857,13 +1870,11 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
         rowData._testsDisplay = describeGateTests(obj, (labelKey) =>
           this.t(labelKey),
         );
-        // The name of the tool in the schema (enumNames) and the label of its declaration, as the
-        // declared tools table shows it
-        const providerSchema = entry.schemaItems?.properties?.provider || {};
-        const providerIndex = (providerSchema.enum || []).indexOf(obj.provider);
+        // The name of the kind of the tool it names (enumNames of externalTestProviders) and the
+        // label of its declaration, as the declared tools table shows it
         rowData._providerDisplay = externalTestProviderDisplayName(
           obj.provider,
-          (providerSchema.enumNames || [])[providerIndex] || obj.provider || "",
+          this._externalTestToolKindNames(),
           this._externalTestDeclaredEntries(),
         );
       }

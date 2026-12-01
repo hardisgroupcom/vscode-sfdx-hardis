@@ -7,6 +7,8 @@ import { SharedMixin } from "s/sharedMixin";
 import {
   buildGateFormFields,
   buildTailoredGateSections,
+  externalTestToolId,
+  externalTestToolKind,
   gateFormValues,
   gateFromFormValues,
   gateFromTailoredFormValues,
@@ -126,12 +128,25 @@ export default class ExternalTestGateEditor extends SharedMixin(
     );
   }
 
+  // The declared tools, each one by its id (what the provider of an external test names) with its
+  // kind (its logo): sfdx-hardis gives them as declarations (id, provider) or connections
+  // (provider, providerType)
+  get toolForms() {
+    return (this.providerForms || [])
+      .filter((form) => form && typeof form === "object")
+      .map((form) => ({
+        ...form,
+        provider: externalTestToolId(form),
+        providerType: externalTestToolKind(form),
+      }));
+  }
+
   // The tools that can hold a gate of this phase (a tool that only stores results has none after a
   // deployment), and the tool of the gate even when it is not declared anymore
   get usableForms() {
     const phase =
       this.currentWhen === "post-deploy" ? "postDeploy" : "preDeploy";
-    return (this.providerForms || []).filter(
+    return this.toolForms.filter(
       (form) =>
         form &&
         (Array.isArray(form.gateFields?.[phase]) ||
@@ -142,7 +157,7 @@ export default class ExternalTestGateEditor extends SharedMixin(
   get providerCards() {
     const current = this.values.provider;
     return this.usableForms.map((form) => {
-      const logoUrl = this.getImageUrl(form.provider);
+      const logoUrl = this.getImageUrl(form.providerType);
       return {
         key: form.provider,
         provider: form.provider,
@@ -400,7 +415,7 @@ export default class ExternalTestGateEditor extends SharedMixin(
   }
 
   _gateFieldsOf(provider) {
-    const form = (this.providerForms || []).find(
+    const form = this.toolForms.find(
       (candidate) => candidate && candidate.provider === provider,
     );
     const phase =

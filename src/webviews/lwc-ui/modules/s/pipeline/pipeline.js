@@ -7682,9 +7682,12 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       const stateClass = row.connected ? "provider-colored" : "provider-grey";
       return {
         ...row,
-        logoUrl: this.getImageUrl(row.provider),
+        // The logo of its kind: a generic command named aer has the test icon
+        logoUrl: this.getImageUrl(row.providerType),
         logoClass: `provider-icon ${stateClass}`,
         iconClass: `hardis-tile tests provider-icon ${stateClass}`,
+        // Whether it is connected is not known yet: a spinner turns over its icon until it is
+        unknownYet: row.state === "checking" || row.state === "notChecked",
       };
     });
   }

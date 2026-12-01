@@ -9,9 +9,10 @@
   - Add, edit or delete the external tests of a Pull Request from the same tab
   - The DevOps Pipeline shows whether the tests passed on the open Pull Requests and on the branches
   - Pipeline Settings: new **External tests** tab for the test tools of the project with their connection status, the external tests of the project and of each branch, the test user and the environment of each org in the test tool
-  - The test tools of the project show with their logo in the DevOps Pipeline header, greyed when they are not connected
+  - The test tools of the project show with their logo in the DevOps Pipeline header, greyed when they are not connected, with a spinner until their connection is known
+  - An external test whose test tool is not connected shows Unknown, never failed, with how to connect it
   - Click the logo of a test tool in the DevOps Pipeline header to sign in to it (TestZeus: email and password, or token), kept in the VS Code secret storage
-  - A generic test command shows the name of the tool it runs (aer) in the header and in the Pipeline Settings
+  - Declare one generic test command per tool it runs (aer), with its commands in its entry of the Pipeline Settings
   - Click the External tests status of a branch to see its results in the window of the branch, and run there the tests that only need its sources
   - The External tests table gives its room to the result, and the settings of a test tool show their default value
 - Pipeline Settings: the window of an item of a list says whether it adds or edits it, which it got wrong for the first item
