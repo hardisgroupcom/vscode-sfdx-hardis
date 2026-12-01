@@ -71,8 +71,9 @@ const EXTERNAL_TEST_PROVIDER_SETTINGS = {
   baseUrl: ["testzeus"],
   appUrl: ["testzeus"],
   region: ["xray"],
-  // A generic command is named after the tool it runs, and holds its commands
-  id: ["generic"],
+  // `id` is read for every tool (sfdx-hardis names a declaration by its id, else its provider): two
+  // TestZeus instances need one each. A generic command is named after the tool it runs, and holds
+  // its commands
   label: ["generic"],
   checkCommand: ["generic"],
   runCommand: ["generic"],

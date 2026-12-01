@@ -955,7 +955,6 @@ suite("External tests", () => {
       );
       assert.ok(row.settings.endsWith("…"));
       for (const setting of [
-        "id",
         "label",
         "checkCommand",
         "runCommand",
@@ -966,6 +965,16 @@ suite("External tests", () => {
           !utils.externalTestProviderSettingApplies("testzeus", setting),
         );
       }
+      // sfdx-hardis reads the id of every declaration: saving a TestZeus entry keeps it
+      assert.ok(utils.externalTestProviderSettingApplies("testzeus", "id"));
+      assert.deepStrictEqual(
+        utils.cleanExternalTestProviderEntry({
+          provider: "testzeus",
+          id: "tz-uat",
+          checkCommand: "left over",
+        }),
+        { provider: "testzeus", id: "tz-uat" },
+      );
       assert.strictEqual(
         utils.externalTestProviderDisplayName("AER", kindNames, declared),
         "Generic command (aer)",
