@@ -2044,12 +2044,19 @@ async function writeExternalTestGate(
   }
   try {
     if (type === "deleteExternalTestGate") {
-      outcome.updatedFile =
-        (await deleteExternalTestGate(
-          prNumber,
-          when,
-          String(data?.gateId || ""),
-        )) || "";
+      const updatedFile = await deleteExternalTestGate(
+        prNumber,
+        when,
+        String(data?.gateId || ""),
+      );
+      // Not in the file of the Pull Request: nothing was deleted, the tab says so
+      if (!updatedFile) {
+        Logger.log(
+          `[vscode-sfdx-hardis] External test ${data?.gateId} not found in the file of #${prNumber}`,
+        );
+        return outcome;
+      }
+      outcome.updatedFile = updatedFile;
     } else {
       const originalWhen: ExternalTestWhen | undefined =
         data?.original?.when === "post-deploy"

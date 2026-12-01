@@ -164,10 +164,13 @@ export function buildExternalTestGateRows(
       runLabel: running.includes(gate.id)
         ? translate("externalTestRunStarted")
         : translate("externalTestRun"),
-      // An id the command line refuses cannot be run from here: the button would do nothing
+      // An id the command line refuses, or a tool that only stores results, cannot be run from
+      // here: the button would do nothing, or end in an error
       runDisabled:
         running.includes(gate.id) ||
-        !SAFE_EXTERNAL_TEST_GATE_ID.test(String(gate.id || "")),
+        !SAFE_EXTERNAL_TEST_GATE_ID.test(String(gate.id || "")) ||
+        // external-test:list says whether its tool can start its tests (canRun, unset before 8.29.0)
+        gate.canRun === false,
       canEdit: options.canEdit === true && editable,
       gate: definitionOf(gate),
     };

@@ -260,6 +260,25 @@ suite("External tests", () => {
       assert.strictEqual(rows[1].runDisabled, false);
     });
 
+    test("a gate whose tool cannot start tests (canRun false from the CLI) cannot be run", () => {
+      const rows = utils.buildExternalTestGateRows(
+        {
+          preDeploy: [
+            { id: "xray-plan", provider: "xray", canRun: false },
+            { id: "ado-suite", provider: "azure-devops", canRun: false },
+            { id: "e2e", provider: "testzeus", canRun: true },
+            { id: "older-cli", provider: "testzeus" },
+          ],
+        },
+        null,
+        translate,
+      );
+      assert.deepStrictEqual(
+        rows.map((row: any) => row.runDisabled),
+        [true, true, false, false],
+      );
+    });
+
     test("lists the tests that did not pass, and the tickets without tests", () => {
       const rows = utils.buildExternalTestFailedTestRows(CHECK, translate);
       assert.deepStrictEqual(

@@ -3814,7 +3814,7 @@ const DOCS_SCENARIOS = {
       `External Client App metadata files:\n- externalClientApps/${appName}.eca-meta.xml\n- extlClntAppOauthSettings/${appName}OAuthSettings.ecaOauth-meta.xml\n- extlClntAppGlobalOauthSets/${appName}GlblOAuth.ecaGlblOauth-meta.xml (certificate and consumer key hidden)\n- extlClntAppPolicies/${appName}_defaultPolicy.ecaPlcy-meta.xml\n- extlClntAppOauthPolicies/${appName}OAuthSettings_defaultPolicy.ecaOauthPlcy-meta.xml`,
     );
     await subCommand(
-      `sf project deploy start --metadata-dir "/tmp/sfdx-hardis-eca" --wait 120 --test-level NoExternalTest --api-version 64.0 --target-org ${org.username} --json`,
+      `sf project deploy start --metadata-dir "/tmp/sfdx-hardis-eca" --wait 120 --test-level NoTestRun --api-version 64.0 --target-org ${org.username} --json`,
       1500,
     );
     log("action", `Successfully deployed ${appName} External Client App`);

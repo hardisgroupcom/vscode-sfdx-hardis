@@ -1655,15 +1655,27 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
   getExternalTestGatesDatatableColumns(properties) {
     const titleOf = (key) => properties?.[key]?.title || key;
     return [
-      { label: titleOf("id"), fieldName: "id", type: "text", wrapText: true },
+      // An id is one word: wide enough not to break it, the mode and the tool take what they need
+      { label: titleOf("id"), fieldName: "id", type: "text", initialWidth: 170 },
       {
         label: titleOf("label"),
         fieldName: "label",
         type: "text",
         wrapText: true,
       },
-      { label: titleOf("provider"), fieldName: "provider", type: "text" },
-      { label: titleOf("mode"), fieldName: "_modeDisplay", type: "text" },
+      {
+        label: titleOf("provider"),
+        fieldName: "_providerDisplay",
+        type: "text",
+        initialWidth: 170,
+      },
+      {
+        label: titleOf("mode"),
+        fieldName: "_modeDisplay",
+        type: "text",
+        wrapText: true,
+        initialWidth: 200,
+      },
       {
         label: this.t("externalTestColumnTests"),
         fieldName: "_testsDisplay",
@@ -1808,13 +1820,22 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
 
       // Computed display fields for the compact external tests columns
       if (this.externalTestGateKeys[entry.key] !== undefined) {
+        // The name of the mode in the schema (enumNames), like the other columns use its titles
+        const modeSchema = entry.schemaItems?.properties?.mode || {};
+        const mode = obj.mode || modeSchema.default || "check";
+        const modeIndex = (modeSchema.enum || []).indexOf(mode);
         rowData._modeDisplay =
           entry.key === "externalTestsPostDeploy"
             ? this.t("externalTestModeTrigger")
-            : obj.mode || "check";
+            : (modeSchema.enumNames || [])[modeIndex] || mode;
         rowData._testsDisplay = describeGateTests(obj, (labelKey) =>
           this.t(labelKey),
         );
+        // The name of the tool in the schema (enumNames), as the declared tools table shows it
+        const providerSchema = entry.schemaItems?.properties?.provider || {};
+        const providerIndex = (providerSchema.enum || []).indexOf(obj.provider);
+        rowData._providerDisplay =
+          (providerSchema.enumNames || [])[providerIndex] || obj.provider || "";
       }
 
       // Name, settings and connection of a test tool
