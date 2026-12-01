@@ -14,8 +14,14 @@ import {
   buildExternalTestRunCommand,
   configTextDeclaresExternalTestGates,
   declaredExternalTestProvidersOf,
+  externalTestCredentialMethodsOf,
+  externalTestCredentialVariables,
+  externalTestSecretListName,
+  externalTestSecretName,
+  isExternalTestSecretVariable,
   projectDeclaresExternalTestGates,
   SAFE_EXTERNAL_TEST_GATE_ID,
+  withExternalTestConnectHints,
 } from "../../utils/pipeline/externalTestUtils";
 import { SfdxHardisConfigHelper } from "../../utils/pipeline/sfdxHardisConfigHelper";
 
@@ -49,6 +55,11 @@ const EXPORTED = [
   "buildExternalTestProviderRows",
   "externalTestProviderDisplayName",
   "externalTestProviderNotes",
+  "buildTailoredGateSections",
+  "isTailoredGateFieldShown",
+  "tailoredGateFormValues",
+  "gateFromTailoredFormValues",
+  "gateIdFromLabel",
   "SAFE_EXTERNAL_TEST_GATE_ID",
 ];
 
@@ -372,6 +383,131 @@ suite("External tests", () => {
         parameters: { type: "object" },
       },
     };
+
+    // What sfdx-hardis gives for a generic command before a deployment (gateFields.preDeploy)
+    const genericFields = [
+      { key: "label", group: "essential" },
+      { key: "mode", group: "essential" },
+      {
+        key: "parameters.checkCommand",
+        group: "essential",
+        kind: "command",
+        label: "Check command",
+        showWhen: { key: "mode", values: ["check"] },
+      },
+      {
+        key: "parameters.runCommand",
+        group: "essential",
+        kind: "command",
+        label: "Run command",
+        showWhen: { key: "mode", values: ["run"] },
+      },
+      {
+        key: "parameters.needsOrg",
+        group: "essential",
+        kind: "boolean",
+        default: true,
+        label: "Needs an org",
+      },
+      { key: "suites", group: "tests", description: "Given to the commands" },
+      {
+        key: "maxAgeDays",
+        group: "advanced",
+        showWhen: { key: "mode", values: ["check"] },
+      },
+      { key: "allowFailure", group: "advanced" },
+      { key: "id", group: "advanced" },
+    ];
+
+    test("the tailored form shows the fields of the tool, in its order and groups", () => {
+      const values = utils.tailoredGateFormValues(schemaItem, genericFields, {
+        id: "aer",
+        provider: "generic",
+        mode: "run",
+        parameters: { runCommand: "npx aer", needsOrg: false },
+      });
+      const sections = utils.buildTailoredGateSections(
+        genericFields,
+        schemaItem,
+        values,
+      );
+      assert.deepStrictEqual(
+        sections.essential.map((field: any) => field.key),
+        ["mode", "parameters.runCommand", "parameters.needsOrg"],
+      );
+      // mode has two choices: buttons, not a list
+      assert.strictEqual(sections.essential[0].isChoice, true);
+      assert.strictEqual(sections.essential[1].isCommand, true);
+      assert.strictEqual(sections.essential[1].value, "npx aer");
+      assert.strictEqual(sections.essential[2].value, false);
+      assert.strictEqual(
+        sections.tests[0].description,
+        "Given to the commands",
+      );
+      // maxAgeDays only applies in mode check
+      assert.deepStrictEqual(
+        sections.advanced.map((field: any) => field.key),
+        ["allowFailure", "id"],
+      );
+      // An empty mode reads as its default, check
+      assert.ok(
+        utils.isTailoredGateFieldShown(genericFields[2], schemaItem, {
+          mode: "",
+        }),
+      );
+    });
+
+    test("the gate of the tailored form keeps only what its tool reads", () => {
+      const values = {
+        ...utils.tailoredGateFormValues(schemaItem, genericFields, null),
+        id: "aer",
+        provider: "generic",
+        mode: "run",
+        maxAgeDays: "7",
+        "parameters.checkCommand": "npx aer check",
+        "parameters.runCommand": " npx aer ",
+      };
+      const { gate, errors } = utils.gateFromTailoredFormValues(
+        schemaItem,
+        genericFields,
+        values,
+        {
+          originalParameters: { runCommand: "old", reportFile: "out.json" },
+          keepParameters: true,
+          existingIds: [],
+        },
+      );
+      assert.deepStrictEqual(errors, []);
+      // maxAgeDays and the check command are hidden in mode run, the default of needsOrg is not written,
+      // a setting sfdx-hardis does not describe stays
+      assert.deepStrictEqual(gate, {
+        id: "aer",
+        provider: "generic",
+        mode: "run",
+        parameters: { reportFile: "out.json", runCommand: "npx aer" },
+      });
+      const switched = utils.gateFromTailoredFormValues(
+        schemaItem,
+        genericFields,
+        { ...values, "parameters.needsOrg": false },
+        {
+          originalParameters: { reportFile: "out.json" },
+          keepParameters: false,
+        },
+      ).gate;
+      assert.deepStrictEqual(switched.parameters, {
+        runCommand: "npx aer",
+        needsOrg: false,
+      });
+    });
+
+    test("a new gate gets an id made from its label", () => {
+      assert.strictEqual(
+        utils.gateIdFromLabel("End to end tests (TestZeus) - Été"),
+        "end-to-end-tests-testzeus-ete",
+      );
+      assert.strictEqual(utils.gateIdFromLabel(""), "");
+    });
 
     test("builds a field for every property of the schema", () => {
       const fields = utils.buildGateFormFields(
@@ -723,8 +859,12 @@ suite("External tests", () => {
         "sf hardis:project:external-test:check --branch uat --agent --skipauth",
       );
       assert.strictEqual(
-        buildExternalTestRunCommand(123, "e2e-tickets"),
+        buildExternalTestRunCommand({ prNumber: 123 }, "e2e-tickets"),
         "sf hardis:project:external-test:run --pr 123 --id e2e-tickets",
+      );
+      assert.strictEqual(
+        buildExternalTestRunCommand({ branch: "integration" }, "apex-aer"),
+        "sf hardis:project:external-test:run --branch integration --id apex-aer",
       );
       assert.ok(SAFE_EXTERNAL_TEST_GATE_ID.test("pr-123.regression"));
       assert.ok(!SAFE_EXTERNAL_TEST_GATE_ID.test("x; rm -rf"));
@@ -847,5 +987,121 @@ suite("External tests", () => {
     }
     assert.ok(keys.size > 40, `only ${keys.size} keys found`);
     assertKeysTranslated(keys);
+  });
+  test("keeps the secrets of a test tool per repository, under names sfdx-hardis gives", () => {
+    assert.strictEqual(
+      externalTestSecretName("github.com/acme/crm.git", "TESTZEUS_TOKEN"),
+      "EXTERNAL_TEST_SECRET_TESTZEUS_TOKEN_GITHUB_COM_ACME_CRM",
+    );
+    assert.notStrictEqual(
+      externalTestSecretName("github.com/acme/crm", "TESTZEUS_TOKEN"),
+      externalTestSecretName("github.com/acme/hr", "TESTZEUS_TOKEN"),
+    );
+    assert.strictEqual(
+      externalTestSecretListName("github.com/acme/crm"),
+      "EXTERNAL_TEST_SECRETS_GITHUB_COM_ACME_CRM",
+    );
+    assert.ok(isExternalTestSecretVariable("XRAY_CLIENT_SECRET"));
+    for (const refused of ["", "token", "A B", "PATH;rm", 42, null]) {
+      assert.ok(!isExternalTestSecretVariable(refused), String(refused));
+    }
+    const methods = externalTestCredentialMethodsOf({
+      credentialMethods: [
+        {
+          id: "password",
+          label: "Email and password",
+          credentials: [
+            {
+              variable: "TESTZEUS_EMAIL",
+              label: "TestZeus email",
+              secret: false,
+            },
+            { variable: "TESTZEUS_PASSWORD", label: "TestZeus password" },
+          ],
+        },
+        {
+          id: "token",
+          label: "Token",
+          credentials: [{ variable: "TESTZEUS_TOKEN" }],
+        },
+        { id: "bad", label: "Bad", credentials: [{ variable: "bad name" }] },
+        { id: "empty", label: "Empty", credentials: [] },
+      ],
+    });
+    assert.deepStrictEqual(
+      methods.map((method) => method.id),
+      ["password", "token"],
+    );
+    assert.deepStrictEqual(methods[0].credentials, [
+      { variable: "TESTZEUS_EMAIL", label: "TestZeus email", secret: false },
+      {
+        variable: "TESTZEUS_PASSWORD",
+        label: "TestZeus password",
+        secret: true,
+      },
+    ]);
+    assert.deepStrictEqual(methods[1].credentials, [
+      { variable: "TESTZEUS_TOKEN", label: "TESTZEUS_TOKEN", secret: true },
+    ]);
+    assert.deepStrictEqual(externalTestCredentialVariables(methods), [
+      "TESTZEUS_EMAIL",
+      "TESTZEUS_PASSWORD",
+      "TESTZEUS_TOKEN",
+    ]);
+    assert.deepStrictEqual(externalTestCredentialMethodsOf(null), []);
+  });
+
+  test("says in VS Code to click the logo of a tool whose secrets the extension asks for", () => {
+    const credentialMethods = [
+      {
+        id: "token",
+        label: "Token",
+        credentials: [{ variable: "TESTZEUS_TOKEN", label: "TestZeus token" }],
+      },
+    ];
+    const [missing, refused, connected, generic] = withExternalTestConnectHints(
+      [
+        {
+          provider: "testzeus",
+          label: "TestZeus",
+          connected: false,
+          tokenSource: null,
+          detail: "TestZeus is not configured: set TESTZEUS_TOKEN",
+          credentialMethods,
+        },
+        {
+          provider: "testzeus",
+          label: "TestZeus",
+          connected: false,
+          tokenSource: "env",
+          detail: "401 invalid token",
+          credentialMethods,
+        },
+        {
+          provider: "testzeus",
+          label: "TestZeus",
+          connected: true,
+          tokenSource: "env",
+          detail: null,
+          credentialMethods,
+        },
+        {
+          provider: "generic",
+          label: "aer",
+          connected: false,
+          tokenSource: null,
+          detail: "no command",
+          credentialMethods: [],
+        },
+      ],
+      translate,
+    );
+    assert.ok(missing.detail.includes("sign in"), missing.detail);
+    assert.ok(!missing.detail.includes("TESTZEUS_TOKEN"), missing.detail);
+    assert.ok(missing.detail.includes("DevOps Pipeline"), missing.detail);
+    assert.ok(refused.detail.startsWith("401 invalid token "), refused.detail);
+    assert.ok(refused.detail.includes("TestZeus"), refused.detail);
+    assert.strictEqual(connected.detail, null);
+    assert.strictEqual(generic.detail, "no command");
   });
 });

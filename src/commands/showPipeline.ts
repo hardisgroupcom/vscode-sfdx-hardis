@@ -32,6 +32,7 @@ import {
   loadExternalTestBadges,
   loadExternalTestGatesOfPullRequest,
   loadExternalTestProviderStatuses,
+  SAFE_BRANCH_NAME,
   SAFE_EXTERNAL_TEST_GATE_ID,
   ExternalTestWhen,
 } from "../utils/pipeline/externalTestUtils";
@@ -867,6 +868,22 @@ export function registerShowPipeline(commands: Commands) {
             },
           );
         }
+        // Click on the logo of a test tool: enter its secrets, or open or disconnect it
+        else if (type === "connectExternalTestProvider") {
+          const { connectExternalTestProvider } = await import(
+            "../utils/pipeline/externalTestConnect"
+          );
+          if (await connectExternalTestProvider(String(data?.provider || ""))) {
+            void loadExternalTestProviderStatuses({}, (answer) => {
+              if (!panel.isDisposed()) {
+                panel.sendMessage({
+                  type: "returnExternalTestProviders",
+                  data: answer,
+                });
+              }
+            });
+          }
+        }
         // Statuses of the open Pull Requests and the branches, sent one by one
         else if (type === "loadExternalTestBadges") {
           void loadExternalTestBadges(data, {
@@ -884,15 +901,19 @@ export function registerShowPipeline(commands: Commands) {
         // Run one gate now, in the command runner: a pre-deployment gate waits for its tests
         else if (type === "runExternalTestGate") {
           const prNumber = Number(data?.prNumber);
+          const branch = String(data?.branch || "");
           const gateId = String(data?.gateId || "");
-          if (
-            Number.isInteger(prNumber) &&
-            prNumber > 0 &&
-            SAFE_EXTERNAL_TEST_GATE_ID.test(gateId)
-          ) {
+          // A Pull Request, or a branch whose pre-deployment tests run on its sources
+          const target =
+            Number.isInteger(prNumber) && prNumber > 0
+              ? { prNumber }
+              : SAFE_BRANCH_NAME.test(branch)
+                ? { branch }
+                : null;
+          if (target && SAFE_EXTERNAL_TEST_GATE_ID.test(gateId)) {
             void vscode.commands.executeCommand(
               "vscode-sfdx-hardis.execute-command",
-              buildExternalTestRunCommand(prNumber, gateId),
+              buildExternalTestRunCommand(target, gateId),
             );
           }
         }
@@ -2013,10 +2034,25 @@ async function loadExternalTestGatesForPanel(data: any): Promise<{
 /** The latest results of the gates of a Pull Request, read by sfdx-hardis from the test tools */
 async function checkExternalTestsForPanel(data: any): Promise<{
   prNumber: number;
+  branch?: string;
   requestId: number;
   result: any;
   checkedAt: number;
 }> {
+  // The External tests tab of a major branch: the results behind its pill
+  const branch = String(data?.branch || "");
+  if (branch) {
+    const answer = SAFE_BRANCH_NAME.test(branch)
+      ? await checkExternalTests({ branch }, { force: data?.force === true })
+      : null;
+    return {
+      prNumber: 0,
+      branch,
+      requestId: Number(data?.requestId) || 0,
+      result: answer?.value || null,
+      checkedAt: answer?.checkedAt || 0,
+    };
+  }
   const prNumber = Number(data?.prNumber) || 0;
   const answer =
     Number.isInteger(prNumber) && prNumber > 0

@@ -9,7 +9,11 @@
   - The DevOps Pipeline shows whether the tests passed on the open Pull Requests and on the branches
   - Pipeline Settings: new **External tests** tab for the test tools of the project with their connection status, the external tests of the project and of each branch, the test user and the environment of each org in the test tool
   - The test tools of the project show with their logo in the DevOps Pipeline header, greyed when they are not connected
+  - Click the logo of a test tool in the DevOps Pipeline header to sign in to it (TestZeus: email and password, or token), kept in the VS Code secret storage
   - A generic test command shows the name of the tool it runs (aer) in the header and in the Pipeline Settings
+  - Click the External tests status of a branch to see its results in the window of the branch, and run there the tests that only need its sources
+  - The External tests table gives its room to the result, and the settings of a test tool show their default value
+- Pipeline Settings: the window of an item of a list says whether it adds or edits it, which it got wrong for the first item
 - New README and Marketplace description: the productivity workbenches and the CI/CD pipeline side by side, the free course and its badges, and Cloudity services
 
 ## [8.22.0] 2026-11-29

@@ -25,44 +25,50 @@
             <div class="hardis-note error slds-m-bottom_medium" role="alert">{errorText}</div>
           </template>
           <template if:true={allowWhenChange}>
-            <div class="slds-form-element slds-m-bottom_small">
-              <lightning-combobox
+            <div class="slds-form-element gate-field">
+              <lightning-radio-group
+                type="button"
                 label={i18n.externalTestGateWhenField}
                 value={currentWhen}
                 options={whenOptions}
                 onchange={handleWhenChange}
-              ></lightning-combobox>
+              ></lightning-radio-group>
             </div>
           </template>
           <template if:false={hasSchema}>
             <div class="hardis-note warning">{i18n.externalTestGateSchemaMissing}</div>
           </template>
-          <template for:each={fields} for:item="field">
-            <div key={field.key} class={field.elementClass}>
-              <template if:true={field.isText}>
-                <lightning-input
-                  type="text"
-                  label={field.label}
-                  value={field.value}
-                  required={field.required}
-                  data-key={field.key}
-                  data-kind={field.kind}
-                  onchange={handleFieldChange}
-                ></lightning-input>
+
+          <!-- Form tailored to the test tool: the tool first, then its own fields -->
+          <template if:true={isTailored}>
+            <div class="gate-field">
+              <div class="slds-form-element__label">{i18n.externalTestGateToolField}</div>
+              <template if:true={hasProviderCards}>
+                <div class="gate-provider-grid" role="radiogroup" aria-label={i18n.externalTestGateToolField}>
+                  <template for:each={providerCards} for:item="card">
+                    <button
+                      key={card.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={card.selected}
+                      class={card.cardClass}
+                      data-provider={card.provider}
+                      onclick={handleProviderPick}
+                    >
+                      <template if:true={card.hasLogo}>
+                        <img class="gate-provider-logo" src={card.logoUrl} alt="" />
+                      </template>
+                      <template if:false={card.hasLogo}>
+                        <span class="hardis-tile tests small gate-provider-logo">
+                          <lightning-icon icon-name="utility:check" size="x-small"></lightning-icon>
+                        </span>
+                      </template>
+                      <span class="hardis-card-title">{card.label}</span>
+                    </button>
+                  </template>
+                </div>
               </template>
-              <template if:true={field.isEnum}>
-                <lightning-combobox
-                  label={field.label}
-                  value={field.value}
-                  options={field.options}
-                  required={field.required}
-                  data-key={field.key}
-                  data-kind={field.kind}
-                  onchange={handleFieldChange}
-                ></lightning-combobox>
-              </template>
-              <template if:true={field.noProviderDeclared}>
-                <div class="slds-form-element__label">{field.label}</div>
+              <template if:false={hasProviderCards}>
                 <div class="hardis-note warning">
                   <span>{i18n.externalTestGateNoProviderDeclared}</span>
                   <template if:true={showDeclareLink}>
@@ -70,60 +76,206 @@
                   </template>
                 </div>
               </template>
-              <template if:true={field.isInteger}>
-                <lightning-input
-                  type="number"
-                  step="1"
-                  min={field.minimum}
-                  label={field.label}
-                  value={field.value}
-                  required={field.required}
-                  data-key={field.key}
-                  data-kind={field.kind}
-                  onchange={handleFieldChange}
-                ></lightning-input>
-              </template>
-              <template if:true={field.isBoolean}>
-                <lightning-input
-                  type="toggle"
-                  label={field.label}
-                  checked={field.value}
-                  data-key={field.key}
-                  data-kind={field.kind}
-                  onchange={handleFieldChange}
-                  message-toggle-active=""
-                  message-toggle-inactive=""
-                ></lightning-input>
-              </template>
-              <template if:true={field.isLines}>
-                <lightning-textarea
-                  label={field.label}
-                  value={field.value}
-                  required={field.required}
-                  placeholder={i18n.oneValuePerLine}
-                  data-key={field.key}
-                  data-kind={field.kind}
-                  onchange={handleFieldChange}
-                ></lightning-textarea>
-              </template>
-              <template if:true={field.isJson}>
-                <lightning-textarea
-                  class="external-test-gate-json"
-                  label={field.label}
-                  value={field.value}
-                  placeholder={i18n.externalTestGateParametersPlaceholder}
-                  data-key={field.key}
-                  data-kind={field.kind}
-                  onchange={handleFieldChange}
-                ></lightning-textarea>
-              </template>
-              <template if:true={field.errorMessage}>
-                <div class="slds-form-element__help">{field.errorMessage}</div>
-              </template>
-              <template if:true={field.description}>
-                <div class="slds-text-body_small slds-text-color_weak">{field.description}</div>
-              </template>
             </div>
+            <template if:false={hasProvider}>
+              <template if:true={hasProviderCards}>
+                <p class="slds-text-color_weak gate-pick-hint">{i18n.externalTestGatePickTool}</p>
+              </template>
+            </template>
+            <template if:true={hasProvider}>
+              <template for:each={tailoredRows} for:item="row">
+                <template if:true={row.isTitle}>
+                  <div key={row.key} class="hardis-group-label">{row.title}</div>
+                </template>
+                <template if:true={row.isAdvancedToggle}>
+                  <button key={row.key} type="button" class="gate-advanced-toggle" aria-expanded={showAdvanced} onclick={handleToggleAdvanced}>
+                    <lightning-icon icon-name={advancedToggleIcon} size="xx-small"></lightning-icon>
+                    <span>{advancedToggleLabel}</span>
+                  </button>
+                </template>
+                <template if:true={row.isField}>
+                  <div key={row.key} class={row.elementClass}>
+                    <template if:true={row.isText}>
+                      <lightning-input
+                        type="text"
+                        label={row.label}
+                        value={row.value}
+                        placeholder={row.placeholder}
+                        required={row.required}
+                        data-key={row.key}
+                        data-kind={row.kind}
+                        onchange={handleFieldChange}
+                      ></lightning-input>
+                    </template>
+                    <template if:true={row.isCommand}>
+                      <lightning-textarea
+                        class="gate-command"
+                        label={row.label}
+                        value={row.value}
+                        placeholder={row.placeholder}
+                        data-key={row.key}
+                        data-kind={row.kind}
+                        onchange={handleFieldChange}
+                      ></lightning-textarea>
+                    </template>
+                    <template if:true={row.isChoice}>
+                      <lightning-radio-group
+                        type="button"
+                        label={row.label}
+                        value={row.value}
+                        options={row.options}
+                        data-key={row.key}
+                        data-kind={row.kind}
+                        onchange={handleFieldChange}
+                      ></lightning-radio-group>
+                    </template>
+                    <template if:true={row.isEnum}>
+                      <lightning-combobox
+                        label={row.label}
+                        value={row.value}
+                        options={row.options}
+                        required={row.required}
+                        data-key={row.key}
+                        data-kind={row.kind}
+                        onchange={handleFieldChange}
+                      ></lightning-combobox>
+                    </template>
+                    <template if:true={row.isInteger}>
+                      <lightning-input
+                        type="number"
+                        step="1"
+                        min={row.minimum}
+                        label={row.label}
+                        value={row.value}
+                        data-key={row.key}
+                        data-kind={row.kind}
+                        onchange={handleFieldChange}
+                      ></lightning-input>
+                    </template>
+                    <template if:true={row.isBoolean}>
+                      <lightning-input
+                        type="toggle"
+                        label={row.label}
+                        checked={row.value}
+                        data-key={row.key}
+                        data-kind={row.kind}
+                        onchange={handleFieldChange}
+                        message-toggle-active=""
+                        message-toggle-inactive=""
+                      ></lightning-input>
+                    </template>
+                    <template if:true={row.isLines}>
+                      <lightning-textarea
+                        label={row.label}
+                        value={row.value}
+                        placeholder={i18n.oneValuePerLine}
+                        data-key={row.key}
+                        data-kind={row.kind}
+                        onchange={handleFieldChange}
+                      ></lightning-textarea>
+                    </template>
+                    <template if:true={row.errorMessage}>
+                      <div class="slds-form-element__help">{row.errorMessage}</div>
+                    </template>
+                    <template if:true={row.description}>
+                      <div class="gate-field-help">{row.description}</div>
+                    </template>
+                  </div>
+                </template>
+              </template>
+            </template>
+          </template>
+
+          <!-- Form of the schema: every property of a gate -->
+          <template if:false={isTailored}>
+            <template for:each={fields} for:item="field">
+              <div key={field.key} class={field.elementClass}>
+                <template if:true={field.isText}>
+                  <lightning-input
+                    type="text"
+                    label={field.label}
+                    value={field.value}
+                    required={field.required}
+                    data-key={field.key}
+                    data-kind={field.kind}
+                    onchange={handleFieldChange}
+                  ></lightning-input>
+                </template>
+                <template if:true={field.isEnum}>
+                  <lightning-combobox
+                    label={field.label}
+                    value={field.value}
+                    options={field.options}
+                    required={field.required}
+                    data-key={field.key}
+                    data-kind={field.kind}
+                    onchange={handleFieldChange}
+                  ></lightning-combobox>
+                </template>
+                <template if:true={field.noProviderDeclared}>
+                  <div class="slds-form-element__label">{field.label}</div>
+                  <div class="hardis-note warning">
+                    <span>{i18n.externalTestGateNoProviderDeclared}</span>
+                    <template if:true={showDeclareLink}>
+                      <button type="button" class="hardis-textlink slds-m-left_x-small" onclick={handleDeclareProviders}>{i18n.pipelineConfig}</button>
+                    </template>
+                  </div>
+                </template>
+                <template if:true={field.isInteger}>
+                  <lightning-input
+                    type="number"
+                    step="1"
+                    min={field.minimum}
+                    label={field.label}
+                    value={field.value}
+                    required={field.required}
+                    data-key={field.key}
+                    data-kind={field.kind}
+                    onchange={handleFieldChange}
+                  ></lightning-input>
+                </template>
+                <template if:true={field.isBoolean}>
+                  <lightning-input
+                    type="toggle"
+                    label={field.label}
+                    checked={field.value}
+                    data-key={field.key}
+                    data-kind={field.kind}
+                    onchange={handleFieldChange}
+                    message-toggle-active=""
+                    message-toggle-inactive=""
+                  ></lightning-input>
+                </template>
+                <template if:true={field.isLines}>
+                  <lightning-textarea
+                    label={field.label}
+                    value={field.value}
+                    required={field.required}
+                    placeholder={i18n.oneValuePerLine}
+                    data-key={field.key}
+                    data-kind={field.kind}
+                    onchange={handleFieldChange}
+                  ></lightning-textarea>
+                </template>
+                <template if:true={field.isJson}>
+                  <lightning-textarea
+                    class="external-test-gate-json"
+                    label={field.label}
+                    value={field.value}
+                    placeholder={i18n.externalTestGateParametersPlaceholder}
+                    data-key={field.key}
+                    data-kind={field.kind}
+                    onchange={handleFieldChange}
+                  ></lightning-textarea>
+                </template>
+                <template if:true={field.errorMessage}>
+                  <div class="slds-form-element__help">{field.errorMessage}</div>
+                </template>
+                <template if:true={field.description}>
+                  <div class="gate-field-help">{field.description}</div>
+                </template>
+              </div>
+            </template>
           </template>
         </div>
         <footer class="slds-modal__footer">
@@ -132,7 +284,7 @@
             class="hardis-btn-tinted-blue slds-m-left_x-small"
             variant="neutral"
             label={saveLabel}
-            disabled={saving}
+            disabled={saveDisabled}
             onclick={handleSave}
           ></lightning-button>
         </footer>

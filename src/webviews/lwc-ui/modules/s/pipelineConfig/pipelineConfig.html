@@ -202,14 +202,7 @@
                                       <lightning-icon icon-name="utility:close" alternative-text={i18n.close} size="small"></lightning-icon>
                                       <span class="slds-assistive-text">{i18n.close}</span>
                                     </button>
-                                    <h2 class="slds-modal__title slds-hyphenate">
-                                      <template if:true={entry.arrayObjectEditIndex}>
-                                        {i18n.editItem}
-                                      </template>
-                                      <template if:false={entry.arrayObjectEditIndex}>
-                                        {i18n.addNewItem}
-                                      </template>
-                                    </h2>
+                                    <h2 class="slds-modal__title slds-hyphenate">{entry.arrayObjectEditorTitle}</h2>
                                   </header>
                                   <div class="slds-modal__content slds-p-around_medium">
                                     <template for:each={entry.arrayObjectFormFields} for:item="field">
@@ -580,6 +573,7 @@
           schemas={externalTestGateSchemas}
           existing-ids={externalTestGateExistingIds}
           declared-providers={externalTestGateDeclaredProviders}
+          provider-forms={externalTestGateProviderForms}
           onsave={handleSaveExternalTestGateItem}
           onclose={handleCloseExternalTestGateModal}
       ></s-external-test-gate-editor>

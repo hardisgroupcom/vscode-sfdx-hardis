@@ -3,3 +3,73 @@
   display: block;
   min-height: 6rem;
 }
+
+/* One field: its input, then a short help line */
+.gate-field {
+  margin-bottom: 1rem;
+}
+.gate-field-help {
+  margin-top: 0.25rem;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--slds-g-color-neutral-base-50);
+}
+
+/* The test tools, one card each: logo and name, the chosen one outlined */
+.gate-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.25rem;
+}
+.gate-provider-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
+  text-align: left;
+  font: inherit;
+  width: 100%;
+}
+.gate-provider-card.selected {
+  border: 2px solid var(--slds-g-color-palette-cloud-blue-40);
+  box-shadow: var(--hardis-shadow-sm);
+}
+.gate-provider-logo {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  object-fit: contain;
+}
+.gate-pick-hint {
+  margin: 0.5rem 0 0;
+}
+
+/* A command is code: monospace, a few lines */
+.gate-command {
+  display: block;
+}
+.gate-command textarea {
+  font-family: var(--vscode-editor-font-family, monospace);
+  min-height: 3.5rem;
+}
+
+/* The switch of the advanced settings: a quiet link-like row under a separator */
+.gate-advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  margin: 0.5rem 0 1rem;
+  padding: 0.6rem 0 0;
+  background: none;
+  border: none;
+  border-top: 1px solid var(--slds-g-color-border-base-1);
+  font: inherit;
+  font-weight: 600;
+  color: var(--slds-g-color-neutral-base-30);
+  cursor: pointer;
+  text-align: left;
+}
+.gate-advanced-toggle:hover {
+  color: var(--slds-g-color-palette-cloud-blue-40);
+}

@@ -347,9 +347,12 @@ suite("External tests on a real project", function () {
   test("Pipeline Settings External tests tab shows the declared tools and their status", async function () {
     const problems: string[] = [];
     panelManager.disposePanel(SETTINGS_LWC_ID);
-    // The way a user gets there: a test tool icon of the header
+    // The way a user gets there: the icon of a test tool without secrets (generic command). The icon
+    // of a tool with secrets (TestZeus) asks for them, or offers to disconnect it, in a modal window
     const clicked = await inWebview(`
-      const icon = deepAll(panelDocument, ".pipeline-test-providers button.provider-button")[0];
+      const icon = deepAll(panelDocument, ".pipeline-test-providers button.provider-button").find(
+        (button) => button.dataset.provider === "generic",
+      );
       if (!icon) {
         return null;
       }

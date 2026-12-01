@@ -37,6 +37,10 @@ import {
 const SALESFORCE_ORG_KEYS = ["instanceUrl", "targetUsername"];
 // The test tools of the project (sfdx-hardis externalTestProviders): shown with their connection
 const EXTERNAL_TEST_PROVIDERS_KEY = "externalTestProviders";
+// Lists whose add / edit window names their items, by i18n keys
+const ARRAY_OBJECT_ITEM_TITLES = {
+  [EXTERNAL_TEST_PROVIDERS_KEY]: { add: "addProvider", edit: "editProvider" },
+};
 
 /**
  * LWC to display and edit .sfdx-hardis.yml configuration (global or branch-scoped)
@@ -152,6 +156,16 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
   }
 
   // The test tools a gate may use: the ones of the project config, being edited or saved
+  // The declared test tools as sfdx-hardis describes them (fields of the editor of an external test),
+  // from the connection check of the tab. Null until it answers: the editor then lists every field
+  get externalTestGateProviderForms() {
+    const declared = this.externalTestGateDeclaredProviders;
+    const forms = (this.externalTestProviderStatuses || []).filter(
+      (status) => status?.gateFields && declared.includes(status.provider),
+    );
+    return forms.length > 0 ? forms : null;
+  }
+
   get externalTestGateDeclaredProviders() {
     return declaredExternalTestProviderKeys(
       this._externalTestDeclaredEntries(),
@@ -661,8 +675,7 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
             schemaItems: schema.items || null,
             arrayObjectEditorOpen:
               this.arrayObjectEditorState[key]?.showForm || false,
-            arrayObjectEditIndex:
-              this.arrayObjectEditorState[key]?.editIndex ?? -1,
+            arrayObjectEditorTitle: this.getArrayObjectEditorTitle(key),
             arrayObjectFormData:
               this.arrayObjectEditorState[key]?.formData || {},
             arrayObjectFormFields: this.getArrayObjectFormFields({
@@ -1894,6 +1907,16 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     });
   }
 
+  // Title of the add / edit window of a list of objects. Index 0 is an edit, -1 an addition
+  getArrayObjectEditorTitle(key) {
+    const isEdit = (this.arrayObjectEditorState[key]?.editIndex ?? -1) >= 0;
+    const named = ARRAY_OBJECT_ITEM_TITLES[key];
+    if (named) {
+      return this.i18n[isEdit ? named.edit : named.add];
+    }
+    return isEdit ? this.i18n.editItem : this.i18n.addNewItem;
+  }
+
   // Helper to get form fields for array object items
   getArrayObjectFormFields(entry) {
     if (!entry.schemaItems || !entry.schemaItems.properties) return [];
@@ -1937,12 +1960,17 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
           ? formData[propKey]
           : propSchema.default || "";
 
-      // Get example value for placeholder
+      // Placeholder: the value of the example of the list, else the example of the property itself
+      // (a URL used when the field is left empty), never the description, already shown below
       const exampleValue =
         exampleItem && exampleItem[propKey] ? String(exampleItem[propKey]) : "";
+      const propertyExample =
+        Array.isArray(propSchema.examples) && propSchema.examples.length > 0
+          ? String(propSchema.examples[0])
+          : "";
       const placeholder = exampleValue
         ? `ex: ${exampleValue}`
-        : propSchema.description || "";
+        : propertyExample;
 
       fields.push({
         key: propKey,

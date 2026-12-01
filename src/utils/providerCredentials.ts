@@ -7,6 +7,11 @@ import { SecretsManager, SecretSource } from "./secretsManager";
 import { onEnvFileChanged, PROVIDER_ENV_VAR_NAMES } from "./envFileCredentials";
 import { getConfig, isPipelineConfigured } from "./pipeline/sfdxHardisConfig";
 import { poolEncryptionKeySecretName } from "./scratchOrgPoolUtils";
+import {
+  externalTestSecretListName,
+  externalTestSecretName,
+  isExternalTestSecretVariable,
+} from "./pipeline/externalTestUtils";
 import { execSfdxJson, getWorkspaceRoot } from "../utils";
 import { Logger } from "../logger";
 import { t } from "../i18n/i18n";
@@ -467,6 +472,64 @@ export async function storePoolEncryptionKey(value: string): Promise<void> {
   await SecretsManager.setSecret(await getPoolEncryptionKeySecretName(), value);
 }
 
+/**
+ * Stores the secrets of a test tool of externalTestProviders (TESTZEUS_TOKEN...) in the VS Code
+ * secret storage, for this repository. Every sf hardis command launched afterwards receives them
+ * as variables, the way a CI/CD job does.
+ *
+ * SECURITY: the values are secrets, they are never logged nor sent to a webview.
+ */
+export async function storeExternalTestSecrets(
+  values: Record<string, string>,
+): Promise<void> {
+  const repository = await getRepositoryIdentity();
+  const listed = await readExternalTestSecretList(repository);
+  for (const [variable, value] of Object.entries(values)) {
+    if (!isExternalTestSecretVariable(variable) || !value) {
+      continue;
+    }
+    await SecretsManager.setSecret(
+      externalTestSecretName(repository, variable),
+      value,
+    );
+    listed.add(variable);
+  }
+  await SecretsManager.setSecret(
+    externalTestSecretListName(repository),
+    JSON.stringify([...listed]),
+  );
+}
+
+/** Removes the secrets of a test tool kept for this repository (Disconnect) */
+export async function deleteExternalTestSecrets(
+  variables: string[],
+): Promise<void> {
+  const repository = await getRepositoryIdentity();
+  const listed = await readExternalTestSecretList(repository);
+  for (const variable of variables) {
+    if (!isExternalTestSecretVariable(variable)) {
+      continue;
+    }
+    await SecretsManager.deleteSecret(
+      externalTestSecretName(repository, variable),
+    );
+    listed.delete(variable);
+  }
+  await SecretsManager.setSecret(
+    externalTestSecretListName(repository),
+    JSON.stringify([...listed]),
+  );
+}
+
+/** Whether one of these secrets of a test tool is kept for this repository */
+export async function hasExternalTestSecrets(
+  variables: string[],
+): Promise<boolean> {
+  const repository = await getRepositoryIdentity();
+  const listed = await readExternalTestSecretList(repository);
+  return variables.some((variable) => listed.has(variable));
+}
+
 // A token of a native VS Code session that expires on its own (Microsoft: about an hour), unlike
 // a stored token: the provider it is read from, and the env vars that hold it
 interface SessionTokenSource {
@@ -739,15 +802,57 @@ async function collectProviderCredentialEnvVarsNow(): Promise<CollectedCredentia
     );
   }
 
+  // --- Secrets of the test tools (external tests) ---
+  try {
+    const repository = await getRepositoryIdentity();
+    for (const variable of await readExternalTestSecretList(repository)) {
+      const value = await SecretsManager.getSecret(
+        externalTestSecretName(repository, variable),
+      );
+      if (value) {
+        env[variable] = value;
+        // Never written in a terminal command line
+        SECRET_ENV_KEYS.add(variable);
+      }
+    }
+  } catch (e) {
+    Logger.log(
+      `Could not collect the secrets of the test tools: ${e instanceof Error ? e.message : String(e)}`,
+    );
+  }
+
   return { env, sessionToken };
 }
 
-// One key per repository: named after its git remote, or after its folder when it has none
+// Variables of the test tool secrets kept for the repository
+async function readExternalTestSecretList(
+  repository: string,
+): Promise<Set<string>> {
+  try {
+    const parsed = JSON.parse(
+      (await SecretsManager.getSecret(
+        externalTestSecretListName(repository),
+      )) || "[]",
+    );
+    return new Set(
+      (Array.isArray(parsed) ? parsed : []).filter(
+        isExternalTestSecretVariable,
+      ),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+// One key per repository
 async function getPoolEncryptionKeySecretName(): Promise<string> {
+  return poolEncryptionKeySecretName(await getRepositoryIdentity());
+}
+
+// What a secret kept per repository is named after: its git remote, or its folder when it has none
+async function getRepositoryIdentity(): Promise<string> {
   const repoInfo = await GitProvider.detectRepoInfo();
-  return poolEncryptionKeySecretName(
-    repoInfo
-      ? `${repoInfo.host}/${repoInfo.owner}/${repoInfo.repo}`
-      : getWorkspaceRoot(),
-  );
+  return repoInfo
+    ? `${repoInfo.host}/${repoInfo.owner}/${repoInfo.repo}`
+    : getWorkspaceRoot();
 }

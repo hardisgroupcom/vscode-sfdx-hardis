@@ -88,6 +88,13 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   _externalTestCheckRequestId = 0;
   // Test run statuses of the DevOps Pipeline, by "pr:<number>" and "branch:<name>"
   @track externalTestBadges = {};
+  // The results behind the pill of each major branch (external-test:check --branch), shown in the
+  // External tests tab of its window: { result, checkedAt } by branch name
+  @track externalTestBranchChecks = {};
+  externalTestBranchCheckLoading = false;
+  _externalTestBranchCheckRequestId = 0;
+  // Gates of the branch window started in the command runner, until sfdx-hardis says the run ended
+  @track externalTestBranchRunningIds = [];
   // Asked once the pipeline is drawn, and again after a refresh that is not the timer's
   _externalTestBadgesWanted = true;
   // Test tools of the project in the header (externalTestProviders), with their connection: asked
@@ -1786,6 +1793,15 @@ export default class Pipeline extends SharedMixin(LightningElement) {
               return;
             }
             const target = event.target;
+            // The External tests pill of a branch: its window, on the results behind the pill
+            const externalTestPill = target.closest(".hardis-node-testrun-box");
+            if (externalTestPill?.getAttribute("data-branch")) {
+              this.handleShowBranchPRs(
+                externalTestPill.getAttribute("data-branch"),
+                "externalTests",
+              );
+              return;
+            }
             // The chip of the Pull Requests a development org misses: its backpromote
             const backpromoteChip = target.closest(".hardis-chip-backpromote");
             if (backpromoteChip) {
@@ -3152,7 +3168,9 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     this.modalActiveTabValue =
       tab === "releaseVersion" && this.modalReleaseVersion
         ? "releaseVersion"
-        : "prs";
+        : tab === "externalTests" && this.showBranchExternalTestsTab
+          ? "externalTests"
+          : "prs";
     this.showPRModal = true;
   }
 
@@ -7534,6 +7552,100 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     );
   }
 
+  // The window of a major branch shows what its pill says: the results of its external tests
+  get showBranchExternalTestsTab() {
+    return (
+      !this.isSinglePRMode &&
+      !this.isFeaturePrModal &&
+      this.branchExternalTestResults.length > 0
+    );
+  }
+
+  get branchExternalTestResults() {
+    const results =
+      this.externalTestBranchChecks[this.modalBranchName]?.result?.results;
+    return Array.isArray(results) ? results : [];
+  }
+
+  // The results of a branch carry their gate: the tab lists them as gates, with these results
+  get branchExternalTestGates() {
+    const results = this.branchExternalTestResults;
+    return {
+      preDeploy: results.filter((result) => result.when === "pre-deploy"),
+      postDeploy: results.filter((result) => result.when === "post-deploy"),
+    };
+  }
+
+  get branchExternalTestCheck() {
+    return this.branchExternalTestGates;
+  }
+
+  get branchExternalTestCheckedAt() {
+    return this.externalTestBranchChecks[this.modalBranchName]?.checkedAt || 0;
+  }
+
+  get branchExternalTestsTabLabel() {
+    return `${this.i18n.externalTestsTab} (${this.branchExternalTestResults.length})`;
+  }
+
+  get branchExternalTestsNote() {
+    return this.t("externalTestBranchNote", { branch: this.modalBranchName });
+  }
+
+  // Check button of the tab of a branch: the test tools are read again for it
+  handleBranchExternalTestsCheck() {
+    const branch = this.modalBranchName;
+    if (!branch) {
+      return;
+    }
+    this._externalTestBranchCheckRequestId += 1;
+    this.externalTestBranchCheckLoading = true;
+    window.sendMessageToVSCode({
+      type: "checkExternalTests",
+      data: {
+        branch,
+        requestId: this._externalTestBranchCheckRequestId,
+        force: true,
+      },
+    });
+  }
+
+  // Run button of the tab of a branch: a pre-deployment gate whose tests run on its sources
+  handleBranchExternalTestGateRun(event) {
+    const gateId = String(event.detail?.id || "");
+    const branch = this.modalBranchName;
+    if (!branch || !gateId) {
+      return;
+    }
+    window.sendMessageToVSCode({
+      type: "runExternalTestGate",
+      data: { branch, gateId },
+    });
+    if (!this.externalTestBranchRunningIds.includes(gateId)) {
+      this.externalTestBranchRunningIds = [
+        ...this.externalTestBranchRunningIds,
+        gateId,
+      ];
+    }
+  }
+
+  _handleReturnBranchExternalTestCheck(data) {
+    if (data.result) {
+      this._setExternalTestBranchCheck(
+        data.branch,
+        data.result,
+        data.checkedAt,
+      );
+      const mermaidSvg = this.template.querySelector(".mermaid svg");
+      if (mermaidSvg) {
+        this._drawNodeCountBubbles(mermaidSvg);
+      }
+    }
+    if (data.requestId === this._externalTestBranchCheckRequestId) {
+      this.externalTestBranchCheckLoading = false;
+    }
+  }
+
   get externalTestsTabLabel() {
     const count =
       (this.externalTestGates?.preDeploy?.length || 0) +
@@ -7586,6 +7698,15 @@ export default class Pipeline extends SharedMixin(LightningElement) {
         command: "vscode-sfdx-hardis.showPipelineConfig",
         args: [null, this.i18n.externalTestsSection],
       },
+    });
+  }
+
+  // Click on the logo of a test tool: VS Code asks for its secrets, or opens the settings of a tool
+  // that has none
+  handleExternalTestProviderClick(event) {
+    window.sendMessageToVSCode({
+      type: "connectExternalTestProvider",
+      data: { provider: event.currentTarget?.dataset?.provider || "" },
     });
   }
 
@@ -7696,6 +7817,10 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   }
 
   handleReturnExternalTestCheck(data) {
+    if (data?.branch) {
+      this._handleReturnBranchExternalTestCheck(data);
+      return;
+    }
     if (data?.prNumber > 0 && data.result) {
       this._setExternalTestBadge(
         `pr:${data.prNumber}`,
@@ -7783,8 +7908,12 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   // A run started from the tab ended in the command runner
   handleExternalTestCompleted() {
     this.externalTestRunningIds = [];
+    this.externalTestBranchRunningIds = [];
     if (this.showPRModal && this.showExternalTestsTab) {
       this._requestExternalTestCheck(true);
+    }
+    if (this.showPRModal && this.showBranchExternalTestsTab) {
+      this.handleBranchExternalTestsCheck();
     }
   }
 
@@ -7824,10 +7953,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     }
     const translate = (key, vars) => this.t(key, vars);
     if (data.kind === "branch") {
-      this._setExternalTestBadge(
-        `branch:${data.key}`,
-        externalTestBadgeOfBranch(data.result, translate),
-      );
+      this._setExternalTestBranchCheck(data.key, data.result, data.checkedAt);
       const mermaidSvg = this.template.querySelector(".mermaid svg");
       if (mermaidSvg) {
         this._drawNodeCountBubbles(mermaidSvg);
@@ -7838,6 +7964,18 @@ export default class Pipeline extends SharedMixin(LightningElement) {
         externalTestBadgeOfPullRequest(data.result, translate),
       );
     }
+  }
+
+  // The result of a branch: its pill on the diagram and the External tests tab of its window
+  _setExternalTestBranchCheck(branch, result, checkedAt) {
+    this.externalTestBranchChecks = {
+      ...this.externalTestBranchChecks,
+      [branch]: { result, checkedAt: checkedAt || Date.now() },
+    };
+    this._setExternalTestBadge(
+      `branch:${branch}`,
+      externalTestBadgeOfBranch(result, (key, vars) => this.t(key, vars)),
+    );
   }
 
   _setExternalTestBadge(key, badge) {
@@ -7877,7 +8015,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     const SVG_NS = "http://www.w3.org/2000/svg";
     const holder = document.createElementNS(SVG_NS, "foreignObject");
     holder.setAttribute("class", "hardis-node-testrun-box");
-    holder.setAttribute("style", "overflow:visible;");
+    holder.setAttribute("data-branch", branch);
+    holder.setAttribute("style", "overflow:visible;cursor:pointer;");
     const wrapper = document.createElement("div");
     wrapper.setAttribute(
       "style",
@@ -7885,7 +8024,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     );
     const pill = document.createElement("span");
     pill.className = badge.pillClass;
-    pill.title = badge.label;
+    pill.title = this.t("externalTestBranchPillTitle", { label: badge.label });
     const dot = document.createElement("span");
     dot.className = "hardis-pill-dot";
     pill.appendChild(dot);

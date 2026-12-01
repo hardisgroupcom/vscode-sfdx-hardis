@@ -38,6 +38,9 @@ export default class ExternalTests extends SharedMixin(LightningElement) {
   @api runningGateIds = [];
   // The test tools the project declares (providers of external-test:list), null when not known
   @api providers = null;
+  // The results of a major branch: nothing is edited nor blocks there, and only the gates whose
+  // tests run on its sources can run (canRun of external-test:check --branch)
+  @api readOnly = false;
 
   @track editorGate = null;
   @track editorWhen = "pre-deploy";
@@ -149,7 +152,7 @@ export default class ExternalTests extends SharedMixin(LightningElement) {
         fieldName: "label",
         type: "text",
         wrapText: true,
-        initialWidth: 150,
+        initialWidth: 170,
       },
       {
         label: this.i18n.externalTestColumnWhen,
@@ -170,7 +173,7 @@ export default class ExternalTests extends SharedMixin(LightningElement) {
         fieldName: "environment",
         type: "text",
         wrapText: true,
-        initialWidth: 190,
+        initialWidth: 170,
       },
       {
         label: this.i18n.externalTestColumnStatus,
@@ -193,27 +196,21 @@ export default class ExternalTests extends SharedMixin(LightningElement) {
           pillClass: { fieldName: "blockingPillClass" },
         },
       },
+      // The widest column: the reason of a skip or the tests that failed take a sentence. The
+      // run is opened from the status pill, which links to it
       {
         label: this.i18n.externalTestColumnResult,
         fieldName: "summary",
         type: "text",
         wrapText: true,
-      },
-      {
-        label: this.i18n.externalTestColumnRun,
-        fieldName: "runUrl",
-        type: "url",
-        initialWidth: 75,
-        typeAttributes: {
-          label: { fieldName: "runLinkLabel" },
-          target: "_blank",
-        },
+        initialWidth: 320,
       },
       {
         label: this.i18n.externalTestColumnDeclaredIn,
         fieldName: "originLabel",
         type: "text",
-        initialWidth: 100,
+        wrapText: true,
+        initialWidth: 95,
       },
       {
         label: "",
@@ -228,8 +225,20 @@ export default class ExternalTests extends SharedMixin(LightningElement) {
         },
       },
     ];
+    // The Validation column only when a gate blocks: most of the time, none does. A branch has no
+    // validation to block
+    const anyBlocking =
+      !this.readOnly && this.rows.some((row) => row.blockingLabel);
+    // A branch only runs the pre-deployment tests that need its sources: no Run column without one
+    const anyRunnable =
+      !this.readOnly || this.rows.some((row) => !row.runDisabled);
+    const shown = columns.filter(
+      (column) =>
+        (anyBlocking || column.fieldName !== "blockingLabel") &&
+        (anyRunnable || column.typeAttributes?.name !== "run"),
+    );
     if (this.canEdit) {
-      columns.push({
+      shown.push({
         type: "action",
         initialWidth: 50,
         typeAttributes: {
@@ -260,7 +269,7 @@ export default class ExternalTests extends SharedMixin(LightningElement) {
         },
       });
     }
-    return withoutHeaderActions(columns);
+    return withoutHeaderActions(shown);
   }
 
   get failedTestColumns() {

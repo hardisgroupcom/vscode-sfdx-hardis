@@ -57,6 +57,10 @@ const BADGES = {
 };
 // Fields of the editor whose value is a list typed one item per line
 const LINES_SEPARATOR = /\r?\n/;
+// A setting of the test tool in the tailored form of a gate: parameters.<name>
+const PARAMETER_PREFIX = "parameters.";
+// Written whatever the tool: what identifies the gate
+const ALWAYS_KEPT_GATE_KEYS = ["id", "provider", "label"];
 // Settings of an externalTestProviders entry that only some test tools read (described as such by the
 // schema of sfdx-hardis). Any other setting applies to every tool
 const EXTERNAL_TEST_PROVIDER_SETTINGS = {
@@ -438,6 +442,144 @@ export function gateFromFormValues(schemaItem, values, existingIds = []) {
 }
 
 /**
+ * The form of an external test tailored to its test tool: the fields sfdx-hardis gives for the tool
+ * and the phase (gateFields of external-test:list or of the connection check), in their order, each
+ * in its group, those whose condition is not met left out. A property of the external test takes its
+ * label, kind and choices from the schema; a setting of the tool (parameters.<name>) from sfdx-hardis.
+ * Returns { essential, tests, advanced }.
+ */
+export function buildTailoredGateSections(gateFields, schemaItem, values) {
+  const sections = { essential: [], tests: [], advanced: [] };
+  const schemaFields = new Map(
+    buildGateFormFields(schemaItem, values).map((field) => [field.key, field]),
+  );
+  for (const gateField of Array.isArray(gateFields) ? gateFields : []) {
+    if (!isTailoredGateFieldShown(gateField, schemaItem, values)) {
+      continue;
+    }
+    const field = gateField.key.startsWith(PARAMETER_PREFIX)
+      ? parameterFormField(gateField, values)
+      : schemaFields.get(gateField.key);
+    if (!field) {
+      continue;
+    }
+    const group = sections[gateField.group] ? gateField.group : "advanced";
+    const options = field.options || [];
+    sections[group].push({
+      ...field,
+      description: gateField.description || field.description,
+      placeholder: gateField.placeholder || field.placeholder || "",
+      // Two or three choices read better as buttons than as a list
+      isChoice: field.isEnum && options.length <= 3,
+      isEnum: field.isEnum && options.length > 3,
+    });
+  }
+  return sections;
+}
+
+/** Whether a field of the tailored form shows: its condition on another field (or its default) is met */
+export function isTailoredGateFieldShown(gateField, schemaItem, values) {
+  const condition = gateField?.showWhen;
+  if (!condition || !condition.key) {
+    return true;
+  }
+  const raw = values ? values[condition.key] : undefined;
+  const fallback = schemaItem?.properties?.[condition.key]?.default;
+  const value = String(
+    raw === undefined || raw === null || raw === "" ? (fallback ?? "") : raw,
+  );
+  return (condition.values || []).map(String).includes(value);
+}
+
+/**
+ * The values of the tailored form of a gate: the properties of the schema (see gateFormValues), and
+ * one value per setting of the tool (parameters.<name>), its default when the gate has none.
+ */
+export function tailoredGateFormValues(schemaItem, gateFields, gate) {
+  const values = gateFormValues(schemaItem, gate);
+  for (const gateField of Array.isArray(gateFields) ? gateFields : []) {
+    if (!gateField.key.startsWith(PARAMETER_PREFIX)) {
+      continue;
+    }
+    const name = gateField.key.slice(PARAMETER_PREFIX.length);
+    const raw = gate?.parameters?.[name];
+    if (gateField.kind === "boolean") {
+      values[gateField.key] =
+        raw === undefined ? gateField.default === true : raw === true;
+    } else {
+      values[gateField.key] =
+        raw === undefined ? String(gateField.default ?? "") : String(raw);
+    }
+  }
+  return values;
+}
+
+/**
+ * The gate written from the tailored form: only the fields shown for its tool are kept (a field
+ * hidden by its condition, or of another tool, is dropped), the settings of the tool go into
+ * parameters (a switch left on its default is not written), and the settings sfdx-hardis does not
+ * describe stay when the tool did not change. Same answer as gateFromFormValues: { gate, errors }.
+ * options: { originalParameters, keepParameters, existingIds }
+ */
+export function gateFromTailoredFormValues(
+  schemaItem,
+  gateFields,
+  values,
+  options = {},
+) {
+  const fields = Array.isArray(gateFields) ? gateFields : [];
+  const shownKeys = new Set(
+    fields
+      .filter((gateField) =>
+        isTailoredGateFieldShown(gateField, schemaItem, values),
+      )
+      .map((gateField) => gateField.key),
+  );
+  const kept = { ...values };
+  for (const key of Object.keys(schemaItem?.properties || {})) {
+    if (!ALWAYS_KEPT_GATE_KEYS.includes(key) && !shownKeys.has(key)) {
+      kept[key] = undefined;
+    }
+  }
+  const parameters =
+    options.keepParameters && options.originalParameters
+      ? { ...options.originalParameters }
+      : {};
+  for (const gateField of fields) {
+    if (!gateField.key.startsWith(PARAMETER_PREFIX)) {
+      continue;
+    }
+    const name = gateField.key.slice(PARAMETER_PREFIX.length);
+    delete parameters[name];
+    if (!shownKeys.has(gateField.key)) {
+      continue;
+    }
+    const raw = values[gateField.key];
+    if (gateField.kind === "boolean") {
+      if ((raw === true) !== (gateField.default === true)) {
+        parameters[name] = raw === true;
+      }
+    } else if (String(raw ?? "").trim()) {
+      parameters[name] = String(raw).trim();
+    }
+  }
+  kept.parameters =
+    Object.keys(parameters).length > 0 ? JSON.stringify(parameters) : "";
+  return gateFromFormValues(schemaItem, kept, options.existingIds || []);
+}
+
+/** An id typed from the label of a new gate: "End to end tests" gives end-to-end-tests */
+export function gateIdFromLabel(label) {
+  return String(label || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+}
+
+/**
  * The fields of the gate editor once the test tools the project declares are known: the provider
  * choice only offers them, plus the tool of the gate being edited, marked as not declared. With
  * none to offer, the field becomes a note pointing to the declaration (`noProviderDeclared`).
@@ -700,6 +842,29 @@ function badgeOf(results, blocking, translate) {
     label: translate(BADGES[code].labelKey),
     pillClass: `hardis-pill hardis-status-${BADGES[code].hue}`,
     url,
+  };
+}
+
+// The field of a setting of the tool, described by sfdx-hardis instead of the schema
+function parameterFormField(gateField, values) {
+  const kind = gateField.kind === "boolean" ? "boolean" : "text";
+  const value = values ? values[gateField.key] : undefined;
+  return {
+    key: gateField.key,
+    kind,
+    label: gateField.label || gateField.key.slice(PARAMETER_PREFIX.length),
+    description: gateField.description || "",
+    required: false,
+    value: kind === "boolean" ? value === true : (value ?? ""),
+    options: [],
+    isText: kind === "text" && gateField.kind !== "command",
+    isCommand: gateField.kind === "command",
+    isEnum: false,
+    isBoolean: kind === "boolean",
+    isInteger: false,
+    isLines: false,
+    isJson: false,
+    minimum: null,
   };
 }
 

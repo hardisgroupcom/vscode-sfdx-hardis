@@ -16,6 +16,7 @@ import * as path from "path";
 import { Logger } from "../../logger";
 import { mapWithConcurrencySettled } from "../concurrency";
 import { getCurrentGitBranch } from "./sfdxHardisConfig";
+import { repositorySecretName } from "../scratchOrgPoolUtils";
 
 /** One gate list of each phase, as sfdx-hardis names them in every config file */
 export const EXTERNAL_TEST_GATE_LIST_KEYS = {
@@ -36,7 +37,7 @@ const EXTERNAL_TEST_BADGE_MAX_PULL_REQUESTS = 20;
 const EXTERNAL_TEST_BADGE_MAX_BRANCHES = 10;
 
 // Characters a branch name may hold to be passed to a command line
-const SAFE_BRANCH_NAME = /^[\w./-]+$/;
+export const SAFE_BRANCH_NAME = /^[\w./-]+$/;
 // Characters a gate id may hold to be passed to a command line
 export const SAFE_EXTERNAL_TEST_GATE_ID = /^[\w.:@/+-]+$/;
 
@@ -79,14 +80,150 @@ export function buildExternalTestCheckCommand(
  * never connects to the extension, so the end of the run would never reach the External tests tab.
  */
 export function buildExternalTestRunCommand(
-  prNumber: number,
+  target: { prNumber: number } | { branch: string },
   gateId: string,
 ): string {
-  return `sf hardis:project:external-test:run --pr ${prNumber} --id ${gateId}`;
+  // A branch runs the pre-deployment tests that need its sources only (it must be checked out)
+  if ("branch" in target) {
+    return `sf hardis:project:external-test:run --branch ${target.branch} --id ${gateId}`;
+  }
+  return `sf hardis:project:external-test:run --pr ${target.prNumber} --id ${gateId}`;
 }
 
 export function buildExternalTestProvidersCheckCommand(): string {
   return "sf hardis:project:connection:check --type external-tests --agent --skipauth";
+}
+
+/**
+ * Name of the secret of a test tool kept in the VS Code secret storage, one per repository: the
+ * tools of two projects may use two accounts. `variable` is the name sfdx-hardis reads it from
+ * (TESTZEUS_TOKEN...), as the connection check gives it.
+ */
+export function externalTestSecretName(
+  repository: string,
+  variable: string,
+): string {
+  return repositorySecretName(`EXTERNAL_TEST_SECRET_${variable}`, repository);
+}
+
+/** Name of the list of the variables whose secret is kept for the repository */
+export function externalTestSecretListName(repository: string): string {
+  return repositorySecretName("EXTERNAL_TEST_SECRETS", repository);
+}
+
+/** A variable name sfdx-hardis may read a secret from: never anything else is passed to a command */
+export function isExternalTestSecretVariable(variable: unknown): boolean {
+  return (
+    typeof variable === "string" && /^[A-Z][A-Z0-9_]{0,99}$/.test(variable)
+  );
+}
+
+/** One way to sign in to a test tool, as the connection check gives it: names and labels only */
+export type ExternalTestCredentialMethod = {
+  id: string;
+  label: string;
+  credentials: Array<{ variable: string; label: string; secret: boolean }>;
+};
+
+/**
+ * The ways to sign in to a declared test tool (a token, or an email and a password), from its line
+ * of the connection check. A method with a variable sfdx-hardis could not read is refused.
+ */
+export function externalTestCredentialMethodsOf(
+  status: any,
+): ExternalTestCredentialMethod[] {
+  return (
+    Array.isArray(status?.credentialMethods) ? status.credentialMethods : []
+  )
+    .filter(
+      (method: any) =>
+        Array.isArray(method?.credentials) &&
+        method.credentials.length > 0 &&
+        method.credentials.every((credential: any) =>
+          isExternalTestSecretVariable(credential?.variable),
+        ),
+    )
+    .map((method: any) => ({
+      id: String(method.id || ""),
+      label: String(method.label || method.id || ""),
+      credentials: method.credentials.map((credential: any) => ({
+        variable: credential.variable,
+        label: String(credential.label || credential.variable),
+        secret: credential.secret !== false,
+      })),
+    }));
+}
+
+/** Every variable a test tool may read its secrets from, whatever the way to sign in */
+export function externalTestCredentialVariables(
+  methods: ExternalTestCredentialMethod[],
+): string[] {
+  return [
+    ...new Set(
+      methods.flatMap((method) =>
+        method.credentials.map((credential) => credential.variable),
+      ),
+    ),
+  ];
+}
+
+/**
+ * In VS Code, a test tool whose secrets the extension can ask for says to click its logo, instead
+ * of the CI/CD variables sfdx-hardis names: with no secret given, the hint replaces the detail;
+ * with a secret refused, it follows it.
+ */
+export function withExternalTestConnectHints(
+  statuses: any[],
+  translate: (key: string, vars?: Record<string, unknown>) => string,
+): any[] {
+  return statuses.map((status) => {
+    if (
+      status?.connected ||
+      externalTestCredentialMethodsOf(status).length === 0
+    ) {
+      return status;
+    }
+    const label = String(status.label || status.provider || "");
+    if (!status.tokenSource) {
+      return {
+        ...status,
+        detail: translate("externalTestProviderEnterSecrets", { label }),
+      };
+    }
+    return {
+      ...status,
+      detail: [
+        String(status.detail || "").trim(),
+        translate("externalTestProviderEnterOtherSecrets", { label }),
+      ]
+        .filter(Boolean)
+        .join(" "),
+    };
+  });
+}
+
+/**
+ * The connection of one declared test tool, as the header shows it: read again when `force` is
+ * true. Null when the project does not declare it, or sfdx-hardis could not answer.
+ */
+export async function readExternalTestProviderStatus(
+  provider: string,
+  options: { force?: boolean } = {},
+): Promise<any | null> {
+  let statuses: any[] | null = null;
+  await loadExternalTestProviderStatuses(options, (answer) => {
+    if (!answer.checking) {
+      statuses = answer.statuses;
+    }
+  });
+  const key = String(provider || "")
+    .trim()
+    .toLowerCase();
+  return (
+    (statuses || ([] as any[])).find(
+      (status: any) => String(status?.provider || "").toLowerCase() === key,
+    ) || null
+  );
 }
 
 /** True when the text of a YAML config file declares a gate list */
@@ -404,7 +541,11 @@ export async function loadExternalTestProviderStatuses(
       }
     });
   }
-  const statuses = await current.promise;
+  let statuses = await current.promise;
+  if (statuses) {
+    const { t } = await import("../../i18n/i18n");
+    statuses = withExternalTestConnectHints(statuses, t);
+  }
   send({ declared, statuses, checking: false });
 }
 
