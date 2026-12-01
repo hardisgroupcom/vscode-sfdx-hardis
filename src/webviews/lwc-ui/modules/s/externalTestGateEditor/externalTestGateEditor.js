@@ -8,17 +8,23 @@ import {
   buildGateFormFields,
   gateFormValues,
   gateFromFormValues,
-} from "s/testRunUtils";
+  withDeclaredExternalTestProviders,
+} from "s/externalTestUtils";
 
 /**
- * Editor of one test run gate (testRunsPreDeploy / testRunsPostDeploy), in a modal. Its form is
+ * Editor of one external test (externalTestsPreDeploy / externalTestsPostDeploy), in a modal. Its form is
  * built from the schema of a gate that sfdx-hardis publishes, so a property added there shows up
- * here. Used by the Test runs tab of a Pull Request (s/pipeline) and by Pipeline Settings
+ * here. Used by the External tests tab of a Pull Request (s/pipeline) and by Pipeline Settings
  * (s/pipelineConfig).
  *
- * Events: `save` ({ gate, when, original }), `close`.
+ * The provider choice only offers the test tools the project declares (externalTestProviders).
+ *
+ * Events: `save` ({ gate, when, original }), `close`, `declareproviders` (the link of the note
+ * shown when no test tool is declared).
  */
-export default class TestRunGateEditor extends SharedMixin(LightningElement) {
+export default class ExternalTestGateEditor extends SharedMixin(
+  LightningElement,
+) {
   // The gate to change, as written in its config file. Null for a new gate
   @api gate = null;
   // "pre-deploy" or "post-deploy"
@@ -33,6 +39,10 @@ export default class TestRunGateEditor extends SharedMixin(LightningElement) {
   @api saving = false;
   // What the extension answered when the save failed
   @api saveError = "";
+  // Keys of the test tools the project declares, null when not known: every tool is then offered
+  @api declaredProviders = null;
+  // The note shown when no test tool is declared has a link to where they are declared
+  @api showDeclareLink = false;
 
   @track values = {};
   @track currentWhen = "pre-deploy";
@@ -58,14 +68,14 @@ export default class TestRunGateEditor extends SharedMixin(LightningElement) {
 
   get modalTitle() {
     return this.gate?.id
-      ? this.t("testRunGateEditTitle", { id: this.gate.id })
-      : this.i18n.testRunGateAddTitle;
+      ? this.t("externalTestGateEditTitle", { id: this.gate.id })
+      : this.i18n.externalTestGateAddTitle;
   }
 
   get whenOptions() {
     return [
-      { label: this.i18n.testRunWhenPreDeploy, value: "pre-deploy" },
-      { label: this.i18n.testRunWhenPostDeploy, value: "post-deploy" },
+      { label: this.i18n.externalTestWhenPreDeploy, value: "pre-deploy" },
+      { label: this.i18n.externalTestWhenPostDeploy, value: "post-deploy" },
     ];
   }
 
@@ -75,7 +85,11 @@ export default class TestRunGateEditor extends SharedMixin(LightningElement) {
 
   get fields() {
     const errorKeys = new Map(this.errors.map((error) => [error.key, error]));
-    return buildGateFormFields(this.schemaItem, this.values).map((field) => {
+    return withDeclaredExternalTestProviders(
+      buildGateFormFields(this.schemaItem, this.values),
+      this.declaredProviders,
+      (key, vars) => this.t(key, vars),
+    ).map((field) => {
       const error = errorKeys.get(field.key);
       return {
         ...field,
@@ -97,11 +111,11 @@ export default class TestRunGateEditor extends SharedMixin(LightningElement) {
     if (this.saveError) {
       return this.saveError;
     }
-    return this.i18n.testRunGateFixErrors;
+    return this.i18n.externalTestGateFixErrors;
   }
 
   get saveLabel() {
-    return this.saving ? this.i18n.testRunGateSaving : this.i18n.save;
+    return this.saving ? this.i18n.externalTestGateSaving : this.i18n.save;
   }
 
   handleWhenChange(event) {
@@ -148,5 +162,9 @@ export default class TestRunGateEditor extends SharedMixin(LightningElement) {
 
   handleClose() {
     this.dispatchEvent(new CustomEvent("close"));
+  }
+
+  handleDeclareProviders() {
+    this.dispatchEvent(new CustomEvent("declareproviders"));
   }
 }

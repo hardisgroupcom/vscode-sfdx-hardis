@@ -12,7 +12,7 @@
         <lightning-button
           class="hardis-btn-tinted-blue"
           variant="neutral"
-          label={i18n.testRunAddGate}
+          label={i18n.externalTestAddGate}
           icon-name="utility:add"
           onclick={handleAddGate}
         ></lightning-button>
@@ -20,9 +20,9 @@
     </div>
     <div class="hardis-action-row-aside">
       <template if:true={checking}>
-        <span class="test-runs-checking">
+        <span class="external-tests-checking">
           <span class="hardis-button-spinner" aria-hidden="true"></span>
-          <span class="slds-text-color_weak">{i18n.testRunChecking}</span>
+          <span class="slds-text-color_weak">{i18n.externalTestChecking}</span>
         </span>
       </template>
       <template if:false={checking}>
@@ -33,8 +33,16 @@
   <template if:true={hasBlocking}>
     <div class="hardis-note error slds-m-bottom_small">{blockingNote}</div>
   </template>
+  <template for:each={providerNotes} for:item="note">
+    <div key={note.key} class="hardis-note warning slds-m-bottom_small">
+      <span>{note.text}</span>
+      <template if:true={note.notDeclared}>
+        <button type="button" class="hardis-textlink slds-m-left_x-small" onclick={handleDeclareProviders}>{i18n.pipelineConfig}</button>
+      </template>
+    </div>
+  </template>
   <template if:true={checkFailed}>
-    <div class="hardis-note warning slds-m-bottom_small">{i18n.testRunCheckFailed}</div>
+    <div class="hardis-note warning slds-m-bottom_small">{i18n.externalTestCheckFailed}</div>
   </template>
   <template if:true={deleteError}>
     <div class="hardis-note error slds-m-bottom_small" role="alert">{deleteError}</div>
@@ -44,32 +52,35 @@
     data={rows}
     columns={gateColumns}
     hide-checkbox-column
-    column-widths-mode="auto"
+    column-widths-mode="fixed"
     class="slds-no-row-hover"
     onrowaction={handleRowAction}
   ></s-hardis-datatable>
   <template if:true={hasFailedTests}>
-    <div class="hardis-group-label slds-m-top_medium">{i18n.testRunFailedTestsTitle}</div>
+    <div class="hardis-group-label slds-m-top_medium">{i18n.externalTestFailedTestsTitle}</div>
     <s-hardis-datatable
       key-field="key"
       data={failedTestRows}
       columns={failedTestColumns}
       hide-checkbox-column
-      column-widths-mode="auto"
+      column-widths-mode="fixed"
       class="slds-no-row-hover"
     ></s-hardis-datatable>
   </template>
   <template if:true={showEditor}>
-    <s-test-run-gate-editor
+    <s-external-test-gate-editor
       gate={editorGate}
       when={editorWhen}
       schemas={schemas}
       existing-ids={existingIds}
+      declared-providers={declaredProviderKeys}
+      show-declare-link
       allow-when-change
       saving={saving}
       save-error={saveError}
       onsave={handleEditorSave}
       onclose={handleEditorClose}
-    ></s-test-run-gate-editor>
+      ondeclareproviders={handleDeclareProviders}
+    ></s-external-test-gate-editor>
   </template>
 </template>

@@ -4,23 +4,24 @@
 // eslint-env es6
 
 /**
- * Pure helpers of the test run gates (sfdx-hardis testRunsPreDeploy / testRunsPostDeploy) in the
- * webviews: the rows of the Test runs tab of a Pull Request, the statuses of the DevOps Pipeline,
- * and the form of the gate editor built from the schema of a gate.
+ * Pure helpers of the external tests (sfdx-hardis externalTestsPreDeploy / externalTestsPostDeploy) in the
+ * webviews: the rows of the External tests tab of a Pull Request, the statuses of the DevOps Pipeline,
+ * the form of the gate editor built from the schema of a gate, and the test tools the project
+ * declares (externalTestProviders) with their connection.
  *
  * sfdx-hardis decides everything (which gates apply, their status, which ones block): these
- * functions only turn the JSON of sf hardis:project:test-run:list / check into what is shown.
+ * functions only turn the JSON of sf hardis:project:external-test:list / check into what is shown.
  * `translate(key, vars)` is the t() of the component.
  *
  * No LWC import and no DOM: every function here is run for real by the unit tests
- * (src/test/suite/testRunUtils.test.ts).
+ * (src/test/suite/externalTestUtils.test.ts).
  */
 
-export const TEST_RUN_PHASES = ["pre-deploy", "post-deploy"];
+export const EXTERNAL_TEST_PHASES = ["pre-deploy", "post-deploy"];
 
 // Characters a gate id may hold to be run from here: the extension passes it on a command line and
-// refuses any other (SAFE_TEST_RUN_GATE_ID of src/utils/pipeline/testRunUtils.ts, keep in sync)
-export const SAFE_TEST_RUN_GATE_ID = /^[\w.:@/+-]+$/;
+// refuses any other (SAFE_EXTERNAL_TEST_GATE_ID of src/utils/pipeline/externalTestUtils.ts, keep in sync)
+export const SAFE_EXTERNAL_TEST_GATE_ID = /^[\w.:@/+-]+$/;
 
 // Status of a gate or of a test -> hue of the status pill and its i18n key
 const STATUS_HUES = {
@@ -34,39 +35,58 @@ const STATUS_HUES = {
   skipped: "unknown",
 };
 const STATUS_LABEL_KEYS = {
-  passed: "testRunStatusPassed",
-  failed: "testRunStatusFailed",
-  error: "testRunStatusError",
-  missing: "testRunStatusMissing",
-  running: "testRunStatusRunning",
-  triggered: "testRunStatusTriggered",
-  skipped: "testRunStatusSkipped",
+  passed: "externalTestStatusPassed",
+  failed: "externalTestStatusFailed",
+  error: "externalTestStatusError",
+  missing: "externalTestStatusMissing",
+  running: "externalTestStatusRunning",
+  triggered: "externalTestStatusTriggered",
+  skipped: "externalTestStatusSkipped",
 };
 const ORIGIN_LABEL_KEYS = {
-  project: "testRunOriginProject",
-  branch: "testRunOriginBranch",
-  "pull-request": "testRunOriginPullRequest",
+  project: "externalTestOriginProject",
+  branch: "externalTestOriginBranch",
+  "pull-request": "externalTestOriginPullRequest",
 };
 // Status of a Pull Request or a branch in the DevOps Pipeline
 const BADGES = {
-  blocking: { labelKey: "testRunBadgeBlocking", hue: "failed" },
-  notPassed: { labelKey: "testRunBadgeNotPassed", hue: "pending" },
-  started: { labelKey: "testRunBadgeStarted", hue: "info" },
-  passed: { labelKey: "testRunBadgePassed", hue: "success" },
+  blocking: { labelKey: "externalTestBadgeBlocking", hue: "failed" },
+  notPassed: { labelKey: "externalTestBadgeNotPassed", hue: "pending" },
+  started: { labelKey: "externalTestBadgeStarted", hue: "info" },
+  passed: { labelKey: "externalTestBadgePassed", hue: "success" },
 };
 // Fields of the editor whose value is a list typed one item per line
 const LINES_SEPARATOR = /\r?\n/;
+// Settings of an externalTestProviders entry that only some test tools read (described as such by the
+// schema of sfdx-hardis). Any other setting applies to every tool
+const EXTERNAL_TEST_PROVIDER_SETTINGS = {
+  baseUrl: ["testzeus"],
+  appUrl: ["testzeus"],
+  region: ["xray"],
+};
+// Connection of a declared test tool -> hue of its pill and its i18n key
+const PROVIDER_STATES = {
+  connected: { hue: "success", labelKey: "connectedLabel" },
+  notConnected: { hue: "failed", labelKey: "externalTestProviderNotConnected" },
+  checking: { hue: "running", labelKey: "externalTestStatusChecking" },
+  notChecked: { hue: "unknown", labelKey: "externalTestStatusNotChecked" },
+};
+// Results of gates in error because of their test tool, as sfdx-hardis codes them
+const PROVIDER_ERROR_CODES = [
+  "provider-not-connected",
+  "provider-not-declared",
+];
 
-export function testRunStatusPillClass(status) {
+export function externalTestStatusPillClass(status) {
   return `hardis-pill hardis-status-${STATUS_HUES[status] || "unknown"}`;
 }
 
-export function testRunStatusLabel(status, translate) {
+export function externalTestStatusLabel(status, translate) {
   const key = STATUS_LABEL_KEYS[status];
   return key ? translate(key) : String(status || "");
 }
 
-/** The gates of a test-run:list answer, both phases, each one with its phase */
+/** The gates of an external-test:list answer, both phases, each one with its phase */
 export function listedGates(gates) {
   const preDeploy = Array.isArray(gates?.preDeploy) ? gates.preDeploy : [];
   const postDeploy = Array.isArray(gates?.postDeploy) ? gates.postDeploy : [];
@@ -77,11 +97,16 @@ export function listedGates(gates) {
 }
 
 /**
- * One row per gate of the Test runs tab: the gates of test-run:list, completed by their result in
- * the test-run:check answer when there is one. A gate without result yet shows "checking" while
+ * One row per gate of the External tests tab: the gates of external-test:list, completed by their result in
+ * the external-test:check answer when there is one. A gate without result yet shows "checking" while
  * the check runs, "not checked" otherwise.
  */
-export function buildTestRunGateRows(gates, check, translate, options = {}) {
+export function buildExternalTestGateRows(
+  gates,
+  check,
+  translate,
+  options = {},
+) {
   const results = [
     ...(Array.isArray(check?.preDeploy) ? check.preDeploy : []),
     ...(Array.isArray(check?.postDeploy) ? check.postDeploy : []),
@@ -100,11 +125,13 @@ export function buildTestRunGateRows(gates, check, translate, options = {}) {
     const runUrl = firstRunUrl(result);
     // Set by the extension: written in the file of the Pull Request of the checked out branch
     const editable = gate.editable === true;
-    let statusLabel = testRunStatusLabel(status, translate);
-    let statusPillClass = testRunStatusPillClass(status);
+    let statusLabel = externalTestStatusLabel(status, translate);
+    let statusPillClass = externalTestStatusPillClass(status);
     if (!result) {
       statusLabel = translate(
-        options.checking ? "testRunStatusChecking" : "testRunStatusNotChecked",
+        options.checking
+          ? "externalTestStatusChecking"
+          : "externalTestStatusNotChecked",
       );
       statusPillClass = options.checking
         ? "hardis-pill hardis-status-running"
@@ -117,8 +144,8 @@ export function buildTestRunGateRows(gates, check, translate, options = {}) {
       label: gate.label || gate.id,
       whenLabel: translate(
         gate.when === "post-deploy"
-          ? "testRunWhenPostDeploy"
-          : "testRunWhenPreDeploy",
+          ? "externalTestWhenPostDeploy"
+          : "externalTestWhenPreDeploy",
       ),
       providerLabel: result?.providerLabel || gate.provider || "",
       environment: result?.environment || gate.environment || "",
@@ -128,19 +155,19 @@ export function buildTestRunGateRows(gates, check, translate, options = {}) {
       statusPillClass,
       blocking: result?.blocking === true,
       blockingLabel:
-        result?.blocking === true ? translate("testRunBlocking") : "",
+        result?.blocking === true ? translate("externalTestBlocking") : "",
       blockingPillClass:
         result?.blocking === true ? "hardis-pill hardis-status-failed" : "",
-      summary: describeTestRunResult(result, translate),
+      summary: describeExternalTestResult(result, translate),
       runUrl,
-      runLinkLabel: runUrl ? translate("testRunOpenRun") : "",
+      runLinkLabel: runUrl ? translate("externalTestOpenRun") : "",
       runLabel: running.includes(gate.id)
-        ? translate("testRunRunStarted")
-        : translate("testRunRun"),
+        ? translate("externalTestRunStarted")
+        : translate("externalTestRun"),
       // An id the command line refuses cannot be run from here: the button would do nothing
       runDisabled:
         running.includes(gate.id) ||
-        !SAFE_TEST_RUN_GATE_ID.test(String(gate.id || "")),
+        !SAFE_EXTERNAL_TEST_GATE_ID.test(String(gate.id || "")),
       canEdit: options.canEdit === true && editable,
       gate: definitionOf(gate),
     };
@@ -151,7 +178,7 @@ export function buildTestRunGateRows(gates, check, translate, options = {}) {
  * The tests that did not pass, with the gate they belong to, for the table under the gates.
  * Skipped tests are left out: they did not fail.
  */
-export function buildTestRunFailedTestRows(check, translate) {
+export function buildExternalTestFailedTestRows(check, translate) {
   const rows = [];
   const results = [
     ...(Array.isArray(check?.preDeploy) ? check.preDeploy : []),
@@ -168,8 +195,8 @@ export function buildTestRunFailedTestRows(check, translate) {
           gateLabel: result.label || result.id,
           name: test.name || "",
           ticket: test.ticket || test.suite || "",
-          statusLabel: testRunStatusLabel(test.status, translate),
-          statusPillClass: testRunStatusPillClass(test.status),
+          statusLabel: externalTestStatusLabel(test.status, translate),
+          statusPillClass: externalTestStatusPillClass(test.status),
           url: safeUrl(test.run?.url),
           message: test.message || "",
         });
@@ -181,10 +208,10 @@ export function buildTestRunFailedTestRows(check, translate) {
       rows.push({
         key: `${result.when}:${result.id}:no-test:${index}`,
         gateLabel: result.label || result.id,
-        name: translate("testRunNoTestForTicket"),
+        name: translate("externalTestNoTestForTicket"),
         ticket,
-        statusLabel: testRunStatusLabel("missing", translate),
-        statusPillClass: testRunStatusPillClass("missing"),
+        statusLabel: externalTestStatusLabel("missing", translate),
+        statusPillClass: externalTestStatusPillClass("missing"),
         url: "",
         message: "",
       });
@@ -194,7 +221,7 @@ export function buildTestRunFailedTestRows(check, translate) {
 }
 
 /** One line on the outcome of a gate: its tests counted, or why it was skipped or failed */
-export function describeTestRunResult(result, translate) {
+export function describeExternalTestResult(result, translate) {
   if (!result) {
     return "";
   }
@@ -205,7 +232,7 @@ export function describeTestRunResult(result, translate) {
   const parts = [];
   if (tests.length > 0) {
     parts.push(
-      translate("testRunTestsPassedCount", {
+      translate("externalTestTestsPassedCount", {
         passed: tests.filter((test) => test.status === "passed").length,
         total: tests.length,
       }),
@@ -216,7 +243,9 @@ export function describeTestRunResult(result, translate) {
     : 0;
   if (withoutTests > 0) {
     parts.push(
-      translate("testRunTicketsWithoutTestsCount", { count: withoutTests }),
+      translate("externalTestTicketsWithoutTestsCount", {
+        count: withoutTests,
+      }),
     );
   }
   if (result.message) {
@@ -233,15 +262,15 @@ export function describeGateTests(gate, translate) {
   const tickets = Array.isArray(gate?.tickets) ? gate.tickets : [];
   return tickets.length > 0
     ? tickets.join(", ")
-    : translate("testRunTicketsOfDeployment");
+    : translate("externalTestTicketsOfDeployment");
 }
 
 /**
- * Status of a Pull Request in the DevOps Pipeline, from its test-run:check answer: blocking when
+ * Status of a Pull Request in the DevOps Pipeline, from its external-test:check answer: blocking when
  * a gate blocks its validation, not passed when a result is red, missing or in error, started
  * when tests are still running, passed when every result is green. Null when nothing was read.
  */
-export function testRunBadgeOfPullRequest(check, translate) {
+export function externalTestBadgeOfPullRequest(check, translate) {
   const results = [
     ...(Array.isArray(check?.preDeploy) ? check.preDeploy : []),
     ...(Array.isArray(check?.postDeploy) ? check.postDeploy : []),
@@ -251,8 +280,8 @@ export function testRunBadgeOfPullRequest(check, translate) {
   return badgeOf(results, blocking, translate);
 }
 
-/** Status of a branch in the DevOps Pipeline, from its test-run:check --branch answer */
-export function testRunBadgeOfBranch(check, translate) {
+/** Status of a branch in the DevOps Pipeline, from its external-test:check --branch answer */
+export function externalTestBadgeOfBranch(check, translate) {
   return badgeOf(
     Array.isArray(check?.results) ? check.results : [],
     false,
@@ -261,8 +290,8 @@ export function testRunBadgeOfBranch(check, translate) {
 }
 
 /**
- * The fields of the gate editor, from the schema of one gate (items of testRunsPreDeploy or
- * testRunsPostDeploy): a text, a choice, a switch, a number, a list typed one item per line, or a
+ * The fields of the gate editor, from the schema of one gate (items of externalTestsPreDeploy or
+ * externalTestsPostDeploy): a text, a choice, a switch, a number, a list typed one item per line, or a
  * JSON object. `values` are the texts typed so far (see gateFormValues).
  */
 export function buildGateFormFields(schemaItem, values) {
@@ -367,7 +396,7 @@ export function gateFromFormValues(schemaItem, values, existingIds = []) {
           value = null;
         }
         if (!value || typeof value !== "object" || Array.isArray(value)) {
-          errors.push({ key, i18nKey: "testRunGateInvalidParameters" });
+          errors.push({ key, i18nKey: "externalTestGateInvalidParameters" });
           value = undefined;
         }
       }
@@ -377,7 +406,7 @@ export function gateFromFormValues(schemaItem, values, existingIds = []) {
         const number = Number(text);
         const minimum = typeof schema.minimum === "number" ? schema.minimum : 1;
         if (!Number.isInteger(number) || number < minimum) {
-          errors.push({ key, i18nKey: "testRunGateInvalidNumber" });
+          errors.push({ key, i18nKey: "externalTestGateInvalidNumber" });
         } else {
           value = number;
         }
@@ -388,7 +417,7 @@ export function gateFromFormValues(schemaItem, values, existingIds = []) {
     }
     if (value === undefined && required.includes(key)) {
       if (!errors.some((error) => error.key === key)) {
-        errors.push({ key, i18nKey: "testRunGateRequiredField" });
+        errors.push({ key, i18nKey: "externalTestGateRequiredField" });
       }
       continue;
     }
@@ -396,12 +425,215 @@ export function gateFromFormValues(schemaItem, values, existingIds = []) {
       gate[key] = value;
     }
   }
-  if (gate.id && !SAFE_TEST_RUN_GATE_ID.test(gate.id)) {
-    errors.push({ key: "id", i18nKey: "testRunGateInvalidId" });
+  if (gate.id && !SAFE_EXTERNAL_TEST_GATE_ID.test(gate.id)) {
+    errors.push({ key: "id", i18nKey: "externalTestGateInvalidId" });
   } else if (gate.id && (existingIds || []).includes(gate.id)) {
-    errors.push({ key: "id", i18nKey: "testRunGateDuplicateId" });
+    errors.push({ key: "id", i18nKey: "externalTestGateDuplicateId" });
   }
   return { gate, errors };
+}
+
+/**
+ * The fields of the gate editor once the test tools the project declares are known: the provider
+ * choice only offers them, plus the tool of the gate being edited, marked as not declared. With
+ * none to offer, the field becomes a note pointing to the declaration (`noProviderDeclared`).
+ * `declaredKeys` null means sfdx-hardis did not say (a version before externalTestProviders): every
+ * tool stays offered.
+ */
+export function withDeclaredExternalTestProviders(
+  fields,
+  declaredKeys,
+  translate,
+) {
+  if (!Array.isArray(declaredKeys)) {
+    return fields;
+  }
+  return fields.map((field) => {
+    if (field.key !== "provider" || !field.isEnum) {
+      return field;
+    }
+    const current = String(field.value || "");
+    const options = field.options.filter((option) =>
+      declaredKeys.includes(option.value),
+    );
+    if (current && !declaredKeys.includes(current)) {
+      field.options
+        .filter((option) => option.value === current)
+        .forEach((option) =>
+          options.push({
+            ...option,
+            label: translate("externalTestProviderNotDeclaredOption", {
+              label: option.label,
+            }),
+          }),
+        );
+    }
+    if (options.length === 0) {
+      return { ...field, options, isEnum: false, noProviderDeclared: true };
+    }
+    return { ...field, options, noProviderDeclared: false };
+  });
+}
+
+/**
+ * The keys of the test tools of an externalTestProviders list, the way sfdx-hardis reads them: an entry
+ * without provider is left out, the key is in lower case (declaredExternalTestProvidersOf of
+ * src/utils/pipeline/externalTestUtils.ts does the same, keep in sync).
+ */
+export function declaredExternalTestProviderKeys(declared) {
+  if (!Array.isArray(declared)) {
+    return [];
+  }
+  const keys = declared
+    .filter(
+      (entry) =>
+        entry &&
+        typeof entry === "object" &&
+        String(entry.provider || "").trim() !== "",
+    )
+    .map((entry) => String(entry.provider).trim().toLowerCase());
+  return [...new Set(keys)];
+}
+
+/** Whether a setting of an externalTestProviders entry is read by its tool: the others are hidden */
+export function externalTestProviderSettingApplies(provider, settingKey) {
+  const tools = EXTERNAL_TEST_PROVIDER_SETTINGS[settingKey];
+  return (
+    !tools ||
+    tools.includes(
+      String(provider || "")
+        .trim()
+        .toLowerCase(),
+    )
+  );
+}
+
+/**
+ * An externalTestProviders entry as it is written in the config: empty settings, and the settings
+ * another tool reads (left from a previous choice of tool), are left out.
+ */
+export function cleanExternalTestProviderEntry(entry) {
+  const provider = String(entry?.provider || "").trim();
+  const cleaned = { provider };
+  for (const [key, value] of Object.entries(entry || {})) {
+    const kept = typeof value === "string" ? value.trim() : value;
+    if (
+      key === "provider" ||
+      kept === "" ||
+      kept === undefined ||
+      kept === null ||
+      !externalTestProviderSettingApplies(provider, key)
+    ) {
+      continue;
+    }
+    cleaned[key] = kept;
+  }
+  return cleaned;
+}
+
+/**
+ * One row per entry of externalTestProviders, in the same order, with its connection read in the
+ * answer of sf hardis:project:connection:check --type external-tests (`statuses`, its providers list,
+ * null while it is not there). `options.labels` names each key (enumNames of the schema),
+ * `options.settingTitles` each setting, `options.checking` says the check runs.
+ */
+export function buildExternalTestProviderRows(
+  declared,
+  statuses,
+  translate,
+  options = {},
+) {
+  const labels = options.labels || {};
+  const settingTitles = options.settingTitles || {};
+  return (Array.isArray(declared) ? declared : []).map((entry, index) => {
+    const provider = String(entry?.provider || "")
+      .trim()
+      .toLowerCase();
+    const status = Array.isArray(statuses)
+      ? statuses.find(
+          (candidate) =>
+            String(candidate?.provider || "").toLowerCase() === provider,
+        )
+      : null;
+    let state = "notChecked";
+    if (status) {
+      state = status.connected === true ? "connected" : "notConnected";
+    } else if (!Array.isArray(statuses) && options.checking) {
+      state = "checking";
+    }
+    const label =
+      status?.label || entry?.label || labels[provider] || provider || "";
+    const detail = state === "notConnected" ? String(status.detail || "") : "";
+    const settings = Object.keys(entry || {})
+      .filter(
+        (key) =>
+          key !== "provider" &&
+          key !== "label" &&
+          entry[key] !== "" &&
+          entry[key] !== undefined &&
+          entry[key] !== null,
+      )
+      .map((key) => `${settingTitles[key] || key}: ${entry[key]}`)
+      .join(", ");
+    let tooltip = translate("externalTestProviderTooltipNotChecked", { label });
+    if (state === "connected") {
+      tooltip = translate("externalTestProviderTooltipConnected", { label });
+    } else if (state === "notConnected") {
+      tooltip = translate("externalTestProviderTooltipNotConnected", {
+        label,
+        detail,
+      });
+    }
+    return {
+      key: `${provider}:${index}`,
+      provider,
+      label,
+      settings,
+      state,
+      connected: state === "connected",
+      statusLabel: translate(PROVIDER_STATES[state].labelKey),
+      statusPillClass: `hardis-pill hardis-status-${PROVIDER_STATES[state].hue}`,
+      detail,
+      tooltip,
+    };
+  });
+}
+
+/**
+ * The notes of the External tests tab about the test tools, once per tool: its gates came back in error
+ * because it is not connected (the message of sfdx-hardis says what to set), or because it is not
+ * declared in externalTestProviders (`notDeclared`: the declaration is in the Pipeline Settings).
+ */
+export function externalTestProviderNotes(check, translate) {
+  const results = [
+    ...(Array.isArray(check?.preDeploy) ? check.preDeploy : []),
+    ...(Array.isArray(check?.postDeploy) ? check.postDeploy : []),
+  ];
+  const notes = [];
+  for (const result of results) {
+    const code = result?.errorCode;
+    if (!PROVIDER_ERROR_CODES.includes(code)) {
+      continue;
+    }
+    const key = `${code}:${String(result.provider || "").toLowerCase()}`;
+    if (notes.some((note) => note.key === key)) {
+      continue;
+    }
+    const label = result.providerLabel || result.provider || "";
+    const notDeclared = code === "provider-not-declared";
+    notes.push({
+      key,
+      notDeclared,
+      text: notDeclared
+        ? translate("externalTestProviderNotDeclaredNote", { label })
+        : result.message ||
+          translate("externalTestProviderTooltipNotConnected", {
+            label,
+            detail: "",
+          }),
+    });
+  }
+  return notes;
 }
 
 function badgeOf(results, blocking, translate) {

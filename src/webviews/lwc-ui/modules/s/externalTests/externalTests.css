@@ -1,5 +1,5 @@
 /* Spinner and text of a check in progress, on one line */
-.test-runs-checking {
+.external-tests-checking {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;

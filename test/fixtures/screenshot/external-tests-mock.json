@@ -1,0 +1,309 @@
+{
+  "configFiles": {
+    ".sfdx-hardis.yml": [
+      "externalTestProviders:",
+      "  - provider: testzeus",
+      "  - provider: generic",
+      "externalTestsPreDeploy:",
+      "  - id: e2e-tickets",
+      "    label: End to end tests of the tickets",
+      "    provider: testzeus",
+      "    mode: check",
+      "    scope: tickets",
+      "    maxAgeDays: 7",
+      "  - id: apex-aer",
+      "    label: Apex tests (aer)",
+      "    provider: generic",
+      "    mode: run",
+      "    scope: suites",
+      "    suites:",
+      "      - all",
+      "    parameters:",
+      "      needsOrg: false",
+      "      runCommand: sf aer apex run test --install-aer --test-level RunLocalTests --result-format junit --output-dir aer-results; cp aer-results/test-result.xml \"$SFDX_HARDIS_EXTERNAL_TEST_REPORT_FILE\"",
+      "externalTestsPostDeploy:",
+      "  - id: regression",
+      "    label: Regression tests",
+      "    provider: testzeus",
+      "    scope: suites",
+      "    suites:",
+      "      - regression_suite",
+      ""
+    ],
+    "config/branches/.sfdx-hardis.uat.yml": [
+      "externalTestEnvironment: uat",
+      "externalTestsPreDeploy:",
+      "  - id: smoke-quotes",
+      "    label: Smoke tests of quotes",
+      "    provider: testzeus",
+      "    mode: check",
+      "    scope: suites",
+      "    suites:",
+      "      - smoke_quotes",
+      ""
+    ]
+  },
+  "connections": [
+    {
+      "type": "external-tests",
+      "provider": "testzeus",
+      "label": "TestZeus",
+      "connected": true,
+      "tokenSource": "env",
+      "detail": null
+    },
+    {
+      "type": "external-tests",
+      "provider": "generic",
+      "label": "Generic command",
+      "connected": true,
+      "tokenSource": null,
+      "detail": null
+    }
+  ],
+  "list": {
+    "status": 0,
+    "pullRequest": {
+      "id": 125,
+      "sourceBranch": "integration",
+      "targetBranch": "uat"
+    },
+    "preDeploy": [
+      {
+        "id": "e2e-tickets",
+        "label": "End to end tests of the tickets",
+        "provider": "testzeus",
+        "mode": "check",
+        "scope": "tickets",
+        "maxAgeDays": 7,
+        "when": "pre-deploy",
+        "origin": "project"
+      },
+      {
+        "id": "smoke-quotes",
+        "label": "Smoke tests of quotes",
+        "provider": "testzeus",
+        "mode": "check",
+        "scope": "suites",
+        "suites": ["smoke_quotes"],
+        "when": "pre-deploy",
+        "origin": "branch"
+      },
+      {
+        "id": "apex-aer",
+        "label": "Apex tests (aer)",
+        "provider": "generic",
+        "mode": "run",
+        "scope": "suites",
+        "suites": ["all"],
+        "parameters": { "needsOrg": false },
+        "when": "pre-deploy",
+        "origin": "project"
+      }
+    ],
+    "postDeploy": [
+      {
+        "id": "regression",
+        "label": "Regression tests",
+        "provider": "testzeus",
+        "scope": "suites",
+        "suites": ["regression_suite"],
+        "when": "post-deploy",
+        "origin": "project"
+      }
+    ],
+    "providers": [
+      { "provider": "testzeus", "label": "TestZeus", "known": true },
+      { "provider": "generic", "label": "Generic command", "known": true }
+    ]
+  },
+  "check": {
+    "status": 0,
+    "pullRequest": {
+      "id": 125,
+      "sourceBranch": "integration",
+      "targetBranch": "uat"
+    },
+    "preDeploy": [
+      {
+        "id": "e2e-tickets",
+        "label": "End to end tests of the tickets",
+        "provider": "testzeus",
+        "providerLabel": "TestZeus",
+        "when": "pre-deploy",
+        "mode": "check",
+        "environment": "mycompany_crm_integration",
+        "branch": "integration",
+        "status": "failed",
+        "blocking": true,
+        "allowFailure": false,
+        "tests": [
+          {
+            "name": "Opportunity stage change notifies the owner",
+            "status": "passed",
+            "ticket": "CRM-1049",
+            "run": {
+              "id": "run-2316",
+              "url": "https://testzeus.mycompany.demo/runs/run-2316"
+            }
+          },
+          {
+            "name": "Segment is required on business accounts",
+            "status": "failed",
+            "ticket": "CRM-1044",
+            "message": "The error \"Segment is required\" was not shown on save",
+            "run": {
+              "id": "run-2318",
+              "url": "https://testzeus.mycompany.demo/runs/run-2318"
+            }
+          },
+          {
+            "name": "Sales User cannot delete an account",
+            "status": "passed",
+            "ticket": "CRM-1038",
+            "run": {
+              "id": "run-2316",
+              "url": "https://testzeus.mycompany.demo/runs/run-2316"
+            }
+          }
+        ],
+        "runs": [
+          {
+            "id": "run-2318",
+            "url": "https://testzeus.mycompany.demo/runs/run-2318"
+          },
+          {
+            "id": "run-2316",
+            "url": "https://testzeus.mycompany.demo/runs/run-2316"
+          }
+        ],
+        "ticketsWithoutTests": [],
+        "origin": "project"
+      },
+      {
+        "id": "smoke-quotes",
+        "label": "Smoke tests of quotes",
+        "provider": "testzeus",
+        "providerLabel": "TestZeus",
+        "when": "pre-deploy",
+        "mode": "check",
+        "environment": "mycompany_crm_integration",
+        "branch": "integration",
+        "status": "passed",
+        "blocking": false,
+        "allowFailure": false,
+        "tests": [
+          {
+            "name": "Create a quote from an opportunity",
+            "status": "passed",
+            "suite": "smoke_quotes"
+          },
+          {
+            "name": "Add products to a quote",
+            "status": "passed",
+            "suite": "smoke_quotes"
+          },
+          {
+            "name": "Apply a discount within the approval limit",
+            "status": "passed",
+            "suite": "smoke_quotes"
+          },
+          {
+            "name": "Generate the quote PDF",
+            "status": "passed",
+            "suite": "smoke_quotes"
+          },
+          {
+            "name": "Sync the quote to the opportunity",
+            "status": "passed",
+            "suite": "smoke_quotes"
+          }
+        ],
+        "runs": [
+          {
+            "id": "run-2311",
+            "url": "https://testzeus.mycompany.demo/runs/run-2311"
+          }
+        ],
+        "ticketsWithoutTests": [],
+        "origin": "branch"
+      },
+      {
+        "id": "apex-aer",
+        "label": "Apex tests (aer)",
+        "provider": "generic",
+        "providerLabel": "Generic command",
+        "when": "pre-deploy",
+        "mode": "run",
+        "environment": "MyCompany-CRM_integration",
+        "branch": "integration",
+        "status": "skipped",
+        "blocking": false,
+        "allowFailure": false,
+        "tests": [],
+        "runs": [],
+        "ticketsWithoutTests": [],
+        "skippedCode": "not-checkable",
+        "skippedReason": "its results only come from running its tests: use Run",
+        "origin": "project"
+      }
+    ],
+    "postDeploy": [
+      {
+        "id": "regression",
+        "label": "Regression tests",
+        "provider": "testzeus",
+        "providerLabel": "TestZeus",
+        "when": "post-deploy",
+        "mode": "check",
+        "environment": "mycompany_crm_uat",
+        "branch": "uat",
+        "status": "passed",
+        "blocking": false,
+        "allowFailure": false,
+        "tests": [
+          {
+            "name": "Account hierarchy is displayed",
+            "status": "passed",
+            "suite": "regression_suite"
+          },
+          {
+            "name": "Lead conversion keeps the campaign",
+            "status": "passed",
+            "suite": "regression_suite"
+          },
+          {
+            "name": "Case escalation after 4 hours",
+            "status": "passed",
+            "suite": "regression_suite"
+          },
+          {
+            "name": "Invoice batch creates the monthly invoices",
+            "status": "passed",
+            "suite": "regression_suite"
+          },
+          {
+            "name": "Quote approval by the sales manager",
+            "status": "passed",
+            "suite": "regression_suite"
+          },
+          {
+            "name": "Opportunity trigger updates the forecast",
+            "status": "passed",
+            "suite": "regression_suite"
+          }
+        ],
+        "runs": [
+          {
+            "id": "run-2297",
+            "url": "https://testzeus.mycompany.demo/runs/run-2297"
+          }
+        ],
+        "ticketsWithoutTests": [],
+        "origin": "project"
+      }
+    ],
+    "blocking": 1
+  },
+  "branches": {}
+}

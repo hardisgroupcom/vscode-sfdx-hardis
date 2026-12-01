@@ -148,6 +148,19 @@ div.slds-scope[data-theme="dark"] {
   color: #a3a3a3;
 }
 
+/* lightning-tabset keeps its More button in the tab row while no tab overflows, hidden, so it can
+   measure it. In the flow, that hidden button made the row wider than a panel whose vertical
+   scrollbar appeared after the tabs were measured: the page then scrolled sideways by a few
+   pixels. Hidden, it is taken out of the flow at the right end of the row, where it keeps its
+   width for the measure. */
+.slds-scope[data-theme] .slds-tabs_default__nav {
+  position: relative;
+}
+.slds-scope[data-theme] .slds-tabs_default__overflow-button[style*="hidden"] {
+  position: absolute;
+  right: 0;
+}
+
 /* Inputs and dropdowns follow SLDS; only adjust background/text for dark */
 .slds-scope[data-theme="dark"] input,
 .slds-scope[data-theme="dark"] textarea,

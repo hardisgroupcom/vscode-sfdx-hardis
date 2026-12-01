@@ -23,11 +23,19 @@ import {
   requestBrowserforceCatalog,
   requestBrowserforceValidation,
 } from "s/browserforceHostUtils";
-import { describeGateTests } from "s/testRunUtils";
+import {
+  buildExternalTestProviderRows,
+  cleanExternalTestProviderEntry,
+  declaredExternalTestProviderKeys,
+  describeGateTests,
+  externalTestProviderSettingApplies,
+} from "s/externalTestUtils";
 
 // A section made only of these keys gets the compact "Salesforce Org" card
 // layout in read-only mode instead of a list of field rows.
 const SALESFORCE_ORG_KEYS = ["instanceUrl", "targetUsername"];
+// The test tools of the project (sfdx-hardis externalTestProviders): shown with their connection
+const EXTERNAL_TEST_PROVIDERS_KEY = "externalTestProviders";
 
 /**
  * LWC to display and edit .sfdx-hardis.yml configuration (global or branch-scoped)
@@ -93,11 +101,18 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
   _browserforceValidationRequestId = null;
   _deploymentActionKey = null; // commandsPreDeploy | commandsPostDeploy
   _deploymentActionEditIndex = -1;
-  // Test run gates (testRunsPreDeploy / testRunsPostDeploy): edited with the s-test-run-gate-editor modal
-  @track showTestRunGateModal = false;
-  @track currentTestRunGate = null;
-  _testRunGateKey = null;
-  _testRunGateEditIndex = -1;
+  // External tests (externalTestsPreDeploy / externalTestsPostDeploy): edited with the s-external-test-gate-editor modal
+  @track showExternalTestGateModal = false;
+  @track currentExternalTestGate = null;
+  _externalTestGateKey = null;
+  _externalTestGateEditIndex = -1;
+  // Connection of each declared test tool (providers of sf hardis:project:connection:check
+  // --type external-tests), read when the External tests tab opens on the project scope. Null until then
+  @track externalTestProviderStatuses = null;
+  @track externalTestProviderStatusesChecking = false;
+  _externalTestProviderStatusesRequested = false;
+  // Label of the tab shown, to read the connections when it is the External tests one
+  _activeSectionLabel = null;
   _schedulableClassesRequestId = null;
   _batchableClassesRequestId = null;
   _communitiesRequestId = null;
@@ -114,35 +129,52 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     };
   }
 
-  // Config keys holding test run gates, and the phase each one implies
-  get testRunGateKeys() {
+  // Config keys holding external tests, and the phase each one implies
+  get externalTestGateKeys() {
     return {
-      testRunsPreDeploy: "pre-deploy",
-      testRunsPostDeploy: "post-deploy",
+      externalTestsPreDeploy: "pre-deploy",
+      externalTestsPostDeploy: "post-deploy",
     };
   }
 
-  get currentTestRunGateWhen() {
-    return this.testRunGateKeys[this._testRunGateKey] || "pre-deploy";
+  get currentExternalTestGateWhen() {
+    return this.externalTestGateKeys[this._externalTestGateKey] || "pre-deploy";
   }
 
   // Schema of a gate of each phase, from the schema sfdx-hardis publishes
-  get testRunGateSchemas() {
+  get externalTestGateSchemas() {
     const schema = this.configSchema || {};
     return {
-      preDeploy: schema.testRunsPreDeploy?.items || null,
-      postDeploy: schema.testRunsPostDeploy?.items || null,
+      preDeploy: schema.externalTestsPreDeploy?.items || null,
+      postDeploy: schema.externalTestsPostDeploy?.items || null,
     };
   }
 
+  // The test tools a gate may use: the ones of the project config, being edited or saved
+  get externalTestGateDeclaredProviders() {
+    let declared = this.config?.[EXTERNAL_TEST_PROVIDERS_KEY];
+    if (this.isBranch) {
+      declared = (this.globalConfig || this.config || {})[
+        EXTERNAL_TEST_PROVIDERS_KEY
+      ];
+    } else if (
+      this.isEditMode &&
+      this.editedConfig?.[EXTERNAL_TEST_PROVIDERS_KEY] !== undefined
+    ) {
+      declared = this.editedConfig[EXTERNAL_TEST_PROVIDERS_KEY];
+    }
+    return declaredExternalTestProviderKeys(declared);
+  }
+
   // Ids of the other gates of this config: an id must be unique
-  get testRunGateExistingIds() {
+  get externalTestGateExistingIds() {
     const ids = [];
-    for (const key of Object.keys(this.testRunGateKeys)) {
+    for (const key of Object.keys(this.externalTestGateKeys)) {
       const list = this.editedConfig?.[key] || this.config?.[key] || [];
       (Array.isArray(list) ? list : []).forEach((gate, index) => {
         const isEdited =
-          key === this._testRunGateKey && index === this._testRunGateEditIndex;
+          key === this._externalTestGateKey &&
+          index === this._externalTestGateEditIndex;
         if (gate?.id && !isEdited) {
           ids.push(gate.id);
         }
@@ -469,8 +501,8 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
             valueEdit.length > 0;
           const isDeploymentActions =
             isArrayObject && this.deploymentActionKeys[key] !== undefined;
-          const isTestRunGates =
-            isArrayObject && this.testRunGateKeys[key] !== undefined;
+          const isExternalTestGates =
+            isArrayObject && this.externalTestGateKeys[key] !== undefined;
           // The field row always shows a one-line help text; the info bubble
           // is only kept for descriptions that are genuinely long/multi-line,
           // so it can still surface the full text.
@@ -573,7 +605,7 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
             keyValueValuePattern: schema.additionalProperties?.pattern || null,
             isDeploymentActions,
             isGenericArrayObject:
-              isArrayObject && !isDeploymentActions && !isTestRunGates,
+              isArrayObject && !isDeploymentActions && !isExternalTestGates,
             label,
             description,
             isMultilineHelp,
@@ -752,6 +784,12 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
       this.activeTabValue = this.initialActiveTableValue;
       this.initialActiveTableValue = null; // Clear after setting
     }
+  }
+
+  // A tab of the settings is shown: the External tests one reads the connection of the test tools
+  handleSectionActive(event) {
+    this._activeSectionLabel = event.target.value;
+    this._requestExternalTestProviderStatuses();
   }
 
   handleEdit() {
@@ -977,6 +1015,19 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     if (invalidEditors.length > 0) {
       return;
     }
+    // The test tools declared may change: their connection is read again once saved, at once
+    // when the External tests tab shows them, else when it opens
+    const reloadExternalTestProviders =
+      !this.isBranch &&
+      this._isExternalTestsSectionActive() &&
+      declaredExternalTestProviderKeys(
+        this.editedConfig?.[EXTERNAL_TEST_PROVIDERS_KEY],
+      ).length > 0;
+    if (!this.isBranch) {
+      this.externalTestProviderStatuses = null;
+      this.externalTestProviderStatusesChecking = reloadExternalTestProviders;
+      this._externalTestProviderStatusesRequested = reloadExternalTestProviders;
+    }
     // Send updated config to VS Code
     window.sendMessageToVSCode({
       type: "saveSfdxHardisConfig",
@@ -984,6 +1035,7 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
         config: JSON.parse(JSON.stringify(this.editedConfig)),
         isBranch: this.isBranch,
         branchName: this.branchName,
+        reloadExternalTestProviders,
       },
     });
     this.mode = "view";
@@ -1086,27 +1138,27 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     this.config = { ...this.config, ...arraysByKey };
   }
 
-  // --- Test run gates: edited with the s-test-run-gate-editor modal -------------
+  // --- External tests: edited with the s-external-test-gate-editor modal -------------
 
-  _openTestRunGateModal(key, index) {
+  _openExternalTestGateModal(key, index) {
     const currentArray = this.editedConfig[key] || this.config[key] || [];
-    this._testRunGateKey = key;
-    this._testRunGateEditIndex = index;
-    this.currentTestRunGate =
+    this._externalTestGateKey = key;
+    this._externalTestGateEditIndex = index;
+    this.currentExternalTestGate =
       index >= 0 ? JSON.parse(JSON.stringify(currentArray[index] || {})) : null;
-    this.showTestRunGateModal = true;
+    this.showExternalTestGateModal = true;
   }
 
-  handleCloseTestRunGateModal() {
-    this.showTestRunGateModal = false;
-    this.currentTestRunGate = null;
-    this._testRunGateKey = null;
-    this._testRunGateEditIndex = -1;
+  handleCloseExternalTestGateModal() {
+    this.showExternalTestGateModal = false;
+    this.currentExternalTestGate = null;
+    this._externalTestGateKey = null;
+    this._externalTestGateEditIndex = -1;
   }
 
-  handleSaveTestRunGateItem(event) {
-    const key = this._testRunGateKey;
-    const index = this._testRunGateEditIndex;
+  handleSaveExternalTestGateItem(event) {
+    const key = this._externalTestGateKey;
+    const index = this._externalTestGateEditIndex;
     if (!key) {
       return;
     }
@@ -1118,7 +1170,59 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
       array.push(gate);
     }
     this._applyDeploymentActions({ [key]: array });
-    this.handleCloseTestRunGateModal();
+    this.handleCloseExternalTestGateModal();
+  }
+
+  // --- Test tools (externalTestProviders): their connection, read once the External tests tab opens
+
+  _isExternalTestsSectionActive() {
+    const section = (this.sections || []).find((candidate) =>
+      (candidate.keys || []).includes(EXTERNAL_TEST_PROVIDERS_KEY),
+    );
+    return !!section && section.label === this._activeSectionLabel;
+  }
+
+  // Project scope only, and only when a test tool is declared: sfdx-hardis tests each one
+  _requestExternalTestProviderStatuses() {
+    if (
+      this.isBranch ||
+      this._externalTestProviderStatusesRequested ||
+      !this._isExternalTestsSectionActive() ||
+      declaredExternalTestProviderKeys(
+        this.config?.[EXTERNAL_TEST_PROVIDERS_KEY],
+      ).length === 0
+    ) {
+      return;
+    }
+    this._externalTestProviderStatusesRequested = true;
+    this.externalTestProviderStatusesChecking = true;
+    window.sendMessageToVSCode({
+      type: "loadExternalTestProviderStatuses",
+      data: {},
+    });
+  }
+
+  _externalTestProviderRows(declared, schemaItems) {
+    const properties = schemaItems?.properties || {};
+    const providerSchema = properties.provider || {};
+    const labels = {};
+    (providerSchema.enum || []).forEach((key, index) => {
+      labels[key] = (providerSchema.enumNames || [])[index] || key;
+    });
+    const settingTitles = {};
+    Object.keys(properties).forEach((key) => {
+      settingTitles[key] = properties[key]?.title || key;
+    });
+    return buildExternalTestProviderRows(
+      declared,
+      this.externalTestProviderStatuses,
+      (key, vars) => this.t(key, vars),
+      {
+        labels,
+        settingTitles,
+        checking: this.externalTestProviderStatusesChecking,
+      },
+    );
   }
 
   handleLoadSchedulableClasses() {
@@ -1272,8 +1376,8 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
       this._openDeploymentActionModal(key, -1);
       return;
     }
-    if (this.testRunGateKeys[key] !== undefined) {
-      this._openTestRunGateModal(key, -1);
+    if (this.externalTestGateKeys[key] !== undefined) {
+      this._openExternalTestGateModal(key, -1);
       return;
     }
     const schema = this.configSchema[key];
@@ -1306,8 +1410,8 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
       this._openDeploymentActionModal(key, index);
       return;
     }
-    if (this.testRunGateKeys[key] !== undefined) {
-      this._openTestRunGateModal(key, index);
+    if (this.externalTestGateKeys[key] !== undefined) {
+      this._openExternalTestGateModal(key, index);
       return;
     }
     const currentArray = this.editedConfig[key] || this.config[key] || [];
@@ -1407,8 +1511,8 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
           this._openDeploymentActionModal(key, index);
           break;
         }
-        if (this.testRunGateKeys[key] !== undefined) {
-          this._openTestRunGateModal(key, index);
+        if (this.externalTestGateKeys[key] !== undefined) {
+          this._openExternalTestGateModal(key, index);
           break;
         }
         const currentArrayEdit =
@@ -1462,13 +1566,26 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     const state = this.arrayObjectEditorState[key];
     if (!state) return;
 
+    let item = { ...state.formData };
+    if (key === EXTERNAL_TEST_PROVIDERS_KEY) {
+      // A test tool needs its provider, and only keeps the settings it reads
+      if (!String(item.provider || "").trim()) {
+        this.template
+          .querySelector(
+            `lightning-combobox[data-key="${key}"][data-field-name="provider"]`,
+          )
+          ?.reportValidity();
+        return;
+      }
+      item = cleanExternalTestProviderEntry(item);
+    }
     let currentArray = [...(this.editedConfig[key] || this.config[key] || [])];
     if (state.editIndex >= 0) {
       // Update existing item
-      currentArray[state.editIndex] = { ...state.formData };
+      currentArray[state.editIndex] = item;
     } else {
       // Add new item
-      currentArray.push({ ...state.formData });
+      currentArray.push(item);
     }
     this.editedConfig[key] = currentArray;
     this.editedConfig = { ...this.editedConfig };
@@ -1533,9 +1650,9 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     ];
   }
 
-  // Compact columns for the test run gates: what a gate is and what it tests. Its other
+  // Compact columns for the external tests: what a gate is and what it tests. Its other
   // properties are read in the editor
-  getTestRunGatesDatatableColumns(properties) {
+  getExternalTestGatesDatatableColumns(properties) {
     const titleOf = (key) => properties?.[key]?.title || key;
     return [
       { label: titleOf("id"), fieldName: "id", type: "text", wrapText: true },
@@ -1548,8 +1665,42 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
       { label: titleOf("provider"), fieldName: "provider", type: "text" },
       { label: titleOf("mode"), fieldName: "_modeDisplay", type: "text" },
       {
-        label: this.t("testRunColumnTests"),
+        label: this.t("externalTestColumnTests"),
         fieldName: "_testsDisplay",
+        type: "text",
+        wrapText: true,
+      },
+    ];
+  }
+
+  // The test tools of the project: their name, their settings and whether each one is connected
+  getExternalTestProvidersDatatableColumns(properties) {
+    return [
+      {
+        label: properties?.provider?.title || "provider",
+        fieldName: "_providerLabel",
+        type: "text",
+        initialWidth: 210,
+      },
+      {
+        label: this.t("externalTestProviderColumnSettings"),
+        fieldName: "_settings",
+        type: "text",
+        wrapText: true,
+      },
+      {
+        label: this.t("externalTestProviderColumnConnection"),
+        fieldName: "_statusLabel",
+        type: "statusPill",
+        initialWidth: 150,
+        typeAttributes: {
+          label: { fieldName: "_statusLabel" },
+          pillClass: { fieldName: "_statusPillClass" },
+        },
+      },
+      {
+        label: this.t("detailsLabel"),
+        fieldName: "_detail",
         type: "text",
         wrapText: true,
       },
@@ -1567,8 +1718,12 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
 
     if (isDeploymentActions) {
       columns.push(...this.getDeploymentActionsDatatableColumns());
-    } else if (this.testRunGateKeys[entry.key] !== undefined) {
-      columns.push(...this.getTestRunGatesDatatableColumns(properties));
+    } else if (this.externalTestGateKeys[entry.key] !== undefined) {
+      columns.push(...this.getExternalTestGatesDatatableColumns(properties));
+    } else if (entry.key === EXTERNAL_TEST_PROVIDERS_KEY) {
+      columns.push(
+        ...this.getExternalTestProvidersDatatableColumns(properties),
+      );
     } else {
       // Add columns for each property - let lightning-datatable handle auto-sizing
       Object.keys(properties).forEach((fieldKey) => {
@@ -1633,6 +1788,10 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     const isDeploymentActions =
       this.deploymentActionKeys[entry.key] !== undefined;
     const translate = (labelKey) => this.t(labelKey);
+    const providerRows =
+      entry.key === EXTERNAL_TEST_PROVIDERS_KEY
+        ? this._externalTestProviderRows(entry.value, entry.schemaItems)
+        : [];
     return entry.value.map((obj, idx) => {
       // Convert object to include proper boolean values and metadata
       const rowData = { ...obj };
@@ -1647,15 +1806,24 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
         });
       }
 
-      // Computed display fields for the compact test run gates columns
-      if (this.testRunGateKeys[entry.key] !== undefined) {
+      // Computed display fields for the compact external tests columns
+      if (this.externalTestGateKeys[entry.key] !== undefined) {
         rowData._modeDisplay =
-          entry.key === "testRunsPostDeploy"
-            ? this.t("testRunModeTrigger")
+          entry.key === "externalTestsPostDeploy"
+            ? this.t("externalTestModeTrigger")
             : obj.mode || "check";
         rowData._testsDisplay = describeGateTests(obj, (labelKey) =>
           this.t(labelKey),
         );
+      }
+
+      // Name, settings and connection of a test tool
+      if (providerRows[idx]) {
+        rowData._providerLabel = providerRows[idx].label;
+        rowData._settings = providerRows[idx].settings;
+        rowData._statusLabel = providerRows[idx].statusLabel;
+        rowData._statusPillClass = providerRows[idx].statusPillClass;
+        rowData._detail = providerRows[idx].detail;
       }
 
       // Computed display fields for the compact deployment actions columns
@@ -1719,6 +1887,13 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
         return;
       }
       const formData = this.arrayObjectEditorState[entry.key]?.formData || {};
+      // A setting of a test tool shows once the tool that reads it is chosen
+      if (
+        entry.key === EXTERNAL_TEST_PROVIDERS_KEY &&
+        !externalTestProviderSettingApplies(formData.provider, propKey)
+      ) {
+        return;
+      }
       const value =
         formData[propKey] !== undefined
           ? formData[propKey]
@@ -1783,6 +1958,19 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
     } else if (type === "customFunctionsRefreshed") {
       this.setCustomFunctions(data.customFunctions);
       this.handleCloseCustomFunctionModal();
+    } else if (type === "returnExternalTestProviderStatuses") {
+      this.handleReturnExternalTestProviderStatuses(data);
+    }
+  }
+
+  handleReturnExternalTestProviderStatuses(data) {
+    this.externalTestProviderStatusesChecking = data?.checking === true;
+    if (Array.isArray(data?.statuses)) {
+      this.externalTestProviderStatuses = data.statuses;
+    } else if (!this.externalTestProviderStatusesChecking) {
+      // sfdx-hardis did not answer: asked again the next time the tab opens
+      this.externalTestProviderStatuses = null;
+      this._externalTestProviderStatusesRequested = false;
     }
   }
 

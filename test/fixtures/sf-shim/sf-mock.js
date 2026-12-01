@@ -18,7 +18,8 @@
  *  - SF_MOCK_LOG: path of the invocation log file (one JSON object per line)
  *  - SF_MOCK_NODE_MODULES: node_modules folder providing the `ws` package
  *  - SF_MOCK_BOOT_DELAY_MS: optional artificial CLI boot delay
- *  - SF_MOCK_TEST_RUNS_FILE: answers of hardis:project:test-run:list / check (test-runs.json)
+ *  - SF_MOCK_EXTERNAL_TESTS_FILE: answers of hardis:project:external-test:list / check, and of
+ *    hardis:project:connection:check --type external-tests (external-tests.json)
  *  - SFDX_HARDIS_COMMAND_CONTEXT_ID: provisional context id set by the extension
  */
 "use strict";
@@ -1498,15 +1499,24 @@ async function main() {
     return answerBackpromote();
   }
 
-  // Test run gates of the Pull Request view and of the DevOps Pipeline statuses, from the file a
+  // External tests of the Pull Request view and of the DevOps Pipeline statuses, from the file a
   // UI test names. Unset, the commands answer as before, so no gate shows anywhere.
   if (
-    (first === "hardis:project:test-run:list" ||
-      first === "hardis:project:test-run:check") &&
+    (first === "hardis:project:external-test:list" ||
+      first === "hardis:project:external-test:check") &&
     args.includes("--json") &&
-    process.env.SF_MOCK_TEST_RUNS_FILE
+    process.env.SF_MOCK_EXTERNAL_TESTS_FILE
   ) {
-    return answerTestRuns(first);
+    return answerExternalTests(first);
+  }
+  // Connection of the test tools the project declares, from the same file
+  if (
+    first === "hardis:project:connection:check" &&
+    args.includes("--json") &&
+    args[args.indexOf("--type") + 1] === "external-tests" &&
+    process.env.SF_MOCK_EXTERNAL_TESTS_FILE
+  ) {
+    return answerExternalTestConnections();
   }
 
   if (first.startsWith("hardis")) {
@@ -2486,15 +2496,15 @@ function deltaPackageXml() {
 }
 
 /**
- * `sf hardis:project:test-run:list --pr` and `check --pr` answer the gates and results of the
+ * `sf hardis:project:external-test:list --pr` and `check --pr` answer the gates and results of the
  * fixture for any Pull Request, `check --branch` the results of that branch (none when the fixture
  * has nothing for it).
  */
-function answerTestRuns(command) {
-  const fixture = readJsonFileOr(process.env.SF_MOCK_TEST_RUNS_FILE, {});
+function answerExternalTests(command) {
+  const fixture = readJsonFileOr(process.env.SF_MOCK_EXTERNAL_TESTS_FILE, {});
   const branchIndex = args.indexOf("--branch");
   let result;
-  if (command === "hardis:project:test-run:check" && branchIndex > -1) {
+  if (command === "hardis:project:external-test:check" && branchIndex > -1) {
     const branch = args[branchIndex + 1] || "";
     result = (fixture.branches || {})[branch] || {
       status: 0,
@@ -2504,11 +2514,33 @@ function answerTestRuns(command) {
     };
   } else {
     result =
-      (command === "hardis:project:test-run:list"
+      (command === "hardis:project:external-test:list"
         ? fixture.list
         : fixture.check) || {};
   }
   outputJsonIfRequested({ status: 0, result }, "");
+  return 0;
+}
+
+/**
+ * `sf hardis:project:connection:check --type external-tests` answers the connections of the fixture:
+ * one entry per test tool it declares, none when it declares none.
+ */
+function answerExternalTestConnections() {
+  const fixture = readJsonFileOr(process.env.SF_MOCK_EXTERNAL_TESTS_FILE, {});
+  const providers = Array.isArray(fixture.connections)
+    ? fixture.connections
+    : [];
+  outputJsonIfRequested(
+    {
+      status: 0,
+      result: {
+        connected: providers.every((provider) => provider.connected === true),
+        providers,
+      },
+    },
+    "",
+  );
   return 0;
 }
 
@@ -3782,7 +3814,7 @@ const DOCS_SCENARIOS = {
       `External Client App metadata files:\n- externalClientApps/${appName}.eca-meta.xml\n- extlClntAppOauthSettings/${appName}OAuthSettings.ecaOauth-meta.xml\n- extlClntAppGlobalOauthSets/${appName}GlblOAuth.ecaGlblOauth-meta.xml (certificate and consumer key hidden)\n- extlClntAppPolicies/${appName}_defaultPolicy.ecaPlcy-meta.xml\n- extlClntAppOauthPolicies/${appName}OAuthSettings_defaultPolicy.ecaOauthPlcy-meta.xml`,
     );
     await subCommand(
-      `sf project deploy start --metadata-dir "/tmp/sfdx-hardis-eca" --wait 120 --test-level NoTestRun --api-version 64.0 --target-org ${org.username} --json`,
+      `sf project deploy start --metadata-dir "/tmp/sfdx-hardis-eca" --wait 120 --test-level NoExternalTest --api-version 64.0 --target-org ${org.username} --json`,
       1500,
     );
     log("action", `Successfully deployed ${appName} External Client App`);

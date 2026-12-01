@@ -5,27 +5,30 @@
 import { LightningElement, api, track } from "lwc";
 import { SharedMixin } from "s/sharedMixin";
 import {
-  buildTestRunFailedTestRows,
-  buildTestRunGateRows,
+  buildExternalTestFailedTestRows,
+  buildExternalTestGateRows,
+  declaredExternalTestProviderKeys,
   listedGates,
-} from "s/testRunUtils";
+  externalTestProviderNotes,
+} from "s/externalTestUtils";
 
 /**
- * Test runs tab of the Pull Request view (s/pipeline): the test run gates that apply to the Pull
- * Request (sf hardis:project:test-run:list) and their latest results in the test tools
- * (sf hardis:project:test-run:check). The parent reads them and passes them down.
+ * External tests tab of the Pull Request view (s/pipeline): the external tests that apply to the Pull
+ * Request (sf hardis:project:external-test:list) and their latest results in the test tools
+ * (sf hardis:project:external-test:check). The parent reads them and passes them down.
  *
  * Events: `check` (read the results again), `rungate` ({ id }), `savegate` ({ gate, when,
- * original }), `deletegate` ({ id, when }).
+ * original }), `deletegate` ({ id, when }), `declareproviders` (open the Pipeline Settings where
+ * the test tools are declared).
  */
-export default class TestRuns extends SharedMixin(LightningElement) {
-  // Answer of test-run:list: { preDeploy, postDeploy }
+export default class ExternalTests extends SharedMixin(LightningElement) {
+  // Answer of external-test:list: { preDeploy, postDeploy }
   @api gates = null;
-  // Answer of test-run:check, null until it arrives
+  // Answer of external-test:check, null until it arrives
   @api check = null;
   // When that answer was read (ms), 0 when it is not there
   @api checkedAt = 0;
-  // test-run:check is running
+  // external-test:check is running
   @api checking = false;
   // Schema of a gate of each phase, for the editor: { preDeploy, postDeploy }
   @api schemas = null;
@@ -33,6 +36,8 @@ export default class TestRuns extends SharedMixin(LightningElement) {
   @api canEdit = false;
   // Gates started in the command runner and not ended yet
   @api runningGateIds = [];
+  // The test tools the project declares (providers of external-test:list), null when not known
+  @api providers = null;
 
   @track editorGate = null;
   @track editorWhen = "pre-deploy";
@@ -61,16 +66,16 @@ export default class TestRuns extends SharedMixin(LightningElement) {
       this.showEditor = false;
       this.saveError = "";
     } else if (this.showEditor) {
-      this.saveError = outcome.error || this.i18n.testRunGateSaveFailed;
+      this.saveError = outcome.error || this.i18n.externalTestGateSaveFailed;
     } else {
       // A delete has no editor open: the tab says why the gate is still there
-      this.deleteError = outcome.error || this.i18n.testRunGateSaveFailed;
+      this.deleteError = outcome.error || this.i18n.externalTestGateSaveFailed;
     }
   }
 
   get rows() {
     const translate = (key, vars) => this.t(key, vars);
-    return buildTestRunGateRows(this.gates, this.check, translate, {
+    return buildExternalTestGateRows(this.gates, this.check, translate, {
       checking: this.checking,
       canEdit: this.canEdit,
       runningGateIds: this.runningGateIds,
@@ -78,7 +83,7 @@ export default class TestRuns extends SharedMixin(LightningElement) {
   }
 
   get failedTestRows() {
-    return buildTestRunFailedTestRows(this.check, (key, vars) =>
+    return buildExternalTestFailedTestRows(this.check, (key, vars) =>
       this.t(key, vars),
     );
   }
@@ -96,7 +101,22 @@ export default class TestRuns extends SharedMixin(LightningElement) {
   }
 
   get blockingNote() {
-    return this.t("testRunBlockingNote", { count: this.blockingCount });
+    return this.t("externalTestBlockingNote", { count: this.blockingCount });
+  }
+
+  // One line per test tool whose gates came back in error because of it: not connected (what to
+  // set, said by sfdx-hardis), or not declared in the project
+  get providerNotes() {
+    return externalTestProviderNotes(this.check, (key, vars) =>
+      this.t(key, vars),
+    );
+  }
+
+  // Keys of the test tools the gate editor offers: null offers them all (sfdx-hardis did not say)
+  get declaredProviderKeys() {
+    return Array.isArray(this.providers)
+      ? declaredExternalTestProviderKeys(this.providers)
+      : null;
   }
 
   get checkFailed() {
@@ -108,7 +128,7 @@ export default class TestRuns extends SharedMixin(LightningElement) {
       return "";
     }
     const date = new Date(this.checkedAt);
-    return this.t("testRunCheckedAt", {
+    return this.t("externalTestCheckedAt", {
       time: date.toLocaleTimeString(this.locale || undefined, {
         hour: "2-digit",
         minute: "2-digit",
@@ -117,41 +137,46 @@ export default class TestRuns extends SharedMixin(LightningElement) {
   }
 
   get checkLabel() {
-    return this.checking ? this.i18n.testRunChecking : this.i18n.testRunCheck;
+    return this.checking
+      ? this.i18n.externalTestChecking
+      : this.i18n.externalTestCheck;
   }
 
   get gateColumns() {
     const columns = [
       {
-        label: this.i18n.testRunColumnGate,
+        label: this.i18n.externalTestColumnGate,
         fieldName: "label",
         type: "text",
         wrapText: true,
-        initialWidth: 220,
-      },
-      {
-        label: this.i18n.testRunColumnWhen,
-        fieldName: "whenLabel",
-        type: "text",
         initialWidth: 150,
       },
       {
-        label: this.i18n.testRunColumnTool,
+        label: this.i18n.externalTestColumnWhen,
+        fieldName: "whenLabel",
+        type: "text",
+        wrapText: true,
+        initialWidth: 95,
+      },
+      {
+        label: this.i18n.externalTestColumnTool,
         fieldName: "providerLabel",
         type: "text",
-        initialWidth: 130,
+        wrapText: true,
+        initialWidth: 90,
       },
       {
-        label: this.i18n.testRunColumnEnvironment,
+        label: this.i18n.externalTestColumnEnvironment,
         fieldName: "environment",
         type: "text",
-        initialWidth: 130,
+        wrapText: true,
+        initialWidth: 190,
       },
       {
-        label: this.i18n.testRunColumnStatus,
+        label: this.i18n.externalTestColumnStatus,
         fieldName: "statusLabel",
         type: "statusPill",
-        initialWidth: 130,
+        initialWidth: 92,
         typeAttributes: {
           label: { fieldName: "statusLabel" },
           pillClass: { fieldName: "statusPillClass" },
@@ -159,53 +184,54 @@ export default class TestRuns extends SharedMixin(LightningElement) {
         },
       },
       {
-        label: this.i18n.testRunColumnBlocking,
+        label: this.i18n.externalTestColumnBlocking,
         fieldName: "blockingLabel",
         type: "statusPill",
-        initialWidth: 110,
+        initialWidth: 92,
         typeAttributes: {
           label: { fieldName: "blockingLabel" },
           pillClass: { fieldName: "blockingPillClass" },
         },
       },
       {
-        label: this.i18n.testRunColumnResult,
+        label: this.i18n.externalTestColumnResult,
         fieldName: "summary",
         type: "text",
         wrapText: true,
       },
       {
-        label: this.i18n.testRunColumnRun,
+        label: this.i18n.externalTestColumnRun,
         fieldName: "runUrl",
         type: "url",
-        initialWidth: 120,
+        initialWidth: 75,
         typeAttributes: {
           label: { fieldName: "runLinkLabel" },
           target: "_blank",
         },
       },
       {
-        label: this.i18n.testRunColumnDeclaredIn,
+        label: this.i18n.externalTestColumnDeclaredIn,
         fieldName: "originLabel",
         type: "text",
-        initialWidth: 150,
+        initialWidth: 100,
       },
       {
         label: "",
         type: "button",
-        initialWidth: 120,
+        initialWidth: 85,
         typeAttributes: {
           label: { fieldName: "runLabel" },
           name: "run",
           variant: "neutral",
           disabled: { fieldName: "runDisabled" },
-          title: this.i18n.testRunRunTitle,
+          title: this.i18n.externalTestRunTitle,
         },
       },
     ];
     if (this.canEdit) {
       columns.push({
         type: "action",
+        initialWidth: 50,
         typeAttributes: {
           rowActions: (row, doneCallback) => {
             doneCallback(
@@ -224,7 +250,7 @@ export default class TestRuns extends SharedMixin(LightningElement) {
                   ]
                 : [
                     {
-                      label: this.i18n.testRunNotEditableHere,
+                      label: this.i18n.externalTestNotEditableHere,
                       name: "none",
                       disabled: true,
                     },
@@ -234,35 +260,36 @@ export default class TestRuns extends SharedMixin(LightningElement) {
         },
       });
     }
-    return columns;
+    return withoutHeaderActions(columns);
   }
 
   get failedTestColumns() {
-    return [
+    return withoutHeaderActions([
       {
-        label: this.i18n.testRunColumnGate,
+        label: this.i18n.externalTestColumnGate,
         fieldName: "gateLabel",
         type: "text",
         wrapText: true,
-        initialWidth: 200,
+        initialWidth: 170,
       },
       {
-        label: this.i18n.testRunColumnTest,
+        label: this.i18n.externalTestColumnTest,
         fieldName: "name",
         type: "text",
         wrapText: true,
       },
       {
-        label: this.i18n.testRunColumnTicket,
+        label: this.i18n.externalTestColumnTicket,
         fieldName: "ticket",
         type: "text",
-        initialWidth: 130,
+        wrapText: true,
+        initialWidth: 140,
       },
       {
-        label: this.i18n.testRunColumnStatus,
+        label: this.i18n.externalTestColumnStatus,
         fieldName: "statusLabel",
         type: "statusPill",
-        initialWidth: 130,
+        initialWidth: 100,
         typeAttributes: {
           label: { fieldName: "statusLabel" },
           pillClass: { fieldName: "statusPillClass" },
@@ -270,12 +297,12 @@ export default class TestRuns extends SharedMixin(LightningElement) {
         },
       },
       {
-        label: this.i18n.testRunColumnMessage,
+        label: this.i18n.externalTestColumnMessage,
         fieldName: "message",
         type: "text",
         wrapText: true,
       },
-    ];
+    ]);
   }
 
   // Ids of every gate of the Pull Request, whatever its level: an id is unique across all of them
@@ -323,6 +350,10 @@ export default class TestRuns extends SharedMixin(LightningElement) {
     this.dispatchEvent(new CustomEvent("savegate", { detail: event.detail }));
   }
 
+  handleDeclareProviders() {
+    this.dispatchEvent(new CustomEvent("declareproviders"));
+  }
+
   handleEditorClose() {
     this.showEditor = false;
     this.saving = false;
@@ -334,4 +365,15 @@ export default class TestRuns extends SharedMixin(LightningElement) {
     this.saveError = "";
     this.showEditor = true;
   }
+}
+
+// The tables of the tab use column-widths-mode="fixed": the columns without a width (the result
+// of a gate, the test and the message of a failed test) share what the others leave. The menus of
+// the headers (wrap or clip the text) are left out: they took the room of the labels
+function withoutHeaderActions(columns) {
+  return columns.map((column) =>
+    column.type === "action" || column.type === "button"
+      ? column
+      : { ...column, hideDefaultActions: true },
+  );
 }

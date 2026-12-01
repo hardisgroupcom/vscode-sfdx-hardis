@@ -123,6 +123,12 @@
     display: block;
 }
 
+/* Icons of the test tools of the project, next to the provider icons */
+.pipeline-test-providers {
+    display: inline-flex;
+    align-items: center;
+}
+
 /* The header actions are wide (provider icons, the toggle, the settings
    buttons): the title and subtitle give way first, down to 16rem, before the
    actions row (.hardis-page-head-actions, which wraps) has to wrap. A modifier

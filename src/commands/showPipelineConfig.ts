@@ -19,6 +19,10 @@ import {
 } from "../utils/customFunctionsUtils";
 import { t } from "../i18n/i18n";
 import { readSfdxHardisConfig } from "../utils/sfdx-hardis-config-utils";
+import {
+  forgetExternalTestProviderStatuses,
+  loadExternalTestProviderStatuses,
+} from "../utils/pipeline/externalTestUtils";
 
 export function registerShowPipelineConfig(commands: Commands) {
   const disposable = vscode.commands.registerCommand(
@@ -139,6 +143,9 @@ export function registerShowPipelineConfig(commands: Commands) {
         if (type === "saveSfdxHardisConfig") {
           try {
             await sfdxHardisConfigHelper.saveConfigFromEditor(data);
+            // The test tools declared may have changed: their connection is checked again, at
+            // once when the panel shows them (after the save, so with what was just written)
+            forgetExternalTestProviderStatuses();
             vscode.window.showInformationMessage(
               "Configuration saved successfully.",
             );
@@ -146,6 +153,14 @@ export function registerShowPipelineConfig(commands: Commands) {
             vscode.window.showErrorMessage(
               "Error saving configuration: " + error.message,
             );
+          }
+          if (data?.reloadExternalTestProviders === true) {
+            void loadExternalTestProviderStatuses({}, (answer) => {
+              panel.sendMessage({
+                type: "returnExternalTestProviderStatuses",
+                data: answer,
+              });
+            });
           }
         } else if (type === "loadPipelineConfig") {
           // Handle request to load config for different branch
@@ -217,6 +232,18 @@ export function registerShowPipelineConfig(commands: Commands) {
           }
         } else if (type === "refreshCustomFunctions") {
           await readCatalog("customFunctionsRefreshed", true);
+        }
+        // External tests tab: whether each test tool of the project is connected
+        else if (type === "loadExternalTestProviderStatuses") {
+          await loadExternalTestProviderStatuses(
+            { force: data?.force === true },
+            (answer) => {
+              panel.sendMessage({
+                type: "returnExternalTestProviderStatuses",
+                data: answer,
+              });
+            },
+          );
         } else {
           // Lazy-loaded lists of the deployment action editor
           await handleDeploymentActionPickerMessage(panel, type, data);

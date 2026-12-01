@@ -16,7 +16,10 @@ import {
 } from "./gitFileReader";
 import { isMergedPullRequest } from "./pipeline/promotionBranchUtils";
 import { getCurrentGitBranch } from "./pipeline/sfdxHardisConfig";
-import { TEST_RUN_GATE_LIST_KEYS, TestRunWhen } from "./pipeline/testRunUtils";
+import {
+  EXTERNAL_TEST_GATE_LIST_KEYS,
+  ExternalTestWhen,
+} from "./pipeline/externalTestUtils";
 
 /** Action types implemented by sfdx-hardis itself. A project custom function id is also valid. */
 export type BuiltInActionType =
@@ -145,7 +148,7 @@ export async function completePullRequestsWithActions(
   for (const pr of pullRequests) {
     pr.deploymentActionsSource = "workingTree";
     delete pr.deploymentActionsBranch;
-    delete pr.declaresTestRunGates;
+    delete pr.declaresExternalTestGates;
     pr.deploymentActions = await listPrePostCommandsForPullRequest(pr, root);
     pr.deploymentApexTestClasses =
       await getDeploymentApexTestClassesForPullRequest(pr, root);
@@ -282,7 +285,9 @@ function parsePrActionsFile(
   if (!prConfigParsed) {
     return { commands, testClasses: [] };
   }
-  pr.declaresTestRunGates = Object.values(TEST_RUN_GATE_LIST_KEYS).some(
+  pr.declaresExternalTestGates = Object.values(
+    EXTERNAL_TEST_GATE_LIST_KEYS,
+  ).some(
     (key) =>
       Array.isArray(prConfigParsed[key]) && prConfigParsed[key].length > 0,
   );
@@ -535,13 +540,13 @@ export async function saveDeploymentApexTestClasses(
   });
 }
 
-/** A test run gate the actions file of a Pull Request cannot take, with the i18n key of why */
-export class TestRunGateSaveError extends Error {
+/** An external test the actions file of a Pull Request cannot take, with the i18n key of why */
+export class ExternalTestGateSaveError extends Error {
   constructor(
     public readonly i18nKey:
-      | "testRunGateIdRequired"
-      | "testRunGateProviderRequired"
-      | "testRunGateDuplicateId",
+      | "externalTestGateIdRequired"
+      | "externalTestGateProviderRequired"
+      | "externalTestGateDuplicateId",
     public readonly gateId: string,
   ) {
     super(i18nKey);
@@ -549,33 +554,36 @@ export class TestRunGateSaveError extends Error {
 }
 
 /**
- * Add or change a test run gate in the actions file of a Pull Request (testRunsPreDeploy or
- * testRunsPostDeploy), every other key of the file staying as it was. `original` is the gate as
+ * Add or change an external test in the actions file of a Pull Request (externalTestsPreDeploy or
+ * externalTestsPostDeploy), every other key of the file staying as it was. `original` is the gate as
  * it was before the edit: it is replaced where it was, or moved when its phase changed.
  * An id already used by another gate of the file is refused, and nothing is written.
  */
-export async function saveTestRunGate(
+export async function saveExternalTestGate(
   prNumber: number,
-  when: TestRunWhen,
+  when: ExternalTestWhen,
   gate: any,
-  original?: { id?: string; when?: TestRunWhen } | null,
+  original?: { id?: string; when?: ExternalTestWhen } | null,
   // Injectable for unit tests, which cannot rely on a real VS Code workspace
   workspaceRootOverride?: string,
 ): Promise<string> {
-  const toSave = normalizeTestRunGateToSave(gate, when);
+  const toSave = normalizeExternalTestGateToSave(gate, when);
   if (!toSave.id) {
-    throw new TestRunGateSaveError("testRunGateIdRequired", "");
+    throw new ExternalTestGateSaveError("externalTestGateIdRequired", "");
   }
   if (!toSave.provider) {
-    throw new TestRunGateSaveError("testRunGateProviderRequired", toSave.id);
+    throw new ExternalTestGateSaveError(
+      "externalTestGateProviderRequired",
+      toSave.id,
+    );
   }
-  const targetKey = TEST_RUN_GATE_LIST_KEYS[when];
+  const targetKey = EXTERNAL_TEST_GATE_LIST_KEYS[when];
   return await updatePrConfigFile(
     prNumber,
     (prConfigParsed) => {
       let index = -1;
       const originalKey = original?.when
-        ? TEST_RUN_GATE_LIST_KEYS[original.when]
+        ? EXTERNAL_TEST_GATE_LIST_KEYS[original.when]
         : null;
       if (original?.id && originalKey) {
         const source = gateList(prConfigParsed, originalKey);
@@ -589,15 +597,15 @@ export async function saveTestRunGate(
           setGateList(prConfigParsed, originalKey, source);
         }
       }
-      for (const key of Object.values(TEST_RUN_GATE_LIST_KEYS)) {
+      for (const key of Object.values(EXTERNAL_TEST_GATE_LIST_KEYS)) {
         gateList(prConfigParsed, key).forEach(
           (candidate: any, candidateIndex: number) => {
             if (
               candidate?.id === toSave.id &&
               !(key === targetKey && candidateIndex === index)
             ) {
-              throw new TestRunGateSaveError(
-                "testRunGateDuplicateId",
+              throw new ExternalTestGateSaveError(
+                "externalTestGateDuplicateId",
                 toSave.id,
               );
             }
@@ -617,11 +625,11 @@ export async function saveTestRunGate(
 }
 
 /**
- * Ids of the test run gates written in the actions file of a Pull Request, in the checked out
+ * Ids of the external tests written in the actions file of a Pull Request, in the checked out
  * branch: the only gates the extension can change. A gate of the Pull Request declared in its
  * description is not there.
  */
-export async function listTestRunGateIdsOfPullRequestFile(
+export async function listExternalTestGateIdsOfPullRequestFile(
   prNumber: number,
   // Injectable for unit tests, which cannot rely on a real VS Code workspace
   workspaceRootOverride?: string,
@@ -632,7 +640,7 @@ export async function listTestRunGateIdsOfPullRequestFile(
   }
   try {
     const prConfigParsed = await loadPrConfig(prConfigFileName);
-    return Object.values(TEST_RUN_GATE_LIST_KEYS)
+    return Object.values(EXTERNAL_TEST_GATE_LIST_KEYS)
       .flatMap((key) => gateList(prConfigParsed, key))
       .map((gate: any) => String(gate?.id || ""))
       .filter((id) => id.length > 0);
@@ -641,10 +649,10 @@ export async function listTestRunGateIdsOfPullRequestFile(
   }
 }
 
-/** Remove a test run gate from the actions file of a Pull Request. Null when it was not there */
-export async function deleteTestRunGate(
+/** Remove an external test from the actions file of a Pull Request. Null when it was not there */
+export async function deleteExternalTestGate(
   prNumber: number,
-  when: TestRunWhen,
+  when: ExternalTestWhen,
   gateId: string,
   // Injectable for unit tests, which cannot rely on a real VS Code workspace
   workspaceRootOverride?: string,
@@ -653,7 +661,7 @@ export async function deleteTestRunGate(
   if (!fs.existsSync(prConfigFileName)) {
     return null;
   }
-  const key = TEST_RUN_GATE_LIST_KEYS[when];
+  const key = EXTERNAL_TEST_GATE_LIST_KEYS[when];
   const list = gateList(await loadPrConfig(prConfigFileName), key);
   if (!list.some((candidate: any) => candidate?.id === gateId)) {
     return null;
@@ -678,19 +686,19 @@ export async function deleteTestRunGate(
  * order, without empty values nor false booleans (their default). A post-deployment gate has no
  * mode (it always starts its tests), and none of the properties of a gate that waits or blocks.
  */
-export function normalizeTestRunGateToSave(
+export function normalizeExternalTestGateToSave(
   gate: any,
-  when: TestRunWhen,
+  when: ExternalTestWhen,
 ): Record<string, any> {
   const saved: Record<string, any> = {};
-  for (const key of TEST_RUN_GATE_PROPERTIES) {
+  for (const key of EXTERNAL_TEST_GATE_PROPERTIES) {
     if (
       when === "post-deploy" &&
-      TEST_RUN_GATE_PRE_DEPLOY_ONLY_PROPERTIES.includes(key)
+      EXTERNAL_TEST_GATE_PRE_DEPLOY_ONLY_PROPERTIES.includes(key)
     ) {
       continue;
     }
-    const value = normalizeTestRunGateValue(key, gate?.[key]);
+    const value = normalizeExternalTestGateValue(key, gate?.[key]);
     if (value !== undefined) {
       saved[key] = value;
     }
@@ -1013,7 +1021,7 @@ async function findPackageDirectoriesFiles(
 
 /**
  * Load the actions file of a Pull Request, let `mutate` change it, and write it back. Every key
- * `mutate` does not touch (deployment actions, test classes, test run gates...) is kept as it was.
+ * `mutate` does not touch (deployment actions, test classes, external tests...) is kept as it was.
  * Nothing is written when `mutate` throws.
  */
 async function updatePrConfigFile(
@@ -1029,8 +1037,8 @@ async function updatePrConfigFile(
   return prConfigFileName;
 }
 
-/** Properties of a test run gate, in the order of the sfdx-hardis schema */
-const TEST_RUN_GATE_PROPERTIES = [
+/** Properties of an external test, in the order of the sfdx-hardis schema */
+const EXTERNAL_TEST_GATE_PROPERTIES = [
   "id",
   "label",
   "provider",
@@ -1039,7 +1047,7 @@ const TEST_RUN_GATE_PROPERTIES = [
   "tickets",
   "suites",
   "environment",
-  "testUsername",
+  "externalTestUsername",
   "maxAgeDays",
   "timeoutMinutes",
   "allowFailure",
@@ -1049,9 +1057,9 @@ const TEST_RUN_GATE_PROPERTIES = [
   "excludeTargetBranches",
   "parameters",
 ];
-const TEST_RUN_GATE_INTEGER_PROPERTIES = ["maxAgeDays", "timeoutMinutes"];
+const EXTERNAL_TEST_GATE_INTEGER_PROPERTIES = ["maxAgeDays", "timeoutMinutes"];
 // Not in the schema of a post-deployment gate, which accepts no other property
-const TEST_RUN_GATE_PRE_DEPLOY_ONLY_PROPERTIES = [
+const EXTERNAL_TEST_GATE_PRE_DEPLOY_ONLY_PROPERTIES = [
   "mode",
   "maxAgeDays",
   "timeoutMinutes",
@@ -1061,8 +1069,8 @@ const TEST_RUN_GATE_PRE_DEPLOY_ONLY_PROPERTIES = [
 ];
 
 // The value to write, undefined when the property is left out
-function normalizeTestRunGateValue(key: string, raw: any): any {
-  if (TEST_RUN_GATE_INTEGER_PROPERTIES.includes(key)) {
+function normalizeExternalTestGateValue(key: string, raw: any): any {
+  if (EXTERNAL_TEST_GATE_INTEGER_PROPERTIES.includes(key)) {
     const number = raw === "" || raw === null ? NaN : Number(raw);
     return Number.isInteger(number) && number >= 1 ? number : undefined;
   }

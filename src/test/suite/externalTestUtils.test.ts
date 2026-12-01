@@ -8,46 +8,54 @@ import {
   readModuleFile,
 } from "./lwcSourceUtils";
 import {
-  buildTestRunCheckCommand,
-  buildTestRunListCommand,
-  buildTestRunRunCommand,
-  configTextDeclaresTestRunGates,
-  projectDeclaresTestRunGates,
-  SAFE_TEST_RUN_GATE_ID,
-} from "../../utils/pipeline/testRunUtils";
+  buildExternalTestCheckCommand,
+  buildExternalTestListCommand,
+  buildExternalTestProvidersCheckCommand,
+  buildExternalTestRunCommand,
+  configTextDeclaresExternalTestGates,
+  declaredExternalTestProvidersOf,
+  projectDeclaresExternalTestGates,
+  SAFE_EXTERNAL_TEST_GATE_ID,
+} from "../../utils/pipeline/externalTestUtils";
 import { SfdxHardisConfigHelper } from "../../utils/pipeline/sfdxHardisConfigHelper";
 
 /**
- * Tests of the test run gates in the DevOps Pipeline and Pipeline Settings (sfdx-hardis
- * testRunsPreDeploy / testRunsPostDeploy): the rows of the Test runs tab and the statuses built
- * from the JSON of sf hardis:project:test-run:list / check, the form of the gate editor, and the
+ * Tests of the external tests in the DevOps Pipeline and Pipeline Settings (sfdx-hardis
+ * externalTestsPreDeploy / externalTestsPostDeploy): the rows of the External tests tab and the statuses built
+ * from the JSON of sf hardis:project:external-test:list / check, the form of the gate editor, and the
  * command lines and shortcuts of the extension host.
  *
- * s/testRunUtils holds no LWC import, so the whole module is run for real: its exports are turned
+ * s/externalTestUtils holds no LWC import, so the whole module is run for real: its exports are turned
  * into plain declarations and returned by a function built from its source.
  */
 
 const EXPORTED = [
-  "testRunStatusPillClass",
-  "testRunStatusLabel",
+  "externalTestStatusPillClass",
+  "externalTestStatusLabel",
   "listedGates",
-  "buildTestRunGateRows",
-  "buildTestRunFailedTestRows",
-  "describeTestRunResult",
+  "buildExternalTestGateRows",
+  "buildExternalTestFailedTestRows",
+  "describeExternalTestResult",
   "describeGateTests",
-  "testRunBadgeOfPullRequest",
-  "testRunBadgeOfBranch",
+  "externalTestBadgeOfPullRequest",
+  "externalTestBadgeOfBranch",
   "buildGateFormFields",
   "gateFormValues",
   "gateFromFormValues",
-  "SAFE_TEST_RUN_GATE_ID",
+  "withDeclaredExternalTestProviders",
+  "declaredExternalTestProviderKeys",
+  "externalTestProviderSettingApplies",
+  "cleanExternalTestProviderEntry",
+  "buildExternalTestProviderRows",
+  "externalTestProviderNotes",
+  "SAFE_EXTERNAL_TEST_GATE_ID",
 ];
 
-function loadTestRunUtils(): any {
-  const source = readModuleFile("testRunUtils", "testRunUtils.js").replace(
-    /^export /gm,
-    "",
-  );
+function loadExternalTestUtils(): any {
+  const source = readModuleFile(
+    "externalTestUtils",
+    "externalTestUtils.js",
+  ).replace(/^export /gm, "");
   return new Function(`${source}\nreturn { ${EXPORTED.join(", ")} };`)();
 }
 
@@ -63,7 +71,7 @@ function translate(key: string, vars?: Record<string, any>): string {
   return value;
 }
 
-// What sf hardis:project:test-run:list --pr 123 --json returns
+// What sf hardis:project:external-test:list --pr 123 --json returns
 const LIST = {
   preDeploy: [
     {
@@ -97,7 +105,7 @@ const LIST = {
   ],
 };
 
-// What sf hardis:project:test-run:check --pr 123 --json returns
+// What sf hardis:project:external-test:check --pr 123 --json returns
 const CHECK = {
   preDeploy: [
     {
@@ -142,7 +150,7 @@ const CHECK = {
       runs: [],
       ticketsWithoutTests: [],
       skippedCode: "skip-keyword",
-      skippedReason: "SKIP_TEST_RUN:pr-123-regression in the description",
+      skippedReason: "SKIP_EXTERNAL_TEST:pr-123-regression in the description",
     },
   ],
   postDeploy: [
@@ -166,12 +174,12 @@ const CHECK = {
   blocking: 1,
 };
 
-suite("Test run gates", () => {
-  const utils = loadTestRunUtils();
+suite("External tests", () => {
+  const utils = loadExternalTestUtils();
 
-  suite("Test runs tab", () => {
+  suite("External tests tab", () => {
     test("one row per gate, completed by its result", () => {
-      const rows = utils.buildTestRunGateRows(LIST, CHECK, translate, {
+      const rows = utils.buildExternalTestGateRows(LIST, CHECK, translate, {
         canEdit: true,
       });
       assert.deepStrictEqual(
@@ -200,7 +208,7 @@ suite("Test run gates", () => {
       // Only the gates written in the file of the Pull Request are changed from the tab
       assert.strictEqual(blocking.canEdit, false);
       assert.strictEqual(
-        utils.buildTestRunGateRows(
+        utils.buildExternalTestGateRows(
           { preDeploy: [{ ...LIST.preDeploy[1], editable: false }] },
           null,
           translate,
@@ -213,7 +221,7 @@ suite("Test run gates", () => {
       assert.strictEqual(skipped.originLabel, "Pull Request #123");
       assert.strictEqual(
         skipped.summary,
-        "SKIP_TEST_RUN:pr-123-regression in the description",
+        "SKIP_EXTERNAL_TEST:pr-123-regression in the description",
       );
       assert.strictEqual(started.statusLabel, "Started");
       assert.strictEqual(started.whenLabel, "After deployment");
@@ -229,18 +237,23 @@ suite("Test run gates", () => {
     });
 
     test("says the results are being read, or were not read", () => {
-      const checking = utils.buildTestRunGateRows(LIST, null, translate, {
+      const checking = utils.buildExternalTestGateRows(LIST, null, translate, {
         checking: true,
       });
       assert.ok(checking.every((row: any) => row.statusLabel === "Checking"));
-      const notChecked = utils.buildTestRunGateRows(LIST, null, translate, {});
+      const notChecked = utils.buildExternalTestGateRows(
+        LIST,
+        null,
+        translate,
+        {},
+      );
       assert.ok(
         notChecked.every((row: any) => row.statusLabel === "Not checked"),
       );
     });
 
     test("a gate started from the tab cannot be started twice", () => {
-      const rows = utils.buildTestRunGateRows(LIST, CHECK, translate, {
+      const rows = utils.buildExternalTestGateRows(LIST, CHECK, translate, {
         runningGateIds: ["e2e-tickets"],
       });
       assert.strictEqual(rows[0].runDisabled, true);
@@ -248,7 +261,7 @@ suite("Test run gates", () => {
     });
 
     test("lists the tests that did not pass, and the tickets without tests", () => {
-      const rows = utils.buildTestRunFailedTestRows(CHECK, translate);
+      const rows = utils.buildExternalTestFailedTestRows(CHECK, translate);
       assert.deepStrictEqual(
         rows.map((row: any) => [row.name, row.ticket, row.statusLabel]),
         [
@@ -278,7 +291,7 @@ suite("Test run gates", () => {
 
   suite("DevOps Pipeline statuses", () => {
     test("a Pull Request with a blocking gate is blocking", () => {
-      const badge = utils.testRunBadgeOfPullRequest(CHECK, translate);
+      const badge = utils.externalTestBadgeOfPullRequest(CHECK, translate);
       assert.strictEqual(badge.code, "blocking");
       assert.strictEqual(badge.label, "Tests blocking");
       assert.strictEqual(badge.pillClass, "hardis-pill hardis-status-failed");
@@ -287,7 +300,7 @@ suite("Test run gates", () => {
 
     test("not passed, started, passed, or nothing to say", () => {
       const of = (statuses: string[]) =>
-        utils.testRunBadgeOfPullRequest(
+        utils.externalTestBadgeOfPullRequest(
           {
             preDeploy: statuses.map((status) => ({ status, blocking: false })),
             postDeploy: [],
@@ -306,14 +319,17 @@ suite("Test run gates", () => {
 
     test("a branch shows the results read on its org", () => {
       assert.strictEqual(
-        utils.testRunBadgeOfBranch(
+        utils.externalTestBadgeOfBranch(
           { results: [{ status: "passed" }], blocking: 0 },
           translate,
         ).label,
         "Tests passed",
       );
       assert.strictEqual(
-        utils.testRunBadgeOfBranch({ results: [], blocking: 0 }, translate),
+        utils.externalTestBadgeOfBranch(
+          { results: [], blocking: 0 },
+          translate,
+        ),
         null,
       );
     });
@@ -396,12 +412,58 @@ suite("Test run gates", () => {
       assert.deepStrictEqual(
         errors.map((error: any) => [error.key, error.i18nKey]),
         [
-          ["provider", "testRunGateRequiredField"],
-          ["maxAgeDays", "testRunGateInvalidNumber"],
-          ["parameters", "testRunGateInvalidParameters"],
-          ["id", "testRunGateDuplicateId"],
+          ["provider", "externalTestGateRequiredField"],
+          ["maxAgeDays", "externalTestGateInvalidNumber"],
+          ["parameters", "externalTestGateInvalidParameters"],
+          ["id", "externalTestGateDuplicateId"],
         ],
       );
+    });
+
+    test("only offers the test tools the project declares", () => {
+      const fields = utils.buildGateFormFields(
+        schemaItem,
+        utils.gateFormValues(schemaItem, null),
+      );
+      const providerOf = (list: any[]) =>
+        list.find((field: any) => field.key === "provider");
+      // sfdx-hardis did not say (older version): every tool stays offered
+      assert.strictEqual(
+        utils.withDeclaredExternalTestProviders(fields, null, translate),
+        fields,
+      );
+      const declared = providerOf(
+        utils.withDeclaredExternalTestProviders(fields, ["generic"], translate),
+      );
+      assert.deepStrictEqual(
+        declared.options.map((option: any) => option.value),
+        ["generic"],
+      );
+      assert.strictEqual(declared.noProviderDeclared, false);
+      // The tool of the gate being edited stays, marked as not declared
+      const edited = providerOf(
+        utils.withDeclaredExternalTestProviders(
+          utils.buildGateFormFields(
+            schemaItem,
+            utils.gateFormValues(schemaItem, { id: "a", provider: "testzeus" }),
+          ),
+          ["generic"],
+          translate,
+        ),
+      );
+      assert.deepStrictEqual(
+        edited.options.map((option: any) => [option.value, option.label]),
+        [
+          ["generic", "Generic command"],
+          ["testzeus", "TestZeus (not declared)"],
+        ],
+      );
+      // None declared: a note pointing to the declaration instead of an empty choice
+      const none = providerOf(
+        utils.withDeclaredExternalTestProviders(fields, [], translate),
+      );
+      assert.strictEqual(none.isEnum, false);
+      assert.strictEqual(none.noProviderDeclared, true);
     });
 
     test("refuses an id the Run button could not pass on a command line", () => {
@@ -411,17 +473,175 @@ suite("Test run gates", () => {
       });
       assert.deepStrictEqual(
         errors.map((error: any) => [error.key, error.i18nKey]),
-        [["id", "testRunGateInvalidId"]],
+        [["id", "externalTestGateInvalidId"]],
       );
-      const [row] = utils.buildTestRunGateRows(
+      const [row] = utils.buildExternalTestGateRows(
         { preDeploy: [{ id: "e2e tickets", provider: "testzeus" }] },
         null,
         translate,
       );
       assert.strictEqual(row.runDisabled, true);
       assert.strictEqual(
-        utils.SAFE_TEST_RUN_GATE_ID.source,
-        SAFE_TEST_RUN_GATE_ID.source,
+        utils.SAFE_EXTERNAL_TEST_GATE_ID.source,
+        SAFE_EXTERNAL_TEST_GATE_ID.source,
+      );
+    });
+  });
+
+  suite("test tools", () => {
+    test("reads the declared tools the way sfdx-hardis does", () => {
+      assert.deepStrictEqual(
+        utils.declaredExternalTestProviderKeys([
+          { provider: "TestZeus" },
+          { provider: " generic " },
+          { provider: "" },
+          null,
+          { provider: "testzeus", baseUrl: "https://api.example.com" },
+        ]),
+        ["testzeus", "generic"],
+      );
+      assert.deepStrictEqual(
+        utils.declaredExternalTestProviderKeys(undefined),
+        [],
+      );
+    });
+
+    test("keeps only the settings the chosen tool reads", () => {
+      assert.ok(utils.externalTestProviderSettingApplies("testzeus", "appUrl"));
+      assert.ok(!utils.externalTestProviderSettingApplies("xray", "appUrl"));
+      assert.ok(utils.externalTestProviderSettingApplies("xray", "region"));
+      assert.ok(!utils.externalTestProviderSettingApplies("", "region"));
+      assert.deepStrictEqual(
+        utils.cleanExternalTestProviderEntry({
+          provider: "xray",
+          baseUrl: "https://left.from.testzeus",
+          appUrl: "",
+          region: " eu ",
+        }),
+        { provider: "xray", region: "eu" },
+      );
+    });
+
+    test("shows each declared tool with its connection", () => {
+      const declared = [
+        { provider: "testzeus", appUrl: "https://app.example.com" },
+        { provider: "generic" },
+        { provider: "xray" },
+      ];
+      const options = {
+        labels: {
+          testzeus: "TestZeus",
+          generic: "Generic command",
+          xray: "Xray",
+        },
+        settingTitles: { appUrl: "Application URL" },
+      };
+      const checking = utils.buildExternalTestProviderRows(
+        declared,
+        null,
+        translate,
+        { ...options, checking: true },
+      );
+      assert.deepStrictEqual(
+        checking.map((row: any) => [row.label, row.state, row.statusPillClass]),
+        [
+          ["TestZeus", "checking", "hardis-pill hardis-status-running"],
+          ["Generic command", "checking", "hardis-pill hardis-status-running"],
+          ["Xray", "checking", "hardis-pill hardis-status-running"],
+        ],
+      );
+      assert.strictEqual(
+        checking[0].settings,
+        "Application URL: https://app.example.com",
+      );
+      // The answer of sf hardis:project:connection:check --type external-tests
+      const rows = utils.buildExternalTestProviderRows(
+        declared,
+        [
+          {
+            type: "external-tests",
+            provider: "testzeus",
+            label: "TestZeus",
+            connected: false,
+            detail: "Missing TESTZEUS_TOKEN",
+          },
+          {
+            type: "external-tests",
+            provider: "generic",
+            label: "Generic command",
+            connected: true,
+            detail: null,
+          },
+        ],
+        translate,
+        options,
+      );
+      assert.deepStrictEqual(
+        rows.map((row: any) => [row.state, row.statusLabel, row.detail]),
+        [
+          ["notConnected", "Not connected", "Missing TESTZEUS_TOKEN"],
+          ["connected", "Connected", ""],
+          // Declared after the check (not saved yet): not checked
+          ["notChecked", "Not checked", ""],
+        ],
+      );
+      assert.strictEqual(
+        rows[0].tooltip,
+        "TestZeus: not connected: Missing TESTZEUS_TOKEN",
+      );
+      assert.strictEqual(rows[1].tooltip, "Generic command: connected");
+      assert.strictEqual(rows[1].connected, true);
+    });
+
+    test("says once per tool why its gates are in error", () => {
+      const gate = (
+        id: string,
+        provider: string,
+        errorCode: string,
+        message = "",
+      ) => ({
+        id,
+        provider,
+        providerLabel: provider === "testzeus" ? "TestZeus" : provider,
+        status: "error",
+        errorCode,
+        message,
+      });
+      const notes = utils.externalTestProviderNotes(
+        {
+          preDeploy: [
+            gate(
+              "a",
+              "testzeus",
+              "provider-not-connected",
+              "TestZeus is not connected: Missing TESTZEUS_TOKEN",
+            ),
+            gate(
+              "b",
+              "testzeus",
+              "provider-not-connected",
+              "TestZeus is not connected: Missing TESTZEUS_TOKEN",
+            ),
+            gate("c", "xray", "provider-not-declared"),
+            gate("d", "generic", "invalid-definition", "bad"),
+          ],
+          postDeploy: [gate("e", "xray", "provider-not-declared")],
+        },
+        translate,
+      );
+      assert.deepStrictEqual(
+        notes.map((note: any) => [note.notDeclared, note.text]),
+        [
+          [false, "TestZeus is not connected: Missing TESTZEUS_TOKEN"],
+          [
+            true,
+            translate("externalTestProviderNotDeclaredNote", { label: "xray" }),
+          ],
+        ],
+      );
+      assert.deepStrictEqual(
+        utils.externalTestProviderNotes(null, translate),
+        [],
       );
     });
   });
@@ -429,24 +649,54 @@ suite("Test run gates", () => {
   suite("extension host", () => {
     test("builds the command lines of sfdx-hardis", () => {
       assert.strictEqual(
-        buildTestRunListCommand(123),
-        "sf hardis:project:test-run:list --pr 123 --agent --skipauth",
+        buildExternalTestListCommand(123),
+        "sf hardis:project:external-test:list --pr 123 --agent --skipauth",
       );
       assert.strictEqual(
-        buildTestRunCheckCommand({ prNumber: 123 }),
-        "sf hardis:project:test-run:check --pr 123 --agent --skipauth",
+        buildExternalTestCheckCommand({ prNumber: 123 }),
+        "sf hardis:project:external-test:check --pr 123 --agent --skipauth",
       );
       assert.strictEqual(
-        buildTestRunCheckCommand({ branch: "uat" }),
-        "sf hardis:project:test-run:check --branch uat --agent --skipauth",
+        buildExternalTestCheckCommand({ branch: "uat" }),
+        "sf hardis:project:external-test:check --branch uat --agent --skipauth",
       );
       assert.strictEqual(
-        buildTestRunRunCommand(123, "e2e-tickets"),
-        "sf hardis:project:test-run:run --pr 123 --gate e2e-tickets",
+        buildExternalTestRunCommand(123, "e2e-tickets"),
+        "sf hardis:project:external-test:run --pr 123 --id e2e-tickets",
       );
-      assert.ok(SAFE_TEST_RUN_GATE_ID.test("pr-123.regression"));
-      assert.ok(!SAFE_TEST_RUN_GATE_ID.test("x; rm -rf"));
-      assert.ok(!SAFE_TEST_RUN_GATE_ID.test('x"'));
+      assert.ok(SAFE_EXTERNAL_TEST_GATE_ID.test("pr-123.regression"));
+      assert.ok(!SAFE_EXTERNAL_TEST_GATE_ID.test("x; rm -rf"));
+      assert.ok(!SAFE_EXTERNAL_TEST_GATE_ID.test('x"'));
+      assert.strictEqual(
+        buildExternalTestProvidersCheckCommand(),
+        "sf hardis:project:connection:check --type external-tests --agent --skipauth",
+      );
+    });
+
+    test("reads the test tools of the project config like sfdx-hardis", () => {
+      assert.deepStrictEqual(
+        declaredExternalTestProvidersOf(
+          {
+            externalTestProviders: [
+              { provider: "TestZeus", appUrl: "https://app.example.com" },
+              { provider: "" },
+              { baseUrl: "https://nothing" },
+              { provider: "custom" },
+            ],
+          },
+          { testzeus: "TestZeus" },
+        ),
+        [
+          {
+            provider: "testzeus",
+            appUrl: "https://app.example.com",
+            label: "TestZeus",
+          },
+          { provider: "custom", label: "custom" },
+        ],
+      );
+      assert.deepStrictEqual(declaredExternalTestProvidersOf({}), []);
+      assert.deepStrictEqual(declaredExternalTestProvidersOf(null), []);
     });
 
     test("never starts sfdx-hardis in a project that declares no gate", async () => {
@@ -461,31 +711,38 @@ suite("Test run gates", () => {
           path.join(root, "config", ".sfdx-hardis.yml"),
           "projectName: demo\ncommandsPreDeploy: []\n",
         );
-        assert.strictEqual(await projectDeclaresTestRunGates(root), false);
+        assert.strictEqual(await projectDeclaresExternalTestGates(root), false);
         fs.writeFileSync(
           path.join(root, "config", "branches", ".sfdx-hardis.uat.yml"),
-          "testRunEnvironment: uat_env\ntestRunsPostDeploy:\n  - id: e2e\n    provider: testzeus\n",
+          "externalTestEnvironment: uat_env\nexternalTestsPostDeploy:\n  - id: e2e\n    provider: testzeus\n",
         );
-        assert.strictEqual(await projectDeclaresTestRunGates(root), true);
+        assert.strictEqual(await projectDeclaresExternalTestGates(root), true);
       } finally {
         fs.rmSync(root, { recursive: true, force: true });
       }
       assert.ok(
-        configTextDeclaresTestRunGates("testRunsPreDeploy:\n  - id: a"),
+        configTextDeclaresExternalTestGates(
+          "externalTestsPreDeploy:\n  - id: a",
+        ),
       );
-      assert.ok(!configTextDeclaresTestRunGates("# testRunsPreDeployX"));
-      assert.ok(!configTextDeclaresTestRunGates("testRunEnvironment: uat"));
+      assert.ok(
+        !configTextDeclaresExternalTestGates("# externalTestsPreDeployX"),
+      );
+      assert.ok(
+        !configTextDeclaresExternalTestGates("externalTestEnvironment: uat"),
+      );
     });
 
-    test("Pipeline Settings groups the test run settings in their own tab", () => {
+    test("Pipeline Settings groups the external test settings in their own tab", () => {
       const section = SfdxHardisConfigHelper.SECTIONS.find(
-        (candidate) => candidate.label === "testRunsSection",
+        (candidate) => candidate.label === "externalTestsSection",
       );
       assert.deepStrictEqual(section?.keys, [
-        "testRunsPreDeploy",
-        "testRunsPostDeploy",
-        "testUsername",
-        "testRunEnvironment",
+        "externalTestProviders",
+        "externalTestsPreDeploy",
+        "externalTestsPostDeploy",
+        "externalTestUsername",
+        "externalTestEnvironment",
       ]);
       const scopes = Object.fromEntries(
         SfdxHardisConfigHelper.CONFIGURABLE_FIELDS.filter((field) =>
@@ -493,28 +750,33 @@ suite("Test run gates", () => {
         ).map((field) => [field.name, field.scopes]),
       );
       assert.deepStrictEqual(scopes, {
-        testRunsPreDeploy: ["global", "branch"],
-        testRunsPostDeploy: ["global", "branch"],
-        testUsername: ["global", "branch"],
-        testRunEnvironment: ["branch"],
+        // Project config only: a branch config cannot change the test tools
+        externalTestProviders: ["global"],
+        externalTestsPreDeploy: ["global", "branch"],
+        externalTestsPostDeploy: ["global", "branch"],
+        externalTestUsername: ["global", "branch"],
+        externalTestEnvironment: ["branch"],
       });
     });
   });
 
   test("every label is translated in the 9 locales", () => {
-    const keys = new Set<string>(["testRunsSection", "testRunGateSaved"]);
+    const keys = new Set<string>([
+      "externalTestsSection",
+      "externalTestGateSaved",
+    ]);
     for (const [module, file] of [
-      ["testRunUtils", "testRunUtils.js"],
-      ["testRuns", "testRuns.js"],
-      ["testRuns", "testRuns.html"],
-      ["testRunGateEditor", "testRunGateEditor.js"],
-      ["testRunGateEditor", "testRunGateEditor.html"],
+      ["externalTestUtils", "externalTestUtils.js"],
+      ["externalTests", "externalTests.js"],
+      ["externalTests", "externalTests.html"],
+      ["externalTestGateEditor", "externalTestGateEditor.js"],
+      ["externalTestGateEditor", "externalTestGateEditor.html"],
     ]) {
       const source = readModuleFile(module, file);
-      for (const match of source.matchAll(/i18n\.(testRun\w+)/g)) {
+      for (const match of source.matchAll(/i18n\.(externalTest\w+)/g)) {
         keys.add(match[1]);
       }
-      for (const match of source.matchAll(/"(testRun\w+)"/g)) {
+      for (const match of source.matchAll(/"(externalTest\w+)"/g)) {
         keys.add(match[1]);
       }
     }

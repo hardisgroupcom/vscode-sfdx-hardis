@@ -181,10 +181,11 @@ export class SfdxHardisConfigHelper {
     { name: "deploymentApexTestClasses", scopes: ["global", "branch"] },
     { name: "enableDeprecatedDeploymentPlan", scopes: ["global"] },
     { name: "testLevel", scopes: ["branch"] },
-    { name: "testRunsPreDeploy", scopes: ["global", "branch"] },
-    { name: "testRunsPostDeploy", scopes: ["global", "branch"] },
-    { name: "testUsername", scopes: ["global", "branch"] },
-    { name: "testRunEnvironment", scopes: ["branch"] },
+    { name: "externalTestProviders", scopes: ["global"] },
+    { name: "externalTestsPreDeploy", scopes: ["global", "branch"] },
+    { name: "externalTestsPostDeploy", scopes: ["global", "branch"] },
+    { name: "externalTestUsername", scopes: ["global", "branch"] },
+    { name: "externalTestEnvironment", scopes: ["branch"] },
     { name: "testCoverageNotBlocking", scopes: ["branch"] },
     { name: "skipCodeCoverage", scopes: ["branch"] },
     { name: "notifTranslateDeploymentMessages", scopes: ["global"] },
@@ -242,14 +243,15 @@ export class SfdxHardisConfigHelper {
       keys: ["commandsPreDeploy", "commandsPostDeploy"],
     },
     {
-      label: "testRunsSection",
+      label: "externalTestsSection",
       description: "",
       iconName: "utility:check",
       keys: [
-        "testRunsPreDeploy",
-        "testRunsPostDeploy",
-        "testUsername",
-        "testRunEnvironment",
+        "externalTestProviders",
+        "externalTestsPreDeploy",
+        "externalTestsPostDeploy",
+        "externalTestUsername",
+        "externalTestEnvironment",
       ],
     },
     {
@@ -484,8 +486,8 @@ export class SfdxHardisConfigHelper {
   }
 
   /**
-   * Schema of one item of a setting holding a list of objects (ex: a test run gate of
-   * testRunsPreDeploy), for an editor outside the Pipeline Settings panel. Null when unknown.
+   * Schema of one item of a setting holding a list of objects (ex: an external test of
+   * externalTestsPreDeploy), for an editor outside the Pipeline Settings panel. Null when unknown.
    */
   static async getArrayItemSchema(key: string): Promise<any | null> {
     await this.loadSchema();

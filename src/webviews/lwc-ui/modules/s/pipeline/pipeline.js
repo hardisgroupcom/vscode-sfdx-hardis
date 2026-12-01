@@ -33,9 +33,10 @@ import {
 } from "s/browserforceHostUtils";
 import { countMarkdownMatches } from "s/markdownUtils";
 import {
-  testRunBadgeOfBranch,
-  testRunBadgeOfPullRequest,
-} from "s/testRunUtils";
+  buildExternalTestProviderRows,
+  externalTestBadgeOfBranch,
+  externalTestBadgeOfPullRequest,
+} from "s/externalTestUtils";
 import {
   firstMatchOf,
   locateMatch,
@@ -61,32 +62,38 @@ const SAFE_BRANCH_NAME = /^[\w./-]+$/;
 const SAFE_RELEASE_TAG = /^[\w.+-]+$/;
 // Org branch under which sfdx-hardis records the actions tried in a developer org
 const DEV_SANDBOXES_BRANCH = "dev-sandboxes";
-// A Pull Request whose description names a gate list may declare test run gates there
-const TEST_RUN_GATES_IN_TEXT = /testRunsP(?:re|ost)Deploy/;
+// A Pull Request whose description names a gate list may declare external tests there
+const EXTERNAL_TEST_GATES_IN_TEXT = /externalTestsP(?:re|ost)Deploy/;
 
 export default class Pipeline extends SharedMixin(LightningElement) {
   @track prButtonInfo;
-  // Test runs tab of a Pull Request (sfdx-hardis test run gates): the gates that apply to it
-  // (test-run:list), the schema of a gate for the editor, and their latest results
-  // (test-run:check). testRunCheckedAt is -1 when the results could not be read.
-  testRunGates = null;
-  testRunSchemas = null;
-  testRunCheck = null;
-  testRunCheckedAt = 0;
-  testRunGatesLoading = false;
-  testRunCheckLoading = false;
+  // External tests tab of a Pull Request (sfdx-hardis external tests): the gates that apply to it
+  // (external-test:list), the schema of a gate for the editor, and their latest results
+  // (external-test:check). externalTestCheckedAt is -1 when the results could not be read.
+  externalTestGates = null;
+  externalTestSchemas = null;
+  // The test tools the project declares, from external-test:list (null when sfdx-hardis does not say)
+  externalTestDeclaredProviders = null;
+  externalTestCheck = null;
+  externalTestCheckedAt = 0;
+  externalTestGatesLoading = false;
+  externalTestCheckLoading = false;
   // Gates started in the command runner from the tab, until sfdx-hardis says the run ended
-  @track testRunRunningIds = [];
+  @track externalTestRunningIds = [];
   // Answer of the extension to the last save or delete of a gate, handed to the tab
-  testRunSaveOutcome = null;
+  externalTestSaveOutcome = null;
   // One counter per request kind: a Check clicked while the gates are listed again must not drop
   // the list
-  _testRunGatesRequestId = 0;
-  _testRunCheckRequestId = 0;
+  _externalTestGatesRequestId = 0;
+  _externalTestCheckRequestId = 0;
   // Test run statuses of the DevOps Pipeline, by "pr:<number>" and "branch:<name>"
-  @track testRunBadges = {};
+  @track externalTestBadges = {};
   // Asked once the pipeline is drawn, and again after a refresh that is not the timer's
-  _testRunBadgesWanted = true;
+  _externalTestBadgesWanted = true;
+  // Test tools of the project in the header (externalTestProviders), with their connection: asked
+  // once the pipeline is drawn, and again after a refresh that is not the timer's
+  @track externalTestProviderIcons = [];
+  _externalTestProvidersWanted = true;
   enableDeploymentApexTestClasses = false;
   @track gitAuthenticated = false;
   @track connectedLabel = "Connect to Git";
@@ -819,10 +826,18 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     this._updatePanelTitle();
     // Start auto-refresh timer
     this._startAutoRefresh();
-    // The test run statuses of the open Pull Requests and the branches, read in the background
-    if (!this.prLoading && this._testRunBadgesWanted) {
-      this._testRunBadgesWanted = false;
-      this._requestTestRunBadges();
+    // The external test statuses of the open Pull Requests and the branches, read in the background
+    if (!this.prLoading && this._externalTestBadgesWanted) {
+      this._externalTestBadgesWanted = false;
+      this._requestExternalTestBadges();
+    }
+    // The test tools of the header: nothing is started when the project declares none
+    if (!this.prLoading && this._externalTestProvidersWanted) {
+      this._externalTestProvidersWanted = false;
+      window.sendMessageToVSCode({
+        type: "loadExternalTestProviders",
+        data: {},
+      });
     }
     // The diagram and the Pull Requests are there: the versions can be listed, if somebody
     // wants to see them
@@ -2085,20 +2100,23 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       case "returnGoLivePullRequests":
         this.handleReturnGoLivePullRequests(data);
         break;
-      case "returnTestRunGates":
-        this.handleReturnTestRunGates(data);
+      case "returnExternalTestGates":
+        this.handleReturnExternalTestGates(data);
         break;
-      case "returnTestRunCheck":
-        this.handleReturnTestRunCheck(data);
+      case "returnExternalTestCheck":
+        this.handleReturnExternalTestCheck(data);
         break;
-      case "returnTestRunBadge":
-        this.handleReturnTestRunBadge(data);
+      case "returnExternalTestBadge":
+        this.handleReturnExternalTestBadge(data);
         break;
-      case "testRunGateSaved":
-        this.handleTestRunGateSaved(data);
+      case "returnExternalTestProviders":
+        this.handleReturnExternalTestProviders(data);
         break;
-      case "testRunCompleted":
-        this.handleTestRunCompleted();
+      case "externalTestGateSaved":
+        this.handleExternalTestGateSaved(data);
+        break;
+      case "externalTestCompleted":
+        this.handleExternalTestCompleted();
         break;
       default:
         console.log("Unknown message type:", messageType, data);
@@ -2271,7 +2289,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   refreshPipeline(isAutoRefresh = false, manual = false) {
     this._isAutoRefresh = isAutoRefresh;
     if (!isAutoRefresh) {
-      this._testRunBadgesWanted = true;
+      this._externalTestBadgesWanted = true;
+      this._externalTestProvidersWanted = true;
     }
     // Manual refresh: overlay a spinner on the already-rendered diagram (keeping
     // it visible). If no diagram is shown yet, fall back to the full first-load
@@ -3635,11 +3654,11 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       .querySelectorAll(".hardis-count-bubble")
       .forEach((bubble) => bubble.remove());
     const svgScale = this._getMermaidEffectiveScale(mermaidSvg);
-    const testRunBranches = this._testRunBranchesByNode();
+    const externalTestBranches = this._externalTestBranchesByNode();
     mermaidSvg.querySelectorAll("g.node").forEach((node) => {
       this._drawNodeCountBubble(node, svgScale);
       this._drawNodeVersionChip(node);
-      this._drawNodeTestRunChip(node, testRunBranches);
+      this._drawNodeExternalTestChip(node, externalTestBranches);
     });
   }
 
@@ -4068,10 +4087,10 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     }
     this._requestTicketDetails(this.modalPullRequests);
     this._requestRunningJobs();
-    if (this.isSinglePRMode && this.testRunGates === null) {
-      this._requestTestRunGates();
-    } else if (this.showTestRunsTab && this.testRunCheck === null) {
-      this._requestTestRunCheck(false);
+    if (this.isSinglePRMode && this.externalTestGates === null) {
+      this._requestExternalTestGates();
+    } else if (this.showExternalTestsTab && this.externalTestCheck === null) {
+      this._requestExternalTestCheck(false);
     }
     this._showModalTab(entry.state.modalActiveTabValue);
   }
@@ -5157,8 +5176,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     this._resetActionFilters();
     this._requestActionStatuses();
     this._requestRunningJobs();
-    this.testRunRunningIds = [];
-    this._requestTestRunGates();
+    this.externalTestRunningIds = [];
+    this._requestExternalTestGates();
 
     // Set Apex tests list for this single PR
     const apexTests =
@@ -7503,53 +7522,91 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     });
   }
 
-  // ---- Test runs (sfdx-hardis test run gates) ----
+  // ---- External tests (sfdx-hardis) ----
 
   // The tab is there when at least one gate applies to the Pull Request
-  get showTestRunsTab() {
+  get showExternalTestsTab() {
     return (
       this.isSinglePRMode &&
-      (this.testRunGates?.preDeploy?.length || 0) +
-        (this.testRunGates?.postDeploy?.length || 0) >
+      (this.externalTestGates?.preDeploy?.length || 0) +
+        (this.externalTestGates?.postDeploy?.length || 0) >
         0
     );
   }
 
-  get testRunsTabLabel() {
+  get externalTestsTabLabel() {
     const count =
-      (this.testRunGates?.preDeploy?.length || 0) +
-      (this.testRunGates?.postDeploy?.length || 0);
-    return `${this.i18n.testRunsTab} (${count})`;
+      (this.externalTestGates?.preDeploy?.length || 0) +
+      (this.externalTestGates?.postDeploy?.length || 0);
+    return `${this.i18n.externalTestsTab} (${count})`;
   }
 
   // The gates of the Pull Request live in its actions file: changed where its actions are
-  get canEditTestRunGates() {
+  get canEditExternalTestGates() {
     return this.showAddActionButton && this.isSinglePRMode;
   }
 
-  // The open Pull Requests, each one with its test run status once it is known
+  get hasExternalTestProviderIcons() {
+    return this.externalTestProviderIcons.length > 0;
+  }
+
+  // The ticketing icon keeps the space before the settings buttons, unless test tools follow it
+  get ticketProviderButtonClass() {
+    return this.hasExternalTestProviderIcons
+      ? "slds-button provider-button"
+      : "slds-button provider-button slds-m-right_medium";
+  }
+
+  // Test tools of the project and whether each one is connected: a generic test icon each,
+  // greyed when not connected (or not checked yet)
+  handleReturnExternalTestProviders(data) {
+    const rows = buildExternalTestProviderRows(
+      Array.isArray(data?.declared) ? data.declared : [],
+      Array.isArray(data?.statuses) ? data.statuses : null,
+      (key, vars) => this.t(key, vars),
+      { checking: data?.checking === true },
+    );
+    this.externalTestProviderIcons = rows.map((row) => ({
+      ...row,
+      iconClass: `hardis-tile tests provider-icon ${row.connected ? "provider-colored" : "provider-grey"}`,
+    }));
+  }
+
+  // A test tool of the header, or the link of the External tests tab: the Pipeline Settings open on
+  // the External tests tab of the project, where the test tools are declared
+  handleShowExternalTestProviders() {
+    window.sendMessageToVSCode({
+      type: "runVsCodeCommand",
+      data: {
+        command: "vscode-sfdx-hardis.showPipelineConfig",
+        args: [null, this.i18n.externalTestsSection],
+      },
+    });
+  }
+
+  // The open Pull Requests, each one with its external test status once it is known
   get openPullRequestRows() {
-    if (Object.keys(this.testRunBadges).length === 0) {
+    if (Object.keys(this.externalTestBadges).length === 0) {
       return this.openPullRequests;
     }
     return this.openPullRequests.map((pr) => {
-      const badge = this.testRunBadges[`pr:${pr.number}`];
+      const badge = this.externalTestBadges[`pr:${pr.number}`];
       return badge
         ? {
             ...pr,
-            testRunLabel: badge.label,
-            testRunPillClass: badge.pillClass,
-            testRunUrl: badge.url,
+            externalTestLabel: badge.label,
+            externalTestPillClass: badge.pillClass,
+            externalTestUrl: badge.url,
           }
         : pr;
     });
   }
 
-  // A Tests column, only when an open Pull Request has a status: a project without test run
+  // A Tests column, only when an open Pull Request has a status: a project without external test
   // gates keeps its table as it was
   get openPrColumns() {
     const hasBadge = this.openPullRequests.some(
-      (pr) => !!this.testRunBadges[`pr:${pr.number}`],
+      (pr) => !!this.externalTestBadges[`pr:${pr.number}`],
     );
     if (!hasBadge) {
       return this.prColumns;
@@ -7562,16 +7619,16 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     );
     const statusIndex = columns.findIndex((column) => column.key === "status");
     columns.splice(statusIndex + 1, 0, {
-      key: "testRuns",
-      label: this.i18n.testRunColumnTests,
-      fieldName: "testRunLabel",
+      key: "externalTests",
+      label: this.i18n.externalTestColumnTests,
+      fieldName: "externalTestLabel",
       type: "statusPill",
       initialWidth: width,
       wrapText: false,
       typeAttributes: {
-        label: { fieldName: "testRunLabel" },
-        pillClass: { fieldName: "testRunPillClass" },
-        url: { fieldName: "testRunUrl" },
+        label: { fieldName: "externalTestLabel" },
+        pillClass: { fieldName: "externalTestPillClass" },
+        url: { fieldName: "externalTestUrl" },
       },
     });
     return columns;
@@ -7579,106 +7636,111 @@ export default class Pipeline extends SharedMixin(LightningElement) {
 
   // The gates of the Pull Request shown: sfdx-hardis lists them (no test tool is called), then
   // their results are read when there is at least one
-  _requestTestRunGates(force = false) {
+  _requestExternalTestGates(force = false) {
     const pr = this.singlePullRequest;
     if (!pr || !(pr.number > 0)) {
       return;
     }
-    this._testRunGatesRequestId += 1;
-    this.testRunGatesLoading = true;
+    this._externalTestGatesRequestId += 1;
+    this.externalTestGatesLoading = true;
     window.sendMessageToVSCode({
-      type: "loadTestRunGates",
+      type: "loadExternalTestGates",
       data: {
         prNumber: pr.number,
-        requestId: this._testRunGatesRequestId,
-        mayDeclare: this._pullRequestMayDeclareTestRunGates(pr),
+        requestId: this._externalTestGatesRequestId,
+        mayDeclare: this._pullRequestMayDeclareExternalTestGates(pr),
         force,
       },
     });
   }
 
-  handleReturnTestRunGates(data) {
+  handleReturnExternalTestGates(data) {
     if (
-      data?.requestId !== this._testRunGatesRequestId ||
+      data?.requestId !== this._externalTestGatesRequestId ||
       data?.prNumber !== this.singlePullRequest?.number
     ) {
       return;
     }
-    this.testRunGatesLoading = false;
-    this.testRunGates = data.gates || { preDeploy: [], postDeploy: [] };
-    this.testRunSchemas = data.schemas || null;
-    if (this.showTestRunsTab) {
-      this._requestTestRunCheck(false);
+    this.externalTestGatesLoading = false;
+    this.externalTestGates = data.gates || { preDeploy: [], postDeploy: [] };
+    this.externalTestSchemas = data.schemas || null;
+    this.externalTestDeclaredProviders = Array.isArray(data.providers)
+      ? data.providers
+      : null;
+    if (this.showExternalTestsTab) {
+      this._requestExternalTestCheck(false);
     }
   }
 
   // Latest results of the gates, read by sfdx-hardis from the test tools (seconds)
-  _requestTestRunCheck(force) {
+  _requestExternalTestCheck(force) {
     const pr = this.singlePullRequest;
     if (!pr || !(pr.number > 0)) {
       return;
     }
-    this._testRunCheckRequestId += 1;
-    this.testRunCheckLoading = true;
+    this._externalTestCheckRequestId += 1;
+    this.externalTestCheckLoading = true;
     window.sendMessageToVSCode({
-      type: "checkTestRuns",
+      type: "checkExternalTests",
       data: {
         prNumber: pr.number,
-        requestId: this._testRunCheckRequestId,
+        requestId: this._externalTestCheckRequestId,
         force: force === true,
       },
     });
   }
 
-  handleReturnTestRunCheck(data) {
+  handleReturnExternalTestCheck(data) {
     if (data?.prNumber > 0 && data.result) {
-      this._setTestRunBadge(
+      this._setExternalTestBadge(
         `pr:${data.prNumber}`,
-        testRunBadgeOfPullRequest(data.result, (key, vars) =>
+        externalTestBadgeOfPullRequest(data.result, (key, vars) =>
           this.t(key, vars),
         ),
       );
     }
     if (
-      data?.requestId !== this._testRunCheckRequestId ||
+      data?.requestId !== this._externalTestCheckRequestId ||
       data?.prNumber !== this.singlePullRequest?.number
     ) {
       return;
     }
-    this.testRunCheckLoading = false;
-    this.testRunCheck = data.result || null;
-    this.testRunCheckedAt = data.result ? data.checkedAt || Date.now() : -1;
+    this.externalTestCheckLoading = false;
+    this.externalTestCheck = data.result || null;
+    this.externalTestCheckedAt = data.result
+      ? data.checkedAt || Date.now()
+      : -1;
   }
 
   // Check button of the tab: the test tools are read again
-  handleTestRunsCheck() {
-    this._requestTestRunCheck(true);
+  handleExternalTestsCheck() {
+    this._requestExternalTestCheck(true);
   }
 
   // Run button of a gate: sfdx-hardis runs it in the command runner, the tab reads the results
   // again when it ends
-  handleTestRunGateRun(event) {
+  handleExternalTestGateRun(event) {
     const gateId = String(event.detail?.id || "");
     const pr = this.singlePullRequest;
     if (!pr || !(pr.number > 0) || !gateId) {
       return;
     }
     window.sendMessageToVSCode({
-      type: "runTestRunGate",
+      type: "runExternalTestGate",
       data: { prNumber: pr.number, gateId },
     });
-    if (!this.testRunRunningIds.includes(gateId)) {
-      this.testRunRunningIds = [...this.testRunRunningIds, gateId];
+    if (!this.externalTestRunningIds.includes(gateId)) {
+      this.externalTestRunningIds = [...this.externalTestRunningIds, gateId];
     }
   }
 
-  handleTestRunGateSave(event) {
+  handleExternalTestGateSave(event) {
     const pr = this.singlePullRequest;
     if (!pr || !(pr.number > 0)) {
       return;
     }
     window.sendMessageToVSCode({
-      type: "saveTestRunGate",
+      type: "saveExternalTestGate",
       data: {
         prNumber: pr.number,
         when: event.detail?.when,
@@ -7689,13 +7751,13 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     });
   }
 
-  handleTestRunGateDelete(event) {
+  handleExternalTestGateDelete(event) {
     const pr = this.singlePullRequest;
     if (!pr || !(pr.number > 0)) {
       return;
     }
     window.sendMessageToVSCode({
-      type: "deleteTestRunGate",
+      type: "deleteExternalTestGate",
       data: {
         prNumber: pr.number,
         when: event.detail?.when,
@@ -7706,43 +7768,43 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   }
 
   // The file of the Pull Request was written: the gates are listed again
-  handleTestRunGateSaved(data) {
-    this.testRunSaveOutcome = { ...(data || {}), token: Date.now() };
+  handleExternalTestGateSaved(data) {
+    this.externalTestSaveOutcome = { ...(data || {}), token: Date.now() };
     if (data?.ok && data.prNumber === this.singlePullRequest?.number) {
-      this._requestTestRunGates(true);
+      this._requestExternalTestGates(true);
     }
   }
 
   // A run started from the tab ended in the command runner
-  handleTestRunCompleted() {
-    this.testRunRunningIds = [];
-    if (this.showPRModal && this.showTestRunsTab) {
-      this._requestTestRunCheck(true);
+  handleExternalTestCompleted() {
+    this.externalTestRunningIds = [];
+    if (this.showPRModal && this.showExternalTestsTab) {
+      this._requestExternalTestCheck(true);
     }
   }
 
   // The file of deployment actions of the Pull Request, or its description, names a gate list
-  _pullRequestMayDeclareTestRunGates(pr) {
+  _pullRequestMayDeclareExternalTestGates(pr) {
     return (
-      pr?.declaresTestRunGates === true ||
-      TEST_RUN_GATES_IN_TEXT.test(String(pr?.description || ""))
+      pr?.declaresExternalTestGates === true ||
+      EXTERNAL_TEST_GATES_IN_TEXT.test(String(pr?.description || ""))
     );
   }
 
   // The statuses of the open Pull Requests and of the major branches. The extension answers from
   // what it read recently, never for a project that declares no gate, and a few at a time
-  _requestTestRunBadges() {
+  _requestExternalTestBadges() {
     const pullRequests = (this.openPullRequests || []).filter(
       (pr) => pr && pr.number > 0,
     );
     const declaredInPullRequests = {};
     for (const pr of pullRequests) {
-      if (this._pullRequestMayDeclareTestRunGates(pr)) {
+      if (this._pullRequestMayDeclareExternalTestGates(pr)) {
         declaredInPullRequests[String(pr.number)] = true;
       }
     }
     window.sendMessageToVSCode({
-      type: "loadTestRunBadges",
+      type: "loadExternalTestBadges",
       data: {
         prNumbers: pullRequests.map((pr) => pr.number),
         branches: this.majorBranchNames,
@@ -7751,58 +7813,58 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     });
   }
 
-  handleReturnTestRunBadge(data) {
+  handleReturnExternalTestBadge(data) {
     if (!data?.key || !data.result) {
       return;
     }
     const translate = (key, vars) => this.t(key, vars);
     if (data.kind === "branch") {
-      this._setTestRunBadge(
+      this._setExternalTestBadge(
         `branch:${data.key}`,
-        testRunBadgeOfBranch(data.result, translate),
+        externalTestBadgeOfBranch(data.result, translate),
       );
       const mermaidSvg = this.template.querySelector(".mermaid svg");
       if (mermaidSvg) {
         this._drawNodeCountBubbles(mermaidSvg);
       }
     } else if (data.kind === "pr") {
-      this._setTestRunBadge(
+      this._setExternalTestBadge(
         `pr:${data.key}`,
-        testRunBadgeOfPullRequest(data.result, translate),
+        externalTestBadgeOfPullRequest(data.result, translate),
       );
     }
   }
 
-  _setTestRunBadge(key, badge) {
-    const badges = { ...this.testRunBadges };
+  _setExternalTestBadge(key, badge) {
+    const badges = { ...this.externalTestBadges };
     if (badge) {
       badges[key] = badge;
     } else {
       delete badges[key];
     }
-    this.testRunBadges = badges;
+    this.externalTestBadges = badges;
   }
 
-  // Major branch of each node of the diagram, for its test run status
-  _testRunBranchesByNode() {
+  // Major branch of each node of the diagram, for its external test status
+  _externalTestBranchesByNode() {
     const branches = new Map();
     for (const org of this.pipelineData?.orgs || []) {
-      if (org?.name && this.testRunBadges[`branch:${org.name}`]) {
+      if (org?.name && this.externalTestBadges[`branch:${org.name}`]) {
         branches.set(`${this._sanitizeBranchName(org.name)}Branch`, org.name);
       }
     }
     return branches;
   }
 
-  // The test run status of a major branch, above its node. Built like the version chip: an HTML
+  // The external test status of a major branch, above its node. Built like the version chip: an HTML
   // pill in a foreignObject of its own, so the theme-aware pill classes color it. Drawn again at
   // each fit, and when a status arrives
-  _drawNodeTestRunChip(node, branchesByNode) {
+  _drawNodeExternalTestChip(node, branchesByNode) {
     node
       .querySelectorAll(".hardis-node-testrun-box")
       .forEach((holder) => holder.remove());
     const branch = branchesByNode.get(this._extractNodeIdentifier(node.id));
-    const badge = branch ? this.testRunBadges[`branch:${branch}`] : null;
+    const badge = branch ? this.externalTestBadges[`branch:${branch}`] : null;
     const box = badge ? this._getNodeShapeBox(node) : null;
     if (!box) {
       return;

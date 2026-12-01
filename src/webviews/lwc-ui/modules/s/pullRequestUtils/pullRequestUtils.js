@@ -64,11 +64,11 @@ export const MODAL_STATE_DEFAULTS = {
   modalSearchQuery: "",
   modalSearchIndex: 0,
   modalSearchFilter: false,
-  // Test runs tab: the gates of the Pull Request, the schema of a gate, and their results
-  testRunGates: null,
-  testRunSchemas: null,
-  testRunCheck: null,
-  testRunCheckedAt: 0,
+  // External tests tab: the external tests of the Pull Request, the schema of a gate, and their results
+  externalTestGates: null,
+  externalTestSchemas: null,
+  externalTestCheck: null,
+  externalTestCheckedAt: 0,
 };
 
 export const MODAL_LOADING_FLAGS = [
@@ -78,8 +78,8 @@ export const MODAL_LOADING_FLAGS = [
   "modalGoLivePrsLoading",
   "isLoadingReleaseDetails",
   "ticketDetailsLoading",
-  "testRunGatesLoading",
-  "testRunCheckLoading",
+  "externalTestGatesLoading",
+  "externalTestCheckLoading",
 ];
 
 export function resetModalLoadingFlags(component) {

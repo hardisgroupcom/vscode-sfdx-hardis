@@ -1,4 +1,22 @@
 {
+  "connections": [
+    {
+      "type": "external-tests",
+      "provider": "testzeus",
+      "label": "TestZeus",
+      "connected": false,
+      "tokenSource": null,
+      "detail": "Missing TESTZEUS_TOKEN (or TESTZEUS_EMAIL + TESTZEUS_PASSWORD)"
+    },
+    {
+      "type": "external-tests",
+      "provider": "generic",
+      "label": "Generic command",
+      "connected": true,
+      "tokenSource": null,
+      "detail": null
+    }
+  ],
   "list": {
     "status": 0,
     "pullRequest": {
@@ -28,6 +46,10 @@
         "when": "post-deploy",
         "origin": "branch"
       }
+    ],
+    "providers": [
+      { "provider": "testzeus", "label": "TestZeus", "known": true },
+      { "provider": "generic", "label": "Generic command", "known": true }
     ]
   },
   "check": {
@@ -110,7 +132,7 @@
           "providerLabel": "TestZeus",
           "when": "post-deploy",
           "mode": "trigger",
-          "environment": "uat",
+          "environment": "dummy_sfdx_project_uat",
           "branch": "uat",
           "status": "passed",
           "blocking": false,

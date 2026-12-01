@@ -8,8 +8,8 @@ const showBanner = false;
 export const RECOMMENDED_SFDX_CLI_VERSION: string | null = "2.151.6";
 export const NODE_JS_MINIMUM_VERSION = 24.0;
 // Pre-release identifiers are ignored when comparing, so 8.0.0-beta.x satisfies it
-// 8.29.0: the release of the sf hardis:project:test-run:* commands read by the Test runs tab of
-// the Pull Request view and by the DevOps Pipeline test run statuses
+// 8.29.0: the release of the sf hardis:project:external-test:* commands read by the External tests
+// tab of the Pull Request view and by the DevOps Pipeline external test statuses
 export const RECOMMENDED_MINIMAL_SFDX_HARDIS_VERSION: string = "8.29.0";
 export const BANNER_IMAGE_URL = showBanner
   ? "https://raw.githubusercontent.com/hardisgroupcom/sfdx-hardis/refs/heads/main/docs/assets/images/cloudity-banner.png"

@@ -4,13 +4,13 @@ import * as os from "os";
 import * as path from "path";
 import * as yaml from "js-yaml";
 import {
-  deleteTestRunGate,
+  deleteExternalTestGate,
   listPrePostCommandsForPullRequest,
-  listTestRunGateIdsOfPullRequestFile,
-  normalizeTestRunGateToSave,
+  listExternalTestGateIdsOfPullRequestFile,
+  normalizeExternalTestGateToSave,
   savePrePostCommand,
-  saveTestRunGate,
-  TestRunGateSaveError,
+  saveExternalTestGate,
+  ExternalTestGateSaveError,
 } from "../../utils/prePostCommandsUtils";
 import { PullRequest } from "../../utils/gitProviders/types";
 
@@ -412,8 +412,8 @@ suite("prePostCommandsUtils Test Suite", () => {
     });
   });
 
-  // Test run gates of a Pull Request: written in the same file as its deployment actions
-  suite("test run gates", () => {
+  // External tests of a Pull Request: written in the same file as its deployment actions
+  suite("external tests", () => {
     const deploymentAction = {
       id: "a1",
       label: "Keep me",
@@ -426,7 +426,7 @@ suite("prePostCommandsUtils Test Suite", () => {
         commandsPreDeploy: [deploymentAction],
         deploymentApexTestClasses: ["MyTest"],
       });
-      await saveTestRunGate(
+      await saveExternalTestGate(
         12,
         "pre-deploy",
         { id: "e2e", provider: "testzeus", scope: "suites", suites: ["s1"] },
@@ -436,13 +436,13 @@ suite("prePostCommandsUtils Test Suite", () => {
       const saved = readActionsFile(workspaceRoot, 12);
       assert.deepStrictEqual(saved.commandsPreDeploy, [deploymentAction]);
       assert.deepStrictEqual(saved.deploymentApexTestClasses, ["MyTest"]);
-      assert.deepStrictEqual(saved.testRunsPreDeploy, [
+      assert.deepStrictEqual(saved.externalTestsPreDeploy, [
         { id: "e2e", provider: "testzeus", scope: "suites", suites: ["s1"] },
       ]);
     });
 
     test("creates the file of a Pull Request that has none", async () => {
-      await saveTestRunGate(
+      await saveExternalTestGate(
         13,
         "post-deploy",
         { id: "after", provider: "generic" },
@@ -450,16 +450,16 @@ suite("prePostCommandsUtils Test Suite", () => {
         workspaceRoot,
       );
       assert.deepStrictEqual(readActionsFile(workspaceRoot, 13), {
-        testRunsPostDeploy: [{ id: "after", provider: "generic" }],
+        externalTestsPostDeploy: [{ id: "after", provider: "generic" }],
       });
     });
 
     test("refuses an id used by another gate of the file, in either phase, and writes nothing", async () => {
       writeActionsFile(workspaceRoot, 14, {
-        testRunsPostDeploy: [{ id: "taken", provider: "testzeus" }],
+        externalTestsPostDeploy: [{ id: "taken", provider: "testzeus" }],
       });
       await assert.rejects(
-        saveTestRunGate(
+        saveExternalTestGate(
           14,
           "pre-deploy",
           { id: "taken", provider: "xray" },
@@ -467,23 +467,23 @@ suite("prePostCommandsUtils Test Suite", () => {
           workspaceRoot,
         ),
         (error: any) =>
-          error instanceof TestRunGateSaveError &&
-          error.i18nKey === "testRunGateDuplicateId" &&
+          error instanceof ExternalTestGateSaveError &&
+          error.i18nKey === "externalTestGateDuplicateId" &&
           error.gateId === "taken",
       );
       assert.deepStrictEqual(readActionsFile(workspaceRoot, 14), {
-        testRunsPostDeploy: [{ id: "taken", provider: "testzeus" }],
+        externalTestsPostDeploy: [{ id: "taken", provider: "testzeus" }],
       });
     });
 
     test("changes a gate where it is, even when its id changes", async () => {
       writeActionsFile(workspaceRoot, 15, {
-        testRunsPreDeploy: [
+        externalTestsPreDeploy: [
           { id: "first", provider: "testzeus" },
           { id: "second", provider: "xray" },
         ],
       });
-      await saveTestRunGate(
+      await saveExternalTestGate(
         15,
         "pre-deploy",
         { id: "renamed", provider: "xray", maxAgeDays: "7" },
@@ -491,7 +491,7 @@ suite("prePostCommandsUtils Test Suite", () => {
         workspaceRoot,
       );
       assert.deepStrictEqual(
-        readActionsFile(workspaceRoot, 15).testRunsPreDeploy,
+        readActionsFile(workspaceRoot, 15).externalTestsPreDeploy,
         [
           { id: "first", provider: "testzeus" },
           { id: "renamed", provider: "xray", maxAgeDays: 7 },
@@ -501,11 +501,11 @@ suite("prePostCommandsUtils Test Suite", () => {
 
     test("moves a gate to the other phase, and removes the list it left when empty", async () => {
       writeActionsFile(workspaceRoot, 16, {
-        testRunsPreDeploy: [
+        externalTestsPreDeploy: [
           { id: "move-me", provider: "testzeus", mode: "run" },
         ],
       });
-      await saveTestRunGate(
+      await saveExternalTestGate(
         16,
         "post-deploy",
         {
@@ -524,16 +524,16 @@ suite("prePostCommandsUtils Test Suite", () => {
       assert.deepStrictEqual(readActionsFile(workspaceRoot, 16), {
         // A post-deployment gate always starts its tests and never blocks: none of the properties
         // of a gate that waits or blocks, which its schema refuses
-        testRunsPostDeploy: [{ id: "move-me", provider: "testzeus" }],
+        externalTestsPostDeploy: [{ id: "move-me", provider: "testzeus" }],
       });
     });
 
     test("deletes a gate and leaves the rest of the file", async () => {
       writeActionsFile(workspaceRoot, 17, {
         commandsPostDeploy: [deploymentAction],
-        testRunsPreDeploy: [{ id: "gone", provider: "generic" }],
+        externalTestsPreDeploy: [{ id: "gone", provider: "generic" }],
       });
-      const file = await deleteTestRunGate(
+      const file = await deleteExternalTestGate(
         17,
         "pre-deploy",
         "gone",
@@ -544,14 +544,14 @@ suite("prePostCommandsUtils Test Suite", () => {
         commandsPostDeploy: [deploymentAction],
       });
       assert.strictEqual(
-        await deleteTestRunGate(17, "pre-deploy", "gone", workspaceRoot),
+        await deleteExternalTestGate(17, "pre-deploy", "gone", workspaceRoot),
         null,
       );
     });
 
     test("writes only the properties of a gate, in the schema order, without empty values", () => {
       assert.deepStrictEqual(
-        normalizeTestRunGateToSave(
+        normalizeExternalTestGateToSave(
           {
             parameters: { needsOrg: false },
             provider: "generic",
@@ -580,15 +580,15 @@ suite("prePostCommandsUtils Test Suite", () => {
 
     test("lists the ids of the gates written in the file, the only ones the window can change", async () => {
       writeActionsFile(workspaceRoot, 20, {
-        testRunsPreDeploy: [{ id: "pre", provider: "xray" }],
-        testRunsPostDeploy: [{ id: "post", provider: "testzeus" }],
+        externalTestsPreDeploy: [{ id: "pre", provider: "xray" }],
+        externalTestsPostDeploy: [{ id: "post", provider: "testzeus" }],
       });
       assert.deepStrictEqual(
-        await listTestRunGateIdsOfPullRequestFile(20, workspaceRoot),
+        await listExternalTestGateIdsOfPullRequestFile(20, workspaceRoot),
         ["pre", "post"],
       );
       assert.deepStrictEqual(
-        await listTestRunGateIdsOfPullRequestFile(21, workspaceRoot),
+        await listExternalTestGateIdsOfPullRequestFile(21, workspaceRoot),
         [],
       );
     });
@@ -596,17 +596,17 @@ suite("prePostCommandsUtils Test Suite", () => {
     test("tells when the file of a Pull Request declares gates", async () => {
       writeActionsFile(workspaceRoot, 18, {
         commandsPreDeploy: [deploymentAction],
-        testRunsPostDeploy: [{ id: "after", provider: "testzeus" }],
+        externalTestsPostDeploy: [{ id: "after", provider: "testzeus" }],
       });
       const withGates = pr(18);
       await listPrePostCommandsForPullRequest(withGates, workspaceRoot);
-      assert.strictEqual(withGates.declaresTestRunGates, true);
+      assert.strictEqual(withGates.declaresExternalTestGates, true);
       writeActionsFile(workspaceRoot, 19, {
         commandsPreDeploy: [deploymentAction],
       });
       const withoutGates = pr(19);
       await listPrePostCommandsForPullRequest(withoutGates, workspaceRoot);
-      assert.strictEqual(withoutGates.declaresTestRunGates, false);
+      assert.strictEqual(withoutGates.declaresExternalTestGates, false);
     });
   });
 });

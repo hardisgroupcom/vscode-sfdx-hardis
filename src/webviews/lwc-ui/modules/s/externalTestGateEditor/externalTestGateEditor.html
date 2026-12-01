@@ -4,7 +4,7 @@
       role="dialog"
       tabindex="-1"
       aria-modal="true"
-      aria-labelledby="test-run-gate-modal-heading"
+      aria-labelledby="external-test-gate-modal-heading"
       class="slds-modal slds-fade-in-open slds-modal_medium"
     >
       <div class="slds-modal__container">
@@ -18,7 +18,7 @@
             <lightning-icon icon-name="utility:close" size="small" alternative-text={i18n.closeLabel}></lightning-icon>
             <span class="slds-assistive-text">{i18n.closeLabel}</span>
           </button>
-          <h2 id="test-run-gate-modal-heading" class="slds-modal__title slds-hyphenate">{modalTitle}</h2>
+          <h2 id="external-test-gate-modal-heading" class="slds-modal__title slds-hyphenate">{modalTitle}</h2>
         </header>
         <div class="slds-modal__content slds-p-around_medium">
           <template if:true={hasErrors}>
@@ -27,7 +27,7 @@
           <template if:true={allowWhenChange}>
             <div class="slds-form-element slds-m-bottom_small">
               <lightning-combobox
-                label={i18n.testRunGateWhenField}
+                label={i18n.externalTestGateWhenField}
                 value={currentWhen}
                 options={whenOptions}
                 onchange={handleWhenChange}
@@ -35,7 +35,7 @@
             </div>
           </template>
           <template if:false={hasSchema}>
-            <div class="hardis-note warning">{i18n.testRunGateSchemaMissing}</div>
+            <div class="hardis-note warning">{i18n.externalTestGateSchemaMissing}</div>
           </template>
           <template for:each={fields} for:item="field">
             <div key={field.key} class={field.elementClass}>
@@ -60,6 +60,15 @@
                   data-kind={field.kind}
                   onchange={handleFieldChange}
                 ></lightning-combobox>
+              </template>
+              <template if:true={field.noProviderDeclared}>
+                <div class="slds-form-element__label">{field.label}</div>
+                <div class="hardis-note warning">
+                  <span>{i18n.externalTestGateNoProviderDeclared}</span>
+                  <template if:true={showDeclareLink}>
+                    <button type="button" class="hardis-textlink slds-m-left_x-small" onclick={handleDeclareProviders}>{i18n.pipelineConfig}</button>
+                  </template>
+                </div>
               </template>
               <template if:true={field.isInteger}>
                 <lightning-input
@@ -99,10 +108,10 @@
               </template>
               <template if:true={field.isJson}>
                 <lightning-textarea
-                  class="test-run-gate-json"
+                  class="external-test-gate-json"
                   label={field.label}
                   value={field.value}
-                  placeholder={i18n.testRunGateParametersPlaceholder}
+                  placeholder={i18n.externalTestGateParametersPlaceholder}
                   data-key={field.key}
                   data-kind={field.kind}
                   onchange={handleFieldChange}
