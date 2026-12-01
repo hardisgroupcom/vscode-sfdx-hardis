@@ -140,7 +140,7 @@
 .test-provider-name {
     font-size: 0.6875rem;
     line-height: 1.1;
-    max-width: 5.5rem;
+    max-width: 8rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
