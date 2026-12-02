@@ -1810,13 +1810,13 @@ async function handleSourceMemberQuery(
       }
     }
 
-    // Add Operation property (created,modified,deleted) using values of IsNewMember, IsDeleted
+    // A component created and deleted before syncing can still be marked as new.
     records = records.map((r) => {
       let operation = "modified";
-      if (r.IsNewMember) {
-        operation = "created";
-      } else if (r.IsDeleted || r.IsNameObsolete) {
+      if (r.IsDeleted || r.IsNameObsolete) {
         operation = "deleted";
+      } else if (r.IsNewMember) {
+        operation = "created";
       }
       return { ...r, Operation: operation };
     });
