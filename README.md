@@ -10,7 +10,7 @@ Find what changed in an org and retrieve it, document every object and Flow, mov
 <!-- The VS Code installs badge is hardcoded: no live badge service exposes the Marketplace install count anymore, so its value is refreshed by the daily Pull Request of .github/workflows/update-badges.yml -->
 
 [![Visual Studio Marketplace Version](https://img.shields.io/github/v/release/hardisgroupcom/vscode-sfdx-hardis?label=VS%20Marketplace&color=blue)](https://marketplace.visualstudio.com/items?itemName=NicolasVuillamy.vscode-sfdx-hardis)
-[![Visual Studio Marketplace Installs](https://img.shields.io/badge/VS%20Code%20installs-15.7k-blue)](https://marketplace.visualstudio.com/items?itemName=NicolasVuillamy.vscode-sfdx-hardis)
+[![Visual Studio Marketplace Installs](https://img.shields.io/badge/VS%20Code%20installs-15.8k-blue)](https://marketplace.visualstudio.com/items?itemName=NicolasVuillamy.vscode-sfdx-hardis)
 [![Open VSX Downloads](https://img.shields.io/open-vsx/dt/NicolasVuillamy/vscode-sfdx-hardis?label=Open%20VSX%20installs)](https://open-vsx.org/extension/NicolasVuillamy/vscode-sfdx-hardis)
 [![sfdx-hardis npm downloads a month](https://img.shields.io/npm/dm/sfdx-hardis?label=npm%20downloads%20a%20month&color=blue)](https://www.npmjs.com/package/sfdx-hardis)
 [![sfdx-hardis GitHub stars](https://img.shields.io/github/stars/hardisgroupcom/sfdx-hardis?label=GitHub%20stars)](https://github.com/hardisgroupcom/sfdx-hardis/stargazers/)
