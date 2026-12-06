@@ -500,6 +500,63 @@ function checkoutWorkspaceBranch(branchName: string): void {
 }
 
 /**
+ * External tests (sfdx-hardis externalTestsPreDeploy / externalTestsPostDeploy) for the time of a capture:
+ * the config files named by test/fixtures/screenshot/external-tests-mock.json get its gates, and the
+ * mocked CLI answers sf hardis:project:external-test:list / check from that file. Everything is put
+ * back afterwards, so the other captures keep a project without any gate.
+ */
+async function withExternalTestGates(run: () => Promise<void>): Promise<void> {
+  const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!workspaceRoot) {
+    throw new Error("No workspace folder to declare external tests in");
+  }
+  const fixtureFile = path.join(
+    __dirname,
+    "..",
+    "..",
+    "..",
+    "test",
+    "fixtures",
+    "screenshot",
+    "external-tests-mock.json",
+  );
+  const fixture = JSON.parse(fs.readFileSync(fixtureFile, "utf8"));
+  const before = new Map<string, string | null>();
+  const envBefore = process.env.SF_MOCK_EXTERNAL_TESTS_FILE;
+  try {
+    for (const [file, lines] of Object.entries<string[]>(
+      fixture.configFiles || {},
+    )) {
+      const target = path.join(workspaceRoot, file);
+      const content = fs.existsSync(target)
+        ? fs.readFileSync(target, "utf8")
+        : null;
+      before.set(target, content);
+      fs.writeFileSync(
+        target,
+        `${(content || "").trimEnd()}\n${lines.join("\n")}`,
+        "utf8",
+      );
+    }
+    process.env.SF_MOCK_EXTERNAL_TESTS_FILE = fixtureFile;
+    await run();
+  } finally {
+    for (const [target, content] of before) {
+      if (content === null) {
+        fs.rmSync(target, { force: true });
+      } else {
+        fs.writeFileSync(target, content, "utf8");
+      }
+    }
+    if (envBefore === undefined) {
+      delete process.env.SF_MOCK_EXTERNAL_TESTS_FILE;
+    } else {
+      process.env.SF_MOCK_EXTERNAL_TESTS_FILE = envBefore;
+    }
+  }
+}
+
+/**
  * Where the major branch node sits in the diagram, for the click that opens its
  * window. Mermaid lays the node out from the branches the fixture carries, so
  * each universe names its own point.
@@ -1980,6 +2037,80 @@ suite("Documentation screenshots", function () {
     } finally {
       checkoutWorkspaceBranch("integration");
     }
+  });
+
+  // External tests tab of the Pull Request window, for docs/salesforce-devops-external-tests.md: the gates
+  // of the promotion #125 (integration to uat) and their latest results, one of them blocking.
+  // A feature branch Pull Request would not do: its gates in mode check do not apply. The gates
+  // only exist for the time of the capture (withExternalTestGates). One zoom level out, so that the
+  // failed test under the gates fits in the window too. Feeds screenshot-pr-external-tests.jpg.
+  test("pipeline: external tests tab of the pull request view", async function () {
+    if (!shouldTake("pipeline-pr-external-tests")) {
+      this.skip();
+    }
+    await withExternalTestGates(async () => {
+      await vscode.commands.executeCommand("workbench.action.zoomOut");
+      await sleep(800);
+      try {
+        await vscode.commands.executeCommand(
+          "workbench.action.closeAllEditors",
+        );
+        await sleep(400);
+        await vscode.commands.executeCommand(
+          "vscode-sfdx-hardis.showPipeline",
+          {
+            focus: "pullRequest",
+            prNumber: 125,
+          },
+        );
+        const panel = await waitFor(
+          () => panelManager.getPanel("s-pipeline"),
+          20000,
+          "s-pipeline panel to open",
+        );
+        await waitFor(
+          () => pipelineFullyLoaded(panel.getInitializationData() || {}),
+          25000,
+          "s-pipeline panel data",
+        );
+        panel.reveal();
+        // The tab only shows once sfdx-hardis listed the gates of the Pull Request
+        await waitFor(
+          async () =>
+            (await inWebview(`
+              const tab = deepAll(
+                panelDocument,
+                'a[role="tab"][data-tab-value="externalTests"]',
+              )[0];
+              if (!tab) {
+                return null;
+              }
+              tab.click();
+              return true;
+            `)) === true,
+          30000,
+          "the External tests tab",
+        );
+        // Then their results, once sf hardis:project:external-test:check answered
+        await waitFor(
+          async () =>
+            (await inWebview(`
+              const done = deepAll(panelDocument, "s-external-tests span.slds-text-color_weak").some(
+                (element) => /^Checked at/.test((element.textContent || "").trim()),
+              );
+              return done ? true : null;
+            `)) === true,
+          30000,
+          "the results of the external tests",
+        );
+        await sleep(1500);
+        await cleanChrome();
+        await captureStable("pipeline-pr-external-tests");
+      } finally {
+        await vscode.commands.executeCommand("workbench.action.zoomIn");
+        await sleep(800);
+      }
+    });
   });
 
   // Search of the Pull Request window, in the real webview: Ctrl+F reaches its search bar and
@@ -3595,6 +3726,44 @@ suite("Documentation screenshots", function () {
       await vscode.commands.executeCommand("workbench.action.zoomIn");
       await sleep(800);
     }
+  });
+
+  // External tests tab of the same panel, with the test tools and gates of the project
+  // (withExternalTestGates), for docs/salesforce-devops-external-tests.md. Feeds external-tests-settings.png.
+  test("pipeline configuration (external tests)", async function () {
+    if (!shouldTake("pipeline-config-external-tests")) {
+      this.skip();
+    }
+    await withExternalTestGates(async () => {
+      await shootPanel(panelManager, {
+        name: "pipeline-config-external-tests",
+        command: "vscode-sfdx-hardis.showPipelineConfig",
+        commandArgs: [null, t("externalTestsSection")],
+        lwcId: "s-pipeline-config",
+        settleMs: 3500,
+        force: true,
+      });
+    });
+  });
+
+  // DevOps Pipeline of a project that declares test tools: the logo of each one in the header, a
+  // generic command keeping the test icon with the name of the tool it runs (aer), for
+  // docs/salesforce-devops-external-tests.md. Feeds external-test-tools-header.png.
+  test("devops pipeline (external test tools)", async function () {
+    if (!shouldTake("pipeline-external-test-tools")) {
+      this.skip();
+    }
+    await withExternalTestGates(async () => {
+      await shootPanel(panelManager, {
+        name: "pipeline-external-test-tools",
+        command: "vscode-sfdx-hardis.showPipeline",
+        lwcId: "s-pipeline",
+        ready: pipelineFullyLoaded,
+        // The test tools are asked for once the panel is loaded
+        settleMs: 9000,
+        force: true,
+      });
+    });
   });
 
   // Every tab of Pipeline Settings, on the project scope then on a branch scope, for the

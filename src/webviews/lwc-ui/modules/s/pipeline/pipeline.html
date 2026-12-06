@@ -20,9 +20,35 @@
                 </template>
                 <!-- Provider icon button for Ticketing -->
                 <template if:true={ticketProviderIconUrl}>
-                    <button class="slds-button provider-button slds-m-right_medium" title={ticketConnectedLabel} onclick={handleTicketConnect}>
+                    <button class={ticketProviderButtonClass} title={ticketConnectedLabel} onclick={handleTicketConnect}>
                         <img class={ticketProviderIconClass} src={ticketProviderIconUrl} alt="Ticket Provider" />
                     </button>
+                </template>
+                <!-- One icon per test tool of the project (externalTestProviders): opens the External tests tab of the Pipeline Settings -->
+                <template if:true={hasExternalTestProviderIcons}>
+                    <span class="pipeline-test-providers slds-m-right_medium">
+                        <template for:each={externalTestProviderIcons} for:item="externalTestProvider">
+                            <button key={externalTestProvider.key} class="slds-button provider-button test-provider-button" title={externalTestProvider.tooltip} aria-label={externalTestProvider.tooltip} data-provider={externalTestProvider.provider} onclick={handleExternalTestProviderClick}>
+                                <span class="test-provider-icon">
+                                    <template if:true={externalTestProvider.logoUrl}>
+                                        <img class={externalTestProvider.logoClass} src={externalTestProvider.logoUrl} alt={externalTestProvider.label} />
+                                    </template>
+                                    <!-- A tool without a logo of its own (a generic command): the test icon -->
+                                    <template if:false={externalTestProvider.logoUrl}>
+                                        <span class={externalTestProvider.iconClass}>
+                                            <lightning-icon icon-name="utility:check" size="small"></lightning-icon>
+                                        </span>
+                                    </template>
+                                    <!-- Its connection is not known yet: a spinner over its icon -->
+                                    <template if:true={externalTestProvider.unknownYet}>
+                                        <span class="test-provider-spinner" aria-hidden="true"></span>
+                                    </template>
+                                </span>
+                                <!-- Its name under it: the label of a generic command (aer) says which tool it runs -->
+                                <span class="test-provider-name">{externalTestProvider.label}</span>
+                            </button>
+                        </template>
+                    </span>
                 </template>
 
                 <lightning-button-group>
@@ -366,9 +392,9 @@
                         <template if:true={gitAuthenticated}>
                             <s-hardis-datatable
                                 key-field="id"
-                                data={openPullRequests}
+                                data={openPullRequestRows}
                                 column-widths-mode="auto"
-                                columns={prColumns}
+                                columns={openPrColumns}
                                 hide-checkbox-column
                                 onrowaction={handlePRRowAction}
                             ></s-hardis-datatable>
@@ -788,6 +814,44 @@
                             </template>
                         </lightning-tab>
                         </template>
+                            <!-- External tests tab: the external tests of the Pull Request (only when one applies to it) -->
+                            <template if:true={showExternalTestsTab}>
+                                <lightning-tab onactive={handleModalTabActive} label={externalTestsTabLabel} value="externalTests" icon-name="utility:check" icon-assistive-text={i18n.externalTestsTab}>
+                                    <s-external-tests
+                                        gates={externalTestGates}
+                                        check={externalTestCheck}
+                                        checked-at={externalTestCheckedAt}
+                                        checking={externalTestCheckLoading}
+                                        schemas={externalTestSchemas}
+                                        can-edit={canEditExternalTestGates}
+                                        running-gate-ids={externalTestRunningIds}
+                                        save-outcome={externalTestSaveOutcome}
+                                        providers={externalTestDeclaredProviders}
+                                        oncheck={handleExternalTestsCheck}
+                                        onrungate={handleExternalTestGateRun}
+                                        onsavegate={handleExternalTestGateSave}
+                                        ondeletegate={handleExternalTestGateDelete}
+                                        ondeclareproviders={handleShowExternalTestProviders}
+                                    ></s-external-tests>
+                                </lightning-tab>
+                            </template>
+                            <!-- External tests tab of a major branch: the results behind its pill on the diagram -->
+                            <template if:true={showBranchExternalTestsTab}>
+                                <lightning-tab onactive={handleModalTabActive} label={branchExternalTestsTabLabel} value="externalTests" icon-name="utility:check" icon-assistive-text={i18n.externalTestsTab}>
+                                    <div class="hardis-note slds-m-bottom_small">{branchExternalTestsNote}</div>
+                                    <s-external-tests
+                                        gates={branchExternalTestGates}
+                                        check={branchExternalTestCheck}
+                                        checked-at={branchExternalTestCheckedAt}
+                                        checking={externalTestBranchCheckLoading}
+                                        running-gate-ids={externalTestBranchRunningIds}
+                                        read-only={showBranchExternalTestsTab}
+                                        oncheck={handleBranchExternalTestsCheck}
+                                        onrungate={handleBranchExternalTestGateRun}
+                                        ondeclareproviders={handleShowExternalTestProviders}
+                                    ></s-external-tests>
+                                </lightning-tab>
+                            </template>
                             <!-- Apex Tests Tab (only when enabled in .sfdx-hardis.yml) -->
                             <template if:true={showApexTestsTab}>
                                 <lightning-tab onactive={handleModalTabActive} label={modalApexTestsTabLabel} value="apexTests" icon-name="utility:bug" icon-assistive-text={modalApexTestsTabLabel}>

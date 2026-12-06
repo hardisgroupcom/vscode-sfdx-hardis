@@ -25,7 +25,10 @@ export const SCRATCH_ORG_POOL_COUNTS_TTL_MS = 1000 * 60 * 15;
 // cliTooOld: the installed sfdx-hardis does not describe the pool
 // other: anything else, with the message of sfdx-hardis
 export type ScratchOrgPoolErrorKind =
-  "noGitProvider" | "noPool" | "cliTooOld" | "other";
+  | "noGitProvider"
+  | "noPool"
+  | "cliTooOld"
+  | "other";
 
 export interface ScratchOrgPoolPanelError {
   kind: ScratchOrgPoolErrorKind;
@@ -33,7 +36,10 @@ export interface ScratchOrgPoolPanelError {
 }
 
 export type ScratchOrgPoolKeyStatus =
-  "ok" | "missing" | "mismatch" | "notNeeded";
+  | "ok"
+  | "missing"
+  | "mismatch"
+  | "notNeeded";
 
 export interface ScratchOrgPoolLimit {
   used: number;
@@ -72,7 +78,8 @@ export interface ScratchOrgPoolView {
 }
 
 export type ScratchOrgPoolOutcome =
-  { pool: ScratchOrgPoolView } | { error: ScratchOrgPoolPanelError };
+  | { pool: ScratchOrgPoolView }
+  | { error: ScratchOrgPoolPanelError };
 
 const KEY_STATUSES: ScratchOrgPoolKeyStatus[] = [
   "ok",
@@ -103,12 +110,23 @@ export function scratchOrgPoolCacheKey(workspaceRoot: string): string {
  * @param repository what identifies the repository: host, owner and name, or its folder
  */
 export function poolEncryptionKeySecretName(repository: string): string {
+  return repositorySecretName("POOL_ENCRYPTION_KEY", repository);
+}
+
+/**
+ * Name of a secret kept for one repository in the VS Code secret storage: `<prefix>_<identity>`.
+ * @param repository what identifies the repository: host, owner and name, or its folder
+ */
+export function repositorySecretName(
+  prefix: string,
+  repository: string,
+): string {
   const identity = String(repository || "")
     .replace(/\.git$/i, "")
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
     .toUpperCase();
-  return `POOL_ENCRYPTION_KEY_${identity || "DEFAULT"}`;
+  return `${prefix}_${identity || "DEFAULT"}`;
 }
 
 /**

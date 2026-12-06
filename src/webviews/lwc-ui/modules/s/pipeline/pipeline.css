@@ -123,6 +123,62 @@
     display: block;
 }
 
+/* Icons of the test tools of the project, next to the provider icons */
+.pipeline-test-providers {
+    display: inline-flex;
+    align-items: center;
+}
+
+/* A test tool: its icon, its name under it (every tool has the same generic icon) */
+.test-provider-button {
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 4px;
+    padding-bottom: 2px;
+}
+
+/* The icon of a test tool, with the spinner that turns over it while its connection is checked */
+.test-provider-icon {
+    position: relative;
+    display: inline-flex;
+}
+
+.test-provider-spinner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin: -0.75rem 0 0 -0.75rem;
+    border: 3px solid var(--hardis-brand-gradient-start);
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: test-provider-spin 0.8s linear infinite;
+    pointer-events: none;
+}
+
+@keyframes test-provider-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .test-provider-spinner {
+        animation: none;
+    }
+}
+
+.test-provider-name {
+    font-size: 0.6875rem;
+    line-height: 1.1;
+    max-width: 8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--slds-g-color-neutral-base-50);
+}
+
 /* The header actions are wide (provider icons, the toggle, the settings
    buttons): the title and subtitle give way first, down to 16rem, before the
    actions row (.hardis-page-head-actions, which wraps) has to wrap. A modifier
