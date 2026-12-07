@@ -142,9 +142,10 @@ jobs:
           path: .vscode-test
           key: vscode-test-${{ runner.os }}
 
+      # The perf gate measures the latest sf CLI release, so it is installed outside a lockfile on purpose
       - name: Install Salesforce CLI + sfdx-hardis (beta)
         shell: bash
-        run: |
+        run: | # zizmor: ignore[adhoc-packages]
           npm install --global @salesforce/cli
           echo y | sf plugins install sfdx-hardis@beta
           sf plugins
