@@ -23,6 +23,7 @@
         "DANGEROUS_PERMISSIONS",
         "DEPLOYMENT",
         "DEPLOYMENTS",
+        "DOCUMENTATION",
         "DORA_REPORT",
         "FLOW_ERROR",
         "LEGACY_API",
@@ -48,7 +49,8 @@
         "UNUSED_USERS",
         "UNUSED_USERS_CRM_6_MONTHS",
         "UNUSED_USERS_EXPERIENCE_6_MONTHS",
-        "USAGE_ENTITLEMENTS"
+        "USAGE_ENTITLEMENTS",
+        "WHAT_WILL_BREAK"
       ],
       "enumNames": [
         "Active Users",
@@ -69,6 +71,7 @@
         "Dangerous Permissions",
         "Deployment",
         "Deployments",
+        "Documentation",
         "DORA Report",
         "Flow Error",
         "Legacy API",
@@ -94,7 +97,8 @@
         "Unused Users",
         "Unused Users CRM (6 months)",
         "Unused Users Experience (6 months)",
-        "Usage-Based Entitlements"
+        "Usage-Based Entitlements",
+        "What Will Break"
       ],
       "type": "string"
     },
@@ -131,7 +135,8 @@
         "UNUSED_USERS",
         "UNUSED_USERS_CRM_6_MONTHS",
         "UNUSED_USERS_EXPERIENCE_6_MONTHS",
-        "USAGE_ENTITLEMENTS"
+        "USAGE_ENTITLEMENTS",
+        "WHAT_WILL_BREAK"
       ],
       "enumNames": [
         "Active Users CRM (weekly)",
@@ -146,7 +151,7 @@
         "Consumption Alerts",
         "Dangerous Permissions",
         "Deployments",
-        "Legacy API",
+        "Legacy API (deprecated)",
         "Licenses",
         "Lint Access",
         "Metadata Status",
@@ -156,7 +161,7 @@
         "Org Health Check",
         "Org Info",
         "Org Limits",
-        "Release Updates",
+        "Release Updates (deprecated)",
         "Underused Permission Sets",
         "Unsecured Connected Apps",
         "Unused Apex Classes",
@@ -165,7 +170,8 @@
         "Unused Users",
         "Unused Users CRM (6 months)",
         "Unused Users Experience (6 months)",
-        "Usage-Based Entitlements"
+        "Usage-Based Entitlements",
+        "What Will Break"
       ],
       "type": "string"
     },
@@ -249,17 +255,24 @@
       "minimum": 1,
       "examples": [1, 5, 10]
     },
+    "useAiLlm": {
+      "$id": "#/properties/useAiLlm",
+      "description": "Set to true to call an LLM API (OpenAI, Anthropic, Google Gemini or Ollama) for AI features. Enabled by default when aiLlmProvider and aiLlmModel are set. Equivalent to USE_AI_LLM env var.",
+      "title": "Enable LLM API",
+      "type": "boolean"
+    },
     "useLangchainLlm": {
       "$id": "#/properties/useLangchainLlm",
-      "description": "Set to true to enable LangChain integration (mirrors the USE_LANGCHAIN_LLM environment variable).",
+      "description": "Deprecated: use useAiLlm instead. Set to true to enable LangChain integration (mirrors the USE_LANGCHAIN_LLM environment variable).",
       "title": "Enable LangChain",
       "type": "boolean",
-      "default": false
+      "default": false,
+      "deprecated": true
     },
-    "langchainLlmProvider": {
-      "$id": "#/properties/langchainLlmProvider",
-      "description": "LLM provider identifier used with LangChain (ex: openai, anthropic, google-genai, ollama). Equivalent to LANGCHAIN_LLM_PROVIDER env var.",
-      "title": "LangChain provider",
+    "aiLlmProvider": {
+      "$id": "#/properties/aiLlmProvider",
+      "description": "LLM API to call: openai, anthropic, google-genai or ollama. Equivalent to AI_LLM_PROVIDER env var. The API key goes in the secured env var AI_LLM_API_KEY.",
+      "title": "LLM API provider",
       "type": "string",
       "enum": ["openai", "anthropic", "google-genai", "ollama"],
       "enumNames": [
@@ -269,41 +282,97 @@
         "Ollama"
       ]
     },
+    "langchainLlmProvider": {
+      "$id": "#/properties/langchainLlmProvider",
+      "description": "Deprecated: use aiLlmProvider instead. LLM provider identifier used with LangChain (ex: openai, anthropic, google-genai, ollama). Equivalent to LANGCHAIN_LLM_PROVIDER env var.",
+      "title": "LangChain provider",
+      "type": "string",
+      "enum": ["openai", "anthropic", "google-genai", "ollama"],
+      "enumNames": [
+        "OpenAI",
+        "Anthropic Claude",
+        "Google Gemini (GenAI)",
+        "Ollama"
+      ],
+      "deprecated": true
+    },
+    "aiLlmModel": {
+      "$id": "#/properties/aiLlmModel",
+      "description": "Model identifier to use with the configured LLM API provider. Latest models: OpenAI (gpt-5.2, gpt-5.2-mini, gpt-5, gpt-4.1, gpt-4o, gpt-4o-mini...), Anthropic (claude-opus-4-6, claude-3-5-sonnet, claude-3-5-haiku, claude-3-haiku...), Google Gemini (gemini-3-pro, gemini-3-pro-deep-think, gemini-3-flash, gemini-2.5-flash-lite...). Equivalent to AI_LLM_MODEL env var.",
+      "title": "LLM API model",
+      "type": "string"
+    },
     "langchainLlmModel": {
       "$id": "#/properties/langchainLlmModel",
-      "description": "Model identifier to use with the configured LangChain provider. Latest models: OpenAI (gpt-5.2, gpt-5.2-mini, gpt-5, gpt-4.1, gpt-4o, gpt-4o-mini...), Anthropic (claude-opus-4-6, claude-3-5-sonnet, claude-3-5-haiku, claude-3-haiku...), Google Gemini (gemini-3-pro, gemini-3-pro-deep-think, gemini-3-flash, gemini-2.5-flash-lite...). Equivalent to LANGCHAIN_LLM_MODEL env var.",
+      "description": "Deprecated: use aiLlmModel instead. Model identifier to use with the configured LangChain provider. Latest models: OpenAI (gpt-5.2, gpt-5.2-mini, gpt-5, gpt-4.1, gpt-4o, gpt-4o-mini...), Anthropic (claude-opus-4-6, claude-3-5-sonnet, claude-3-5-haiku, claude-3-haiku...), Google Gemini (gemini-3-pro, gemini-3-pro-deep-think, gemini-3-flash, gemini-2.5-flash-lite...). Equivalent to LANGCHAIN_LLM_MODEL env var.",
       "title": "LangChain model",
-      "type": "string"
+      "type": "string",
+      "deprecated": true
+    },
+    "aiLlmTemperature": {
+      "$id": "#/properties/aiLlmTemperature",
+      "description": "Sampling temperature sent to the LLM API. Equivalent to AI_LLM_TEMPERATURE env var.",
+      "title": "LLM API temperature",
+      "type": "number"
     },
     "langchainLlmTemperature": {
       "$id": "#/properties/langchainLlmTemperature",
-      "description": "Sampling temperature override for LangChain requests (maps to LANGCHAIN_LLM_TEMPERATURE env var).",
+      "description": "Deprecated: use aiLlmTemperature instead. Sampling temperature override for LangChain requests (maps to LANGCHAIN_LLM_TEMPERATURE env var).",
       "title": "LangChain temperature",
+      "type": "number",
+      "deprecated": true
+    },
+    "aiLlmMaxTokens": {
+      "$id": "#/properties/aiLlmMaxTokens",
+      "description": "Maximum number of tokens generated per LLM API answer. Equivalent to AI_LLM_MAX_TOKENS env var.",
+      "title": "LLM API max tokens",
       "type": "number"
     },
     "langchainLlmMaxTokens": {
       "$id": "#/properties/langchainLlmMaxTokens",
-      "description": "Maximum number of tokens generated per LangChain response (maps to LANGCHAIN_LLM_MAX_TOKENS env var).",
+      "description": "Deprecated: use aiLlmMaxTokens instead. Maximum number of tokens generated per LangChain response (maps to LANGCHAIN_LLM_MAX_TOKENS env var).",
       "title": "LangChain max tokens",
+      "type": "number",
+      "deprecated": true
+    },
+    "aiLlmMaxRetries": {
+      "$id": "#/properties/aiLlmMaxRetries",
+      "description": "Number of retries after a rate limit or a temporary error of the LLM API (default 6). Equivalent to AI_LLM_MAX_RETRIES env var.",
+      "title": "LLM API max retries",
       "type": "number"
     },
     "langchainLlmMaxRetries": {
       "$id": "#/properties/langchainLlmMaxRetries",
-      "description": "Maximum number of retries for failed LangChain requests (maps to LANGCHAIN_LLM_MAX_RETRIES env var).",
+      "description": "Deprecated: use aiLlmMaxRetries instead. Maximum number of retries for failed LangChain requests (maps to LANGCHAIN_LLM_MAX_RETRIES env var).",
       "title": "LangChain max retries",
+      "type": "number",
+      "deprecated": true
+    },
+    "aiLlmTimeout": {
+      "$id": "#/properties/aiLlmTimeout",
+      "description": "Timeout of one LLM API call, in milliseconds (default 600000). Equivalent to AI_LLM_TIMEOUT env var.",
+      "title": "LLM API timeout",
       "type": "number"
     },
     "langchainLlmTimeout": {
       "$id": "#/properties/langchainLlmTimeout",
-      "description": "Timeout in milliseconds applied to LangChain calls (maps to LANGCHAIN_LLM_TIMEOUT env var).",
+      "description": "Deprecated: use aiLlmTimeout instead. Timeout in milliseconds applied to LangChain calls (maps to LANGCHAIN_LLM_TIMEOUT env var).",
       "title": "LangChain timeout",
-      "type": "number"
+      "type": "number",
+      "deprecated": true
+    },
+    "aiLlmBaseUrl": {
+      "$id": "#/properties/aiLlmBaseUrl",
+      "description": "Custom base URL of the LLM API: a gateway, a proxy or a remote Ollama endpoint. Equivalent to AI_LLM_BASE_URL env var.",
+      "title": "LLM API base URL",
+      "type": "string"
     },
     "langchainLlmBaseUrl": {
       "$id": "#/properties/langchainLlmBaseUrl",
-      "description": "Custom base URL for LangChain HTTP-based providers (for example a local Ollama endpoint). Equivalent to LANGCHAIN_LLM_BASE_URL env var.",
+      "description": "Deprecated: use aiLlmBaseUrl instead. Custom base URL for LangChain HTTP-based providers (for example a local Ollama endpoint). Equivalent to LANGCHAIN_LLM_BASE_URL env var.",
       "title": "LangChain base URL",
-      "type": "string"
+      "type": "string",
+      "deprecated": true
     },
     "useCodexDirect": {
       "$id": "#/properties/useCodexDirect",
@@ -624,9 +693,9 @@
     },
     "apexTestsMinCoverageOrgWide": {
       "$id": "#/properties/apexTestsMinCoverageOrgWide",
-      "default": 75.0,
+      "default": 75,
       "description": "Minimum percentage of apex code coverage accepted.\n75.0% by default, but if you are on a clean project, it's better to define 80.0, 95.0 or 90.0 😎",
-      "examples": [80.0, 95.0],
+      "examples": [80, 95],
       "title": "Minimum Apex Tests coverage % accepted for a deployment",
       "type": "number"
     },
@@ -819,6 +888,7 @@
               "publish-community",
               "manual",
               "remove-packagexml-items",
+              "browser",
               "notifySlack"
             ],
             "anyOf": [
@@ -832,7 +902,8 @@
                   "publish-community",
                   "manual",
                   "remove-packagexml-items",
-                  "agent-running-user"
+                  "agent-running-user",
+                  "browser"
                 ],
                 "enumNames": [
                   "Command",
@@ -843,7 +914,8 @@
                   "Publish Community",
                   "Manual Action",
                   "Remove package.xml Items",
-                  "Create Agentforce Agent Running User"
+                  "Create Agentforce Agent Running User",
+                  "Browser (Browserforce)"
                 ]
               },
               {
@@ -957,6 +1029,24 @@
                 "title": "Agent API name",
                 "type": "string",
                 "examples": ["My_Service_Agent"]
+              },
+              "setting": {
+                "$id": "#/properties/commandsPreDeploy/items/properties/parameters/setting",
+                "description": "For 'browser' actions: key of the Browserforce setting to apply (densitySettings, companyInformation...). List them with sf hardis:project:action:types --type browser",
+                "title": "Browserforce setting",
+                "type": "string",
+                "examples": ["densitySettings"]
+              },
+              "config": {
+                "$id": "#/properties/commandsPreDeploy/items/properties/parameters/config",
+                "description": "For 'browser' actions: value of the Browserforce setting. Write \"${VARIABLE}\" for a secret or a value that differs per org",
+                "title": "Browserforce setting value",
+                "type": ["object", "array"],
+                "examples": [
+                  {
+                    "density": "Compact"
+                  }
+                ]
               }
             },
             "additionalProperties": true
@@ -1020,7 +1110,7 @@
             "type": "boolean"
           },
           "customUsername": {
-            "$id": "#/properties/commandsPostDeploy/items/properties/customUsername",
+            "$id": "#/properties/commandsPreDeploy/items/properties/customUsername",
             "description": "If set, the action will be run using this specific username (instead of the default target org). Can be a full username or a starting string (ex: user@company.com will match user@company.com.integration in integration sandbox). This user must be allowed to authenticate through the External Client App used by deployment user.",
             "title": "Custom Username",
             "type": "string"
@@ -1099,6 +1189,7 @@
               "manual",
               "user-access-policy",
               "agent-activate",
+              "browser",
               "notifySlack"
             ],
             "anyOf": [
@@ -1113,7 +1204,8 @@
                   "manual",
                   "user-access-policy",
                   "agent-activate",
-                  "agent-publish"
+                  "agent-publish",
+                  "browser"
                 ],
                 "enumNames": [
                   "Command",
@@ -1125,7 +1217,8 @@
                   "Manual Action",
                   "User Access Policy",
                   "Activate Agentforce Agent",
-                  "Publish Agentforce Agent"
+                  "Publish Agentforce Agent",
+                  "Browser (Browserforce)"
                 ]
               },
               {
@@ -1230,14 +1323,14 @@
               },
               "activate": {
                 "$id": "#/properties/commandsPostDeploy/items/properties/parameters/activate",
-                "description": "For 'user-access-policy' actions: activate the policies with the Salesforce API. A deployment always leaves them in Design status",
+                "description": "For 'user-access-policy' actions: activate the policies with Browserforce. A deployment always leaves them in Design status",
                 "title": "Activate",
                 "type": "boolean",
                 "default": true
               },
               "applyToAll": {
                 "$id": "#/properties/commandsPostDeploy/items/properties/parameters/applyToAll",
-                "description": "For 'user-access-policy' actions: also run Apply To All for each policy. Salesforce has no API for it, so sfdx-hardis clicks the button of the Setup page in a headless Chrome",
+                "description": "For 'user-access-policy' actions: also run Apply To All for each policy. Salesforce has no API for it, so Browserforce clicks the button of the Setup page in a headless browser",
                 "title": "Apply to all users",
                 "type": "boolean",
                 "default": false
@@ -1248,6 +1341,24 @@
                 "title": "Agent API name",
                 "type": "string",
                 "examples": ["My_Service_Agent"]
+              },
+              "setting": {
+                "$id": "#/properties/commandsPostDeploy/items/properties/parameters/setting",
+                "description": "For 'browser' actions: key of the Browserforce setting to apply (densitySettings, companyInformation...). List them with sf hardis:project:action:types --type browser",
+                "title": "Browserforce setting",
+                "type": "string",
+                "examples": ["densitySettings"]
+              },
+              "config": {
+                "$id": "#/properties/commandsPostDeploy/items/properties/parameters/config",
+                "description": "For 'browser' actions: value of the Browserforce setting. Write \"${VARIABLE}\" for a secret or a value that differs per org",
+                "title": "Browserforce setting value",
+                "type": ["object", "array"],
+                "examples": [
+                  {
+                    "density": "Compact"
+                  }
+                ]
               }
             },
             "additionalProperties": true
@@ -1425,6 +1536,23 @@
             "type": "string",
             "default": "utility:apps"
           },
+          "welcomeIconClass": {
+            "$id": "#/properties/customCommands/items/properties/welcomeIconClass",
+            "description": "Color of the custom menu tile on the VS Code Welcome page: one of the hues of the Welcome page tiles",
+            "title": "Welcome page tile color",
+            "type": "string",
+            "examples": [
+              "amber",
+              "cyan",
+              "green",
+              "indigo",
+              "pink",
+              "red",
+              "slate",
+              "teal",
+              "violet"
+            ]
+          },
           "commands": {
             "$id": "#/properties/customCommands/items/properties/commands",
             "description": "List of commands of the menu",
@@ -1465,6 +1593,23 @@
                   "title": "SLDS icon",
                   "type": "string",
                   "default": "utility:apex"
+                },
+                "welcomeIconClass": {
+                  "$id": "#/properties/customCommands/items/properties/commands/items/properties/welcomeIconClass",
+                  "description": "Color of the command tile on the VS Code Welcome page: one of the hues of the Welcome page tiles",
+                  "title": "Welcome page tile color",
+                  "type": "string",
+                  "examples": [
+                    "amber",
+                    "cyan",
+                    "green",
+                    "indigo",
+                    "pink",
+                    "red",
+                    "slate",
+                    "teal",
+                    "violet"
+                  ]
                 },
                 "tooltip": {
                   "$id": "#/properties/customCommands/items/properties/commands/items/properties/tooltip",
@@ -1975,6 +2120,7 @@
     "deploymentApexTestClasses": {
       "$id": "#/properties/deploymentApexTestClasses",
       "description": "List of Apex Test Classes that will be run during deployments. Requires enableDeploymentApexTestClasses and enableDeltaDeploymentBetweenMajorBranches to be set to true (Not recommended, use only if you have specific needs)",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-config-danger-zone/#custom-apex-test-classes",
       "examples": [["MyTestClass1", "MyTestClass2"]],
       "items": {
         "type": "string"
@@ -2123,15 +2269,6 @@
       "title": "(DEPRECATED) Deployment plan",
       "type": "object"
     },
-    "devOrgsStaleDays": {
-      "$id": "#/properties/devOrgsStaleDays",
-      "default": 30,
-      "description": "Number of days without activity (User Story started or saved, backpromote) after which a development org is marked stale in the development orgs list. A stale org is never removed on its own: the release manager removes it.",
-      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-dev-orgs/",
-      "examples": [30, 60],
-      "title": "Development orgs: days before stale",
-      "type": "integer"
-    },
     "devHubAlias": {
       "$id": "#/properties/devHubAlias",
       "default": "",
@@ -2164,6 +2301,15 @@
       "title": "Dev Hub Username",
       "type": "string"
     },
+    "devOrgsStaleDays": {
+      "$id": "#/properties/devOrgsStaleDays",
+      "default": 30,
+      "description": "Number of days without activity (User Story started or saved, backpromote) after which a development org is marked stale in the development orgs list. A stale org is never removed on its own: the release manager removes it.",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-dev-orgs/",
+      "examples": [30, 60],
+      "title": "Development orgs: days before stale",
+      "type": "integer"
+    },
     "disableDeploymentActions": {
       "$id": "#/properties/disableDeploymentActions",
       "default": false,
@@ -2173,11 +2319,29 @@
       "title": "Disable deployment actions",
       "type": "boolean"
     },
+    "disablePluginEvents": {
+      "$id": "#/properties/disablePluginEvents",
+      "default": false,
+      "description": "Do not send the sfdx-hardis events (validation, deployment or Apex test run done) to the installed sf plugins that listen to them. Can also be set with the SFDX_HARDIS_DISABLE_PLUGIN_EVENTS env variable, which wins over this property.",
+      "docUrl": "https://sfdx-hardis.cloudity.com/sfdx-hardis-plugins/#react-to-sfdx-hardis-events",
+      "examples": [true],
+      "title": "Disable plugin events",
+      "type": "boolean"
+    },
+    "disablePullRequestComments": {
+      "$id": "#/properties/disablePullRequestComments",
+      "default": false,
+      "description": "Do not post the Pull Request comments that report a result: the validation and deployment results comments, their Flow diff comments, and the comments of the installed sf plugins. The \"Deployment Actions\" and \"Backpromotes\" comments are not affected: they store the state of the deployment actions. Use it to keep Pull Requests short, or when the CI pipeline splits a deployment into several jobs, each of which would overwrite the results comment of the previous one. Can also be set with the SFDX_HARDIS_DISABLE_PULL_REQUEST_COMMENTS env variable, which wins over this property.",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-setup-integrations-home/#disable-the-pull-request-comments",
+      "examples": [true],
+      "title": "Disable Pull Request comments",
+      "type": "boolean"
+    },
     "failValidationOnPendingManualActions": {
       "$id": "#/properties/failValidationOnPendingManualActions",
       "default": false,
       "description": "Set it to true to stop the validation job of a Pull Request right after its pre-deployment actions while one of its pre-deployment manual actions is not marked as performed in the target org branch (ticked in the Pull Request comment, Mark as done in VS Code, or sf hardis:project:action:set-status): they must be done before the merge. A draft Pull Request (draft flag, or draft in its title) is never stopped. By default they are only listed, with a warning.",
-      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-work-on-user-story-deployment-actions/#manual-step",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-work-on-user-story-deployment-actions-manual/",
       "examples": [true],
       "title": "Fail validation on pending manual actions",
       "type": "boolean"
@@ -2206,6 +2370,15 @@
       "title": "Doc: Deploy to Salesforce Org",
       "type": "boolean"
     },
+    "enableDeltaDeploymentBetweenMajorBranches": {
+      "$id": "#/properties/enableDeltaDeploymentBetweenMajorBranches",
+      "description": "Enable delta deployments between major branches (ex: integration -> uat). Not recommended, as real DevOps best practice is to deploy full source: use only if you have specific needs.",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-config-danger-zone/#delta-deployments-between-major-branches",
+      "default": false,
+      "examples": [true, false],
+      "title": "Enable delta deployments between major branches (NOT RECOMMENDED)",
+      "type": "boolean"
+    },
     "enableDevOrgsRegistry": {
       "$id": "#/properties/enableDevOrgsRegistry",
       "default": true,
@@ -2215,13 +2388,24 @@
       "title": "Enable development orgs list",
       "type": "boolean"
     },
-    "enableDeltaDeploymentBetweenMajorBranches": {
-      "$id": "#/properties/enableDeltaDeploymentBetweenMajorBranches",
-      "description": "Enable delta deployments between major branches (ex: integration -> uat). Not recommended, as real DevOps best practice is to deploy full source: use only if you have specific needs.",
+    "enableMajorBranchDeploymentCheck": {
+      "$id": "#/properties/enableMajorBranchDeploymentCheck",
+      "description": "Shows on each major branch node of the DevOps Pipeline (VS Code) the result of the last scheduled deployment check of the branch against its org (sf hardis:project:deploy:smart --check --major-branch-check). Schedule the check job of your CI/CD platform first.",
       "default": false,
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-setup-major-branch-check/",
       "examples": [true, false],
-      "title": "Enable delta deployments between major branches (NOT RECOMMENDED)",
+      "title": "Enable major branch deployment check",
       "type": "boolean"
+    },
+    "majorBranchDeploymentCheckValidityHours": {
+      "$id": "#/properties/majorBranchDeploymentCheckValidityHours",
+      "description": "Age after which the last major branch deployment check is shown as stale in the DevOps Pipeline. A check is also stale when a deployment finished after it.",
+      "default": 24,
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-setup-major-branch-check/",
+      "examples": [24, 72],
+      "minimum": 1,
+      "title": "Major branch deployment check validity (hours)",
+      "type": "integer"
     },
     "allowedPromotionSteps": {
       "$id": "#/properties/allowedPromotionSteps",
@@ -2275,24 +2459,14 @@
       "title": "Enable promotion branches",
       "type": "boolean"
     },
-    "enableMajorBranchDeploymentCheck": {
-      "$id": "#/properties/enableMajorBranchDeploymentCheck",
-      "description": "Shows on each major branch node of the DevOps Pipeline (VS Code) the result of the last scheduled deployment check of the branch against its org. Schedule the check job of your CI/CD platform first.",
+    "enableSplitDeploymentJobs": {
+      "$id": "#/properties/enableSplitDeploymentJobs",
       "default": false,
-      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-setup-major-branch-check/",
-      "examples": [true, false],
-      "title": "Enable major branch deployment check",
+      "description": "Not recommended and not officially supported. Allows the --pre-deploy-actions-only, --skip-pre-deploy-actions, --skip-post-deploy-actions and --post-deploy-actions-only flags of sf hardis:project:deploy:smart, which run the pre-deployment actions, the metadata deployment and the post-deployment actions of one deployment as separate CI jobs. Without it, these flags fail. Also set disablePullRequestComments: true: each job would overwrite the results comment of the previous one.",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-config-danger-zone/#split-deployment-jobs",
+      "examples": [true],
+      "title": "Enable split deployment jobs (NOT RECOMMENDED)",
       "type": "boolean"
-    },
-    "majorBranchDeploymentCheckValidityHours": {
-      "$id": "#/properties/majorBranchDeploymentCheckValidityHours",
-      "description": "Age after which the last major branch deployment check is shown as stale in the DevOps Pipeline. A check is also stale when a deployment finished after it.",
-      "default": 24,
-      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-setup-major-branch-check/",
-      "examples": [24, 48],
-      "minimum": 1,
-      "title": "Major branch deployment check validity (hours)",
-      "type": "integer"
     },
     "detectManualCherryPicks": {
       "$id": "#/properties/detectManualCherryPicks",
@@ -2317,6 +2491,7 @@
     "enableDeploymentApexTestClasses": {
       "$id": "#/properties/enableDeploymentApexTestClasses",
       "description": "Enable the use of custom Apex Test Classes list during deployments. Requires enableDeltaDeploymentBetweenMajorBranches to be set to true. Not recommended, as real DevOps best practice is to run all local tests: use only if you have specific needs.",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-config-danger-zone/#custom-apex-test-classes",
       "default": false,
       "examples": [true, false],
       "title": "Enable custom Apex Test Classes during deployments (NOT RECOMMENDED)",
@@ -2325,6 +2500,7 @@
     "enableDeprecatedDeploymentPlan": {
       "$id": "#/properties/enableDeprecatedDeploymentPlan",
       "description": "If true, allows the use of the deprecated 'deploymentPlan' configuration for deployments. It's better to use deployment actions at branch or PR level",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-config-danger-zone/#deprecated-deployment-plan",
       "default": false,
       "title": "Enable Deprecated Deployment Plan",
       "type": "boolean"
@@ -2802,6 +2978,17 @@
         }
       },
       "title": "Monitoring commands",
+      "type": "array"
+    },
+    "monitoringWhatWillBreakIgnoreUsers": {
+      "$id": "#/properties/monitoringWhatWillBreakIgnoreUsers",
+      "description": "List of usernames skipped by [hardis:org:diagnose:what-will-break](https://sfdx-hardis.cloudity.com/hardis/org/diagnose/what-will-break/), for example an integration already being moved to another authentication method. Can also be set with env var MONITORING_WHAT_WILL_BREAK_IGNORE_USERS (comma-separated).",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-monitoring-what-will-break/",
+      "examples": [["integration@mycompany.com"]],
+      "items": {
+        "type": "string"
+      },
+      "title": "Users ignored by What will break monitoring",
       "type": "array"
     },
     "notificationConfig": {
@@ -3680,13 +3867,15 @@
       "$id": "#/properties/skipCodeCoverage",
       "default": false,
       "description": "WARNING: Use with caution, only in branch scoped config ! Do not check code coverage for a deployment",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-config-danger-zone/#skip-code-coverage",
       "title": "Skip code coverage check",
       "type": "boolean"
     },
     "skillsRepo": {
       "$id": "#/properties/skillsRepo",
       "default": "",
-      "description": "Git repository URL containing .claude/ skills, agents, and rules to import with hardis:project:skills:import",
+      "deprecated": true,
+      "description": "Deprecated, no longer used: hardis:project:skills:import no longer imports anything, Cloudity Agentic Factory is now distributed as private plugins of your coding agent. Was the git repository URL containing .claude/ skills, agents, and rules to import.",
       "examples": ["https://github.com/mycompany/claude-skills.git"],
       "title": "Skills Repository",
       "type": "string"
@@ -3694,7 +3883,8 @@
     "skillsRepoAddOns": {
       "$id": "#/properties/skillsRepoAddOns",
       "default": [],
-      "description": "Additional .claude/ skills repositories layered on top of skillsRepo when running hardis:project:skills:import. Each addon is cloned in order after the main repo, and its files override any same-named files from earlier sources.",
+      "deprecated": true,
+      "description": "Deprecated, no longer used: hardis:project:skills:import no longer imports anything, Cloudity Agentic Factory is now distributed as private plugins of your coding agent. Was the list of additional .claude/ skills repositories layered on top of skillsRepo.",
       "examples": [
         [
           "https://github.com/mycompany/claude-skills-team-billing.git",
@@ -4025,12 +4215,14 @@
       "$id": "#/properties/testCoverageNotBlocking",
       "default": false,
       "description": "Does not make the deployment job fail if apex tests code coverage is failing",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-config-danger-zone/#test-coverage-not-blocking",
       "title": "Test Coverage not blocking (not recommended)",
       "type": "boolean"
     },
     "testLevel": {
       "$id": "#/properties/testLevel",
       "description": "WARNING: Use with caution, only in branch scoped config! You can override default test level for deployments for special use cases, for example when you have SeeAllData=true you can use RunRepositoryTests associated with a regex in runtests option",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-config-danger-zone/#test-level",
       "default": "RunLocalTests",
       "enum": [
         "RunLocalTests",
@@ -4072,7 +4264,7 @@
     "serviceNowCommentField": {
       "$id": "#/properties/serviceNowCommentField",
       "default": "work_notes",
-      "description": "Journal field the deployment comment, and the comments posted with hardis:ticket:post-comment, are written into. work_notes is the internal journal, comments is read by the person who opened the record. The SERVICENOW_COMMENT_FIELD environment variable and the --servicenow-field flag of hardis:ticket:post-comment take precedence.",
+      "description": "Journal field the deployment comment, and the comments posted with hardis:ticket:post-comment, are written into. work_notes is the internal journal, comments is read by the person who opened the record. The SERVICENOW_COMMENT_FIELD environment variable and the --comment-field flag of hardis:ticket:post-comment take precedence.",
       "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-setup-integration-servicenow/",
       "examples": ["work_notes", "comments"],
       "title": "ServiceNow Comment Field",

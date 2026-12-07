@@ -706,6 +706,8 @@
   "customOrPluginCommandAuthorizationPrompt": "Ceci est une commande personnalisée ou de plugin. Comment souhaitez-vous l'autoriser ?\n{{command}}",
   "customOrPluginCommandRunInTerminal": "This is a custom or plugin command. Run in terminal?",
   "dangerZone": "Zone de danger",
+  "dangerZoneDescription": "Utilisez ces paramètres avec prudence : ils s'écartent des bonnes pratiques DevOps.",
+  "dangerZoneDocLink": "Pourquoi et quand les utiliser",
   "darkTheme": "Sombre",
   "dataCloudSqlQuery": "Requête SQL Data Cloud",
   "dataCloudSqlQueryTooltip": "Exécute une requête SQL sur Data Cloud et exporte les résultats",
