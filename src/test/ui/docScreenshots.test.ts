@@ -2398,6 +2398,18 @@ suite("Documentation screenshots", function () {
       settleMs: 3500,
       force: true,
     });
+    // The same tab scrolled to Allowed promotion steps: Detect manual
+    // cherry-picks sits between the two settings, so one capture cannot show
+    // the tab text, the first setting and the row of the second one
+    await shootPanel(panelManager, {
+      name: "promotion-settings-2",
+      command: "vscode-sfdx-hardis.showPipelineConfig",
+      commandArgs: [null, "Danger Zone"],
+      lwcId: "s-pipeline-config",
+      settleMs: 3500,
+      clicks: [{ x: 1100, y: 500, scroll: -4 }],
+      force: true,
+    });
   });
 
   // Major branch deployment check, for
