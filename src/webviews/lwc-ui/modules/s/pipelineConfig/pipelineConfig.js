@@ -627,6 +627,8 @@ export default class PipelineConfig extends SharedMixin(LightningElement) {
           label: section.label,
           iconName: section.iconName || "utility:settings",
           description: section.description,
+          docUrl: section.docUrl || null,
+          docLabel: section.docLabel || this.i18n.docsLabel,
           entries,
           isSalesforceOrgSectionReadOnly:
             isSalesforceOrgSection && !this.isEditMode,

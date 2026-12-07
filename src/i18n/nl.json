@@ -706,6 +706,8 @@
   "customOrPluginCommandAuthorizationPrompt": "Dit is een aangepaste opdracht of plugin-opdracht. Hoe wil je deze toestaan?\n{{command}}",
   "customOrPluginCommandRunInTerminal": "This is a custom or plugin command. Run in terminal?",
   "dangerZone": "Gevarzone",
+  "dangerZoneDescription": "Gebruik deze instellingen met voorzichtigheid: ze wijken af van de DevOps-best practices.",
+  "dangerZoneDocLink": "Waarom en wanneer je ze gebruikt",
   "darkTheme": "Donker",
   "dataCloudSqlQuery": "Data Cloud SQL-query",
   "dataCloudSqlQueryTooltip": "Voert een SQL-query uit op Data Cloud en exporteert de resultaten",
