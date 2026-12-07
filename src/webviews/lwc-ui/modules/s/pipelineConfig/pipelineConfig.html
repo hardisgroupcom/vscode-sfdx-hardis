@@ -44,6 +44,9 @@
                   <template if:true={section.description}>
                     <div class="slds-text-body_regular slds-text-color_weak slds-m-bottom_medium">
                       {section.description}
+                      <template if:true={section.docUrl}>
+                        <button type="button" class="hardis-textlink slds-m-left_x-small" onclick={handleOpenDocUrl} data-doc-url={section.docUrl}>{section.docLabel} ↗</button>
+                      </template>
                     </div>
                   </template>
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Pipeline Settings: the Danger Zone tab links to a page that explains why and when to use each of its settings, and lets you set the Pull Request comments, deployment actions and split deployment jobs switches
 - New README and Marketplace description: the productivity workbenches and the CI/CD pipeline side by side, the free course and its badges, and Cloudity services
 - Security: bump dompurify, ws, cross-spawn, glob and minimatch to fix security advisories
 
