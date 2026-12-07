@@ -4,6 +4,7 @@
 
 - New README and Marketplace description: the productivity workbenches and the CI/CD pipeline side by side, the free course and its badges, and Cloudity services
 - Security: bump dompurify, ws, cross-spawn, glob and minimatch to fix security advisories
+- Metadata Retriever: in **Recent Changes** mode, a component created then deleted in the org before source tracking synced shows as **Deleted** instead of **Created**, so retrieving it removes the local file instead of failing
 
 ## [8.22.0] 2026-11-29
 
