@@ -1,5 +1,5 @@
 # glob and minimatch: the copy bundled in the extension (our direct glob dependency, used by
-# src/utils/orgConfigUtils.ts) is upgraded to glob 14 / minimatch 11, which fix both advisories below.
+# src/utils/orgConfigUtils.ts) is upgraded to glob 14 / minimatch 11, which fix the advisories below.
 # The copies left are held by build and test tools through major-version ranges: @vscode/vsce
 # (glob ^13 / ^11, minimatch ^10 / ^3, also through ovsx), mocha (glob ^10, minimatch ^9), eslint,
 # @eslint/config-array and @typescript-eslint/typescript-estree (minimatch ^10). Forcing glob 14 or
@@ -16,6 +16,21 @@ reason = "Added 2026-11-01: glob 9.0.0 to 14.0.1, an aborted async walk keeps re
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2027-01-31
 reason = "Added 2026-11-01: minimatch before 11.0.1, CPU and memory DoS through an attacker-supplied pattern amplified by the **/../ preprocessing. Not reachable: the bundled glob now uses minimatch 11.0.3. The copies left (3.1.5 and 10.2.4 in @vscode/vsce, 9.0.9 in mocha, 10.2.5 in eslint and @typescript-eslint) are build and test tools that match only patterns from our own .vscodeignore, eslint and mocha config, never user or remote input. Re-evaluate when these tools move to minimatch 11."
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-03-31
+reason = "Added 2026-12-07: glob up to 14.0.5, an absolute ignore pattern is skipped when the root or cwd path contains braces. Fixed only in 14.0.6, the bundled glob is upgraded to 14.0.8. The copies left (glob 10.5.0 in mocha, 11.1.0 and 13.0.6 in @vscode/vsce and ovsx) run only in tests and packaging, with our own repository as root and our own ignore patterns. Re-evaluate when mocha and @vscode/vsce move to glob 14."
+
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+ignoreUntil = 2027-03-31
+reason = "Added 2026-12-07: glob 13.0.5 to 14.0.5, ignore patterns are not limited by braceExpandMax. Fixed only in 14.0.6, the bundled glob is upgraded to 14.0.8. The copy left (glob 13.0.6 in @vscode/vsce through ovsx) runs only when packaging and publishing the extension, with the ignore patterns of our own .vscodeignore. Re-evaluate when @vscode/vsce moves to glob 14."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-31
+reason = "Added 2026-12-07: minimatch 7.4.0 to 11.0.7, minimatch.escape() output can match more or less than the literal input. Fixed only in 11.0.8, the bundled glob now uses minimatch 11.0.10. The copies left (10.2.4 in @vscode/vsce, 9.0.9 in mocha, 10.2.5 in eslint and @typescript-eslint) are build and test tools that match only patterns from our own .vscodeignore, eslint and mocha config. Re-evaluate when these tools move to minimatch 11."
 
 [[IgnoredVulns]]
 id = "GHSA-8988-4f7v-96qf"

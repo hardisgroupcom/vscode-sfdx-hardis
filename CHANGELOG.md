@@ -3,6 +3,7 @@
 ## Unreleased
 
 - New README and Marketplace description: the productivity workbenches and the CI/CD pipeline side by side, the free course and its badges, and Cloudity services
+- Security: bump dompurify, ws, cross-spawn, glob and minimatch to fix security advisories
 
 ## [8.22.0] 2026-11-29
 
