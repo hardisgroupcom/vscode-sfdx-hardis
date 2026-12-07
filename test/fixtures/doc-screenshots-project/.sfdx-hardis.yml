@@ -1,6 +1,5 @@
 projectName: MyCompany-CRM
 developmentBranch: integration
-defaultBranch: main
 instanceUrl: https://mycompany.my.salesforce.com
 targetUsername: deploy.user@mycompany.com
 availableTargetBranches:

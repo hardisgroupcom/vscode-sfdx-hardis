@@ -85,6 +85,9 @@ export interface SfdxHardisConfigEditorInput {
     description: string;
     keys: string[];
     iconName?: string;
+    // Opened by a link next to the description of the tab, labelled docLabel
+    docUrl?: string;
+    docLabel?: string;
   }>;
   availableBranches?: string[];
   availableApexTestClasses?: string[];
@@ -187,6 +190,9 @@ export class SfdxHardisConfigHelper {
     { name: "flowDeleteMaxAttempts", scopes: ["global"] },
     { name: "flowDeleteRetryDelayMs", scopes: ["global"] },
     { name: "flowDeleteInterviews", scopes: ["global"] },
+    { name: "disableDeploymentActions", scopes: ["global", "branch"] },
+    { name: "disablePullRequestComments", scopes: ["global", "branch"] },
+    { name: "enableSplitDeploymentJobs", scopes: ["global"] },
     { name: "anonymization", scopes: ["global"] },
     { name: "monitoringRepository", scopes: ["global"] },
   ];
@@ -316,8 +322,10 @@ export class SfdxHardisConfigHelper {
     },
     {
       label: "dangerZone",
-      description:
-        "Use these settings with caution, be sure to understand their impact as they drift from DevOps best practices.",
+      description: "",
+      descriptionKey: "dangerZoneDescription",
+      docUrl: "https://sfdx-hardis.cloudity.com/salesforce-devops-config-danger-zone/",
+      docLabelKey: "dangerZoneDocLink",
       iconName: "utility:warning",
       keys: [
         "enablePromotionBranches",
@@ -332,6 +340,9 @@ export class SfdxHardisConfigHelper {
         "skipCodeCoverage",
         "enableDeprecatedDeploymentPlan",
         "flowDeleteInterviews",
+        "disableDeploymentActions",
+        "disablePullRequestComments",
+        "enableSplitDeploymentJobs",
       ],
     },
     {
@@ -568,6 +579,12 @@ export class SfdxHardisConfigHelper {
       sections: SfdxHardisConfigHelper.SECTIONS.map((s) => ({
         ...s,
         label: t(s.label),
+        description:
+          "descriptionKey" in s && s.descriptionKey
+            ? t(s.descriptionKey)
+            : s.description,
+        docLabel:
+          "docLabelKey" in s && s.docLabelKey ? t(s.docLabelKey) : undefined,
       })),
     };
   }
