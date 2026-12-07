@@ -324,7 +324,8 @@ export class SfdxHardisConfigHelper {
       label: "dangerZone",
       description: "",
       descriptionKey: "dangerZoneDescription",
-      docUrl: "https://sfdx-hardis.cloudity.com/salesforce-devops-config-danger-zone/",
+      docUrl:
+        "https://sfdx-hardis.cloudity.com/salesforce-devops-config-danger-zone/",
       docLabelKey: "dangerZoneDocLink",
       iconName: "utility:warning",
       keys: [
