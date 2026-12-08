@@ -77,7 +77,24 @@ function reconcileSelection(selectionByGroup, orgs) {
   return { selectionByGroup: reconciled, selectedRowKeys: selectedRowKeys };
 }
 
+// The group order after dropping `dragged` on the section of `target`: the
+// dragged group lands before the target, or last when dropped on the Ungrouped
+// section (""). Contract-tested by src/test/suite/orgGroupsUtils.test.ts.
+function reorderedGroupNames(names, dragged, target) {
+  if (dragged === target || !names.includes(dragged)) {
+    return [...names];
+  }
+  const without = names.filter((name) => name !== dragged);
+  if (target === "" || !without.includes(target)) {
+    return [...without, dragged];
+  }
+  without.splice(without.indexOf(target), 0, dragged);
+  return without;
+}
+
 const NEW_GROUP_OPTION = "__new__";
+const SECTION_CLASS = "org-group-section";
+const SECTION_DROP_CLASS = "org-group-section org-group-drop-target";
 
 export default class OrgManager extends SharedMixin(LightningElement) {
   @track orgs = [];
@@ -491,6 +508,8 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       const drafts = this.draftsByGroup[definition.name] || [];
       sections.push({
         key: definition.name === "" ? "__ungrouped__" : definition.name,
+        sectionClass: SECTION_CLASS,
+        showDragHandle: hasGroups && definition.canEdit,
         name: definition.name,
         label:
           definition.name === ""
@@ -536,6 +555,72 @@ export default class OrgManager extends SharedMixin(LightningElement) {
         data: { name: name, collapsed: collapsed },
       });
     }
+  }
+
+  // ---- Drag and drop reordering of the group sections ----
+
+  draggedGroupName = null;
+
+  handleGroupDragStart(event) {
+    this.draggedGroupName = event.currentTarget.dataset.group || "";
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", this.draggedGroupName);
+  }
+
+  handleGroupDragOver(event) {
+    if (!this.draggedGroupName) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    const target = event.currentTarget.dataset.group || "";
+    for (const section of this.sections) {
+      section.sectionClass =
+        section.name === target && target !== this.draggedGroupName
+          ? SECTION_DROP_CLASS
+          : SECTION_CLASS;
+    }
+  }
+
+  handleGroupDragLeave(event) {
+    const target = event.currentTarget.dataset.group || "";
+    const section = this.sections.find((entry) => entry.name === target);
+    if (section) {
+      section.sectionClass = SECTION_CLASS;
+    }
+  }
+
+  handleGroupDragEnd() {
+    this.draggedGroupName = null;
+    for (const section of this.sections) {
+      section.sectionClass = SECTION_CLASS;
+    }
+  }
+
+  handleGroupDrop(event) {
+    event.preventDefault();
+    const dragged = this.draggedGroupName;
+    this.handleGroupDragEnd();
+    if (!dragged) {
+      return;
+    }
+    const target = event.currentTarget.dataset.group || "";
+    const names = reorderedGroupNames(this.groupNames, dragged, target);
+    if (JSON.stringify(names) === JSON.stringify(this.groupNames)) {
+      return;
+    }
+    // Optimistic local reorder for snappiness; the extension persists and
+    // pushes the confirmed state right after
+    const byName = new Map(this.orgGroups.groups.map((group) => [group.name, group]));
+    this.orgGroups = {
+      ...this.orgGroups,
+      groups: names.map((name) => byName.get(name)).filter(Boolean),
+    };
+    this.rebuildSections();
+    window.sendMessageToVSCode({
+      type: "reorderOrgGroups",
+      data: { names: names },
+    });
   }
 
   // ---- Group modal (create / rename / move) ----

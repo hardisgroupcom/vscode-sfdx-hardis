@@ -2130,6 +2130,7 @@
   "orgGroupDeleteConfirm": "Delete the group {{group}}? Its {{count}} orgs stay connected and move to Ungrouped.",
   "orgGroupDeleteTooltip": "Delete this group. The orgs stay connected and move to Ungrouped.",
   "orgGroupDeleted": "Group {{group}} deleted",
+  "orgGroupDragTooltip": "Drag to reorder the groups",
   "orgGroupEmptyHint": "No org in this group yet. Use \"Move to group...\" on an org row.",
   "orgGroupModalMoveTitle": "Move {{count}} orgs to a group",
   "orgGroupModalNewTitle": "New org group",

@@ -2130,6 +2130,7 @@
   "orgGroupDeleteConfirm": "Gruppe {{group}} löschen? Ihre {{count}} Orgs bleiben verbunden und wechseln zu Ohne Gruppe.",
   "orgGroupDeleteTooltip": "Diese Gruppe löschen. Die Orgs bleiben verbunden und wechseln zu Ohne Gruppe.",
   "orgGroupDeleted": "Gruppe {{group}} gelöscht",
+  "orgGroupDragTooltip": "Ziehen Sie, um die Gruppen neu anzuordnen",
   "orgGroupEmptyHint": "Noch keine Org in dieser Gruppe. Verwenden Sie \"In Gruppe verschieben...\" in einer Org-Zeile.",
   "orgGroupModalMoveTitle": "{{count}} Orgs in eine Gruppe verschieben",
   "orgGroupModalNewTitle": "Neue Org-Gruppe",

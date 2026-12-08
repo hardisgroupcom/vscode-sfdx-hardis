@@ -477,6 +477,23 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
     assert.deepStrictEqual(result.selectedRowKeys.sort(), ["b@x.com", "c@x.com"]);
   });
 
+  test("the LWC drop-order computation inserts the dragged group before the target", () => {
+    // Lifted out of orgManager.js like the other webview contract helpers
+    const source = readModuleFile("orgManager", "orgManager.js");
+    const body = extractFunction(source, "reorderedGroupNames");
+    const reorderedGroupNames = new Function(
+      `${body}; return reorderedGroupNames;`,
+    )() as (names: string[], dragged: string, target: string) => string[];
+    // Drop C before A
+    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "C", "A"), ["C", "A", "B"]);
+    // Drop A before C
+    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "A", "C"), ["B", "A", "C"]);
+    // Drop onto the Ungrouped section ("") puts the group last
+    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "A", ""), ["B", "C", "A"]);
+    // Dropping a group onto itself changes nothing
+    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "B", "B"), ["A", "B", "C"]);
+  });
+
   test("the LWC copy of validateOrgGroupName agrees with the extension copy", () => {
     // The LWC bundle cannot run in the extension test host: the synced copy is
     // lifted out of the component source, like orgConnectionState

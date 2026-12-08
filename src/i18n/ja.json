@@ -2130,6 +2130,7 @@
   "orgGroupDeleteConfirm": "グループ {{group}} を削除しますか? その {{count}} 件の org は接続されたまま「グループなし」に移動します。",
   "orgGroupDeleteTooltip": "このグループを削除します。org は接続されたまま「グループなし」に移動します。",
   "orgGroupDeleted": "グループ {{group}} を削除しました",
+  "orgGroupDragTooltip": "ドラッグしてグループを並べ替えます",
   "orgGroupEmptyHint": "このグループにはまだ org がありません。org の行で「グループに移動...」を使用してください。",
   "orgGroupModalMoveTitle": "{{count}} 件の org をグループに移動",
   "orgGroupModalNewTitle": "新しい org グループ",

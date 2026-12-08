@@ -2130,6 +2130,7 @@
   "orgGroupDeleteConfirm": "¿Eliminar el grupo {{group}}? Sus {{count}} orgs permanecen conectadas y pasan a Sin grupo.",
   "orgGroupDeleteTooltip": "Eliminar este grupo. Las orgs permanecen conectadas y pasan a Sin grupo.",
   "orgGroupDeleted": "Grupo {{group}} eliminado",
+  "orgGroupDragTooltip": "Arrastre para reordenar los grupos",
   "orgGroupEmptyHint": "Todavía no hay ninguna org en este grupo. Use \"Mover a un grupo...\" en una fila de org.",
   "orgGroupModalMoveTitle": "Mover {{count}} orgs a un grupo",
   "orgGroupModalNewTitle": "Nuevo grupo de orgs",

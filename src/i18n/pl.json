@@ -2130,6 +2130,7 @@
   "orgGroupDeleteConfirm": "Usunąć grupę {{group}}? Jej {{count}} orgów pozostaje połączonych i trafia do Niezgrupowane.",
   "orgGroupDeleteTooltip": "Usuń tę grupę. Orgi pozostają połączone i trafiają do Niezgrupowane.",
   "orgGroupDeleted": "Usunięto grupę {{group}}",
+  "orgGroupDragTooltip": "Przeciągnij, aby zmienić kolejność grup",
   "orgGroupEmptyHint": "W tej grupie nie ma jeszcze żadnego orga. Użyj \"Przenieś do grupy...\" w wierszu orga.",
   "orgGroupModalMoveTitle": "Przenieś {{count}} orgów do grupy",
   "orgGroupModalNewTitle": "Nowa grupa orgów",

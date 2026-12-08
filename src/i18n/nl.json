@@ -2130,6 +2130,7 @@
   "orgGroupDeleteConfirm": "Groep {{group}} verwijderen? De {{count}} orgs blijven verbonden en gaan naar Niet gegroepeerd.",
   "orgGroupDeleteTooltip": "Deze groep verwijderen. De orgs blijven verbonden en gaan naar Niet gegroepeerd.",
   "orgGroupDeleted": "Groep {{group}} verwijderd",
+  "orgGroupDragTooltip": "Sleep om de groepen te herschikken",
   "orgGroupEmptyHint": "Nog geen org in deze groep. Gebruik \"Naar groep verplaatsen...\" op een org-rij.",
   "orgGroupModalMoveTitle": "{{count}} orgs naar een groep verplaatsen",
   "orgGroupModalNewTitle": "Nieuwe org-groep",

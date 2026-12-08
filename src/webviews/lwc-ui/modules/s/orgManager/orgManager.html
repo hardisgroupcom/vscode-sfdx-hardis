@@ -36,9 +36,14 @@
                         <lightning-spinner alternative-text={i18n.loadingSalesforceOrgsShort} size="medium"></lightning-spinner>
                     </template>
                     <template for:each={sections} for:item="section">
-                        <div key={section.key} class="org-group-section">
+                        <div key={section.key} class={section.sectionClass} data-group={section.name} ondragover={handleGroupDragOver} ondragleave={handleGroupDragLeave} ondrop={handleGroupDrop}>
                             <template if:true={section.showHeader}>
                                 <div class="hardis-group-label">
+                                    <template if:true={section.showDragHandle}>
+                                        <span class="org-group-drag-handle" draggable="true" data-group={section.name} ondragstart={handleGroupDragStart} ondragend={handleGroupDragEnd} title={i18n.orgGroupDragTooltip}>
+                                            <lightning-icon icon-name="utility:drag_and_drop" size="xx-small" alternative-text={i18n.orgGroupDragTooltip}></lightning-icon>
+                                        </span>
+                                    </template>
                                     <button class="org-group-toggle" type="button" data-group={section.name} onclick={handleToggleGroup} title={section.toggleTitle}>
                                         <lightning-icon icon-name={section.chevronIcon} size="xx-small"></lightning-icon>
                                         <span>{section.label}</span>
