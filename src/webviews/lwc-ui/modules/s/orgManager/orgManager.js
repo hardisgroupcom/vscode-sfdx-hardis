@@ -93,8 +93,6 @@ function reorderedGroupNames(names, dragged, target) {
 }
 
 const NEW_GROUP_OPTION = "__new__";
-const SECTION_CLASS = "org-group-section";
-const SECTION_DROP_CLASS = "org-group-section org-group-drop-target";
 
 export default class OrgManager extends SharedMixin(LightningElement) {
   @track orgs = [];
@@ -508,7 +506,6 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       const drafts = this.draftsByGroup[definition.name] || [];
       sections.push({
         key: definition.name === "" ? "__ungrouped__" : definition.name,
-        sectionClass: SECTION_CLASS,
         showDragHandle: hasGroups && definition.canEdit,
         name: definition.name,
         label:
@@ -571,30 +568,14 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     if (!this.draggedGroupName) {
       return;
     }
+    // The move cursor is the whole drop feedback: an outline around the
+    // target section read as visual noise
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
-    const target = event.currentTarget.dataset.group || "";
-    for (const section of this.sections) {
-      section.sectionClass =
-        section.name === target && target !== this.draggedGroupName
-          ? SECTION_DROP_CLASS
-          : SECTION_CLASS;
-    }
-  }
-
-  handleGroupDragLeave(event) {
-    const target = event.currentTarget.dataset.group || "";
-    const section = this.sections.find((entry) => entry.name === target);
-    if (section) {
-      section.sectionClass = SECTION_CLASS;
-    }
   }
 
   handleGroupDragEnd() {
     this.draggedGroupName = null;
-    for (const section of this.sections) {
-      section.sectionClass = SECTION_CLASS;
-    }
   }
 
   handleGroupDrop(event) {

@@ -36,7 +36,7 @@
                         <lightning-spinner alternative-text={i18n.loadingSalesforceOrgsShort} size="medium"></lightning-spinner>
                     </template>
                     <template for:each={sections} for:item="section">
-                        <div key={section.key} class={section.sectionClass} data-group={section.name} ondragover={handleGroupDragOver} ondragleave={handleGroupDragLeave} ondrop={handleGroupDrop}>
+                        <div key={section.key} class="org-group-section" data-group={section.name} ondragover={handleGroupDragOver} ondrop={handleGroupDrop}>
                             <template if:true={section.showHeader}>
                                 <div class="hardis-group-label">
                                     <template if:true={section.showDragHandle}>
