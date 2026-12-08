@@ -65,6 +65,33 @@ suite("orgGroupsUtils state Test Suite", () => {
     );
   });
 
+  test("normalizeOrgGroupsState drops empty and over-long group names", () => {
+    const normalized = normalizeOrgGroupsState({
+      version: 1,
+      groups: [
+        { name: "   ", collapsed: false },
+        { name: "x".repeat(41), collapsed: false },
+        { name: "Kept", collapsed: false },
+      ],
+      assignments: {},
+    });
+    assert.deepStrictEqual(
+      normalized.groups.map((g) => g.name),
+      ["Kept"],
+    );
+  });
+
+  test("normalizeOrgGroupsState canonicalizes a case-mismatched assignment to the stored group name", () => {
+    // A value matching a group only case-insensitively would stamp a groupName
+    // matching no section, and the row would vanish from the panel
+    const normalized = normalizeOrgGroupsState({
+      version: 1,
+      groups: [{ name: "MyCompany", collapsed: false }],
+      assignments: { "a@x.com": "MYCOMPANY" },
+    });
+    assert.deepStrictEqual(normalized.assignments, { "a@x.com": "MyCompany" });
+  });
+
   test("normalizeOrgGroupsState drops an assignment naming a non-existent group", () => {
     const normalized = normalizeOrgGroupsState({
       version: 1,
@@ -423,6 +450,31 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
       suggestions.map((s) => `${s.group}:${s.usernames.length}`),
       ["acme:3", "beta:2"],
     );
+  });
+
+  test("the LWC selection reconciliation drops usernames whose row left the section", () => {
+    // After a group round trip the rows re-bucket: a selection kept on usernames
+    // that left their section would leave "Forget selected" armed with zero
+    // visible checkbox. The pure helper is lifted out of the component source.
+    const source = readModuleFile("orgManager", "orgManager.js");
+    const body = extractFunction(source, "reconcileSelection");
+    const reconcileSelection = new Function(`${body}; return reconcileSelection;`)() as (
+      selectionByGroup: Record<string, string[]>,
+      orgs: { username?: string; groupName?: string }[],
+    ) => { selectionByGroup: Record<string, string[]>; selectedRowKeys: string[] };
+    const result = reconcileSelection(
+      { "": ["a@x.com", "b@x.com"], Kept: ["c@x.com"] },
+      [
+        { username: "a@x.com", groupName: "MyCompany" }, // moved out of Ungrouped
+        { username: "b@x.com", groupName: "" }, // still ungrouped
+        { username: "c@x.com", groupName: "Kept" },
+      ],
+    );
+    assert.deepStrictEqual(result.selectionByGroup, {
+      "": ["b@x.com"],
+      Kept: ["c@x.com"],
+    });
+    assert.deepStrictEqual(result.selectedRowKeys.sort(), ["b@x.com", "c@x.com"]);
   });
 
   test("the LWC copy of validateOrgGroupName agrees with the extension copy", () => {

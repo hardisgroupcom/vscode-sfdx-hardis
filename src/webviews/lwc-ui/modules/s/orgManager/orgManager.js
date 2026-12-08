@@ -56,6 +56,27 @@ function normalizeOrgUsername(username) {
   return (username || "").trim().toLowerCase();
 }
 
+// Drops from the selection every username whose row is no longer in that
+// section: after a group round trip the rows re-bucket, and a selection kept on
+// moved rows would leave "Forget selected" armed with zero visible checkbox.
+function reconcileSelection(selectionByGroup, orgs) {
+  const groupOfRow = new Map(
+    (orgs || []).map((org) => [org.username, org.groupName || ""]),
+  );
+  const reconciled = {};
+  const selectedRowKeys = [];
+  for (const [group, usernames] of Object.entries(selectionByGroup || {})) {
+    const kept = (usernames || []).filter(
+      (username) => groupOfRow.get(username) === group,
+    );
+    if (kept.length > 0) {
+      reconciled[group] = kept;
+      selectedRowKeys.push(...kept);
+    }
+  }
+  return { selectionByGroup: reconciled, selectedRowKeys: selectedRowKeys };
+}
+
 const NEW_GROUP_OPTION = "__new__";
 
 export default class OrgManager extends SharedMixin(LightningElement) {
@@ -393,11 +414,17 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       case "refreshOrgs":
         this.handleRefresh(data && data.all === true);
         break;
-      case "orgGroupsUpdated":
+      case "orgGroupsUpdated": {
         this.acceptOrgGroups(data && data.orgGroups);
         this.restampRowGroups();
+        // Rows re-bucketed: a selection kept on moved rows would arm "Forget
+        // selected" with zero visible checkbox
+        const reconciled = reconcileSelection(this.selectionByGroup, this.orgs);
+        this.selectionByGroup = reconciled.selectionByGroup;
+        this.selectedRowKeys = reconciled.selectedRowKeys;
         this.rebuildSections();
         break;
+      }
       case "orgGroupSuggestions":
         this.openSuggestionModal(data && data.suggestions);
         break;

@@ -55,23 +55,34 @@ export function normalizeOrgGroupsState(raw: unknown): OrgGroupsState {
   ) {
     return emptyOrgGroupsState();
   }
-  const seen = new Set<string>();
+  // lowercased name -> the exact stored name, so a case-mismatched assignment
+  // (externally damaged or synced state) is canonicalized instead of stamping a
+  // groupName that matches no section
+  const exactNameByLower = new Map<string, string>();
   const groups: OrgGroupDefinition[] = [];
   for (const group of (raw as OrgGroupsState).groups) {
     if (typeof group !== "object" || group === null || typeof group.name !== "string") {
       continue;
     }
-    const lower = group.name.toLowerCase();
-    if (seen.has(lower)) {
+    const name = group.name.trim();
+    if (name.length === 0 || name.length > ORG_GROUP_NAME_MAX_LENGTH) {
       continue;
     }
-    seen.add(lower);
-    groups.push({ name: group.name, collapsed: group.collapsed === true });
+    const lower = name.toLowerCase();
+    if (exactNameByLower.has(lower)) {
+      continue;
+    }
+    exactNameByLower.set(lower, name);
+    groups.push({ name: name, collapsed: group.collapsed === true });
   }
   const assignments: Record<string, string> = {};
   for (const [username, groupName] of Object.entries((raw as OrgGroupsState).assignments)) {
-    if (typeof groupName === "string" && seen.has(groupName.toLowerCase())) {
-      assignments[normalizeUsername(username)] = groupName;
+    if (typeof groupName !== "string") {
+      continue;
+    }
+    const exactName = exactNameByLower.get(groupName.toLowerCase());
+    if (exactName) {
+      assignments[normalizeUsername(username)] = exactName;
     }
   }
   return { version: ORG_GROUPS_STATE_VERSION, groups: groups, assignments: assignments };
