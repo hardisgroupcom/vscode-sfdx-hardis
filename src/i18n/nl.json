@@ -2124,7 +2124,7 @@
   "orgGroupAssigned": "{{count}} orgs verplaatst naar {{group}}",
   "orgGroupCount": "{{count}} orgs",
   "orgGroupCreate": "Nieuwe groep",
-  "orgGroupCreateTooltip": "Maak een groep om de orgs van één project of één klant samen te brengen",
+  "orgGroupCreateTooltip": "Maak een groep om de orgs van één project samen te brengen",
   "orgGroupCreated": "Groep {{group}} aangemaakt",
   "orgGroupDelete": "Verwijderen",
   "orgGroupDeleteConfirm": "Groep {{group}} verwijderen? De {{count}} orgs blijven verbonden en gaan naar Niet gegroepeerd.",

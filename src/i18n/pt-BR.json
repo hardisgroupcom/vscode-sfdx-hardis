@@ -2124,7 +2124,7 @@
   "orgGroupAssigned": "{{count}} orgs movidas para {{group}}",
   "orgGroupCount": "{{count}} orgs",
   "orgGroupCreate": "Novo grupo",
-  "orgGroupCreateTooltip": "Crie um grupo para reunir as orgs de um projeto ou de um cliente",
+  "orgGroupCreateTooltip": "Crie um grupo para reunir as orgs de um projeto",
   "orgGroupCreated": "Grupo {{group}} criado",
   "orgGroupDelete": "Excluir",
   "orgGroupDeleteConfirm": "Excluir o grupo {{group}}? Suas {{count}} orgs permanecem conectadas e vão para Sem grupo.",

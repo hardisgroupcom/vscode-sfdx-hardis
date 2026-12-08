@@ -2124,7 +2124,7 @@
   "orgGroupAssigned": "{{count}} 件の org を {{group}} に移動しました",
   "orgGroupCount": "{{count}} 件の org",
   "orgGroupCreate": "新しいグループ",
-  "orgGroupCreateTooltip": "1 つのプロジェクトまたは顧客の org をまとめるグループを作成します",
+  "orgGroupCreateTooltip": "1 つのプロジェクトの org をまとめるグループを作成します",
   "orgGroupCreated": "グループ {{group}} を作成しました",
   "orgGroupDelete": "削除",
   "orgGroupDeleteConfirm": "グループ {{group}} を削除しますか? その {{count}} 件の org は接続されたまま「グループなし」に移動します。",
