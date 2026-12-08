@@ -19,6 +19,9 @@
             <template if:true={hasRecommended}>
                 <lightning-button icon-name="utility:recycle_bin_full" label={i18n.removeRecommendedLabel} variant="neutral" class="hardis-btn-tinted-red" title={i18n.removeRecommendedOrgsTooltip} onclick={handleRemoveRecommended}></lightning-button>
             </template>
+            <template if:true={hasSelection}>
+                <lightning-button icon-name="utility:delete" label={i18n.forgetSelectedLabel} variant="neutral" class="hardis-btn-tinted-red" title={i18n.forgetSelectedOrgsTooltip} onclick={handleForgetSelected}></lightning-button>
+            </template>
             <lightning-button-icon icon-name="utility:help" variant="border-filled" alternative-text={i18n.documentation} title={i18n.documentation} onclick={handleOpenPanelDoc}></lightning-button-icon>
         </div>
     </div>
@@ -56,9 +59,6 @@
                                         </template>
                                     </div>
                                 </div>
-                                <template if:true={section.showUngroupedDesc}>
-                                    <p class="hardis-group-desc">{i18n.orgGroupUngroupedDesc}</p>
-                                </template>
                             </template>
                             <template if:true={section.expanded}>
                                 <template if:true={section.isEmpty}>
@@ -105,16 +105,6 @@
             </template>
         </div>
     </div>
-
-    <!-- Floating selection bar: appearing in the page head would wrap it onto a
-         second line and shift the whole table under the user's next click -->
-    <template if:true={hasSelection}>
-        <div class="hardis-note org-selection-bar">
-            <span class="hardis-pill hardis-status-unknown">{selectionCountLabel}</span>
-            <lightning-button icon-name="utility:move" label={i18n.orgGroupMoveSelection} title={i18n.orgGroupMoveSelectionTooltip} variant="neutral" class="hardis-btn-tinted-blue" onclick={handleGroupSelectionClick}></lightning-button>
-            <lightning-button icon-name="utility:delete" label={i18n.forgetSelectedLabel} variant="neutral" class="hardis-btn-tinted-red" title={i18n.forgetSelectedOrgsTooltip} onclick={handleForgetSelected}></lightning-button>
-        </div>
-    </template>
 
     <!-- Group modal (create / rename / move to group) -->
     <template if:true={hasGroupModal}>

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Orgs Manager: gather your orgs under named groups, one per project or client — per-group sections with rename, collapse and delete, a **Move to group** row action, a **Group selection** button, and **Suggest groups** that proposes groups from the My Domain of each org (sandboxes join their production, scratch orgs their Dev Hub) and applies nothing until you confirm. Groups are personal, follow you through Settings Sync, and never touch the org authentications
+- Orgs Manager: gather your orgs under named groups, one per project or client — a **Default** section pinned on top for the orgs of no group, per-group sections with rename, collapse, delete and drag-to-reorder, a **Move to group** row action, and **Suggest groups** that proposes groups from the My Domain of each org (sandboxes join their production, scratch orgs their Dev Hub) and applies nothing until you confirm. Groups are personal, follow you through Settings Sync, and never touch the org authentications
 - Metadata Retriever: Recent Changes shows as Deleted the components created and then deleted before source tracking synced, instead of Created
 - Pipeline Settings:
   - The Deployment tab has a switch, on by default, to skip the metadata deployment when a Pull Request changes no metadata: turn it off to always deploy

@@ -78,14 +78,17 @@ function reconcileSelection(selectionByGroup, orgs) {
 }
 
 // The group order after dropping `dragged` on the section of `target`: the
-// dragged group lands before the target, or last when dropped on the Ungrouped
-// section (""). Contract-tested by src/test/suite/orgGroupsUtils.test.ts.
+// dragged group lands before the target, or first when dropped on the Default
+// section ("", pinned on top). Contract-tested by src/test/suite/orgGroupsUtils.test.ts.
 function reorderedGroupNames(names, dragged, target) {
   if (dragged === target || !names.includes(dragged)) {
     return [...names];
   }
   const without = names.filter((name) => name !== dragged);
-  if (target === "" || !without.includes(target)) {
+  if (target === "") {
+    return [dragged, ...without];
+  }
+  if (!without.includes(target)) {
     return [...without, dragged];
   }
   without.splice(without.indexOf(target), 0, dragged);
@@ -133,10 +136,6 @@ export default class OrgManager extends SharedMixin(LightningElement) {
 
   get hasUngroupedOrgs() {
     return (this.orgs || []).some((org) => !org.groupName);
-  }
-
-  get selectionCountLabel() {
-    return this.t("orgGroupCount", { count: this.selectedRowKeys.length });
   }
 
   get hasGroupModal() {
@@ -482,24 +481,24 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     }));
   }
 
-  // Builds the section model: the groups in their stored order, then the
-  // Ungrouped section. With no group at all, one headerless section renders
-  // exactly the single table the panel always had.
+  // Builds the section model: the Default section (the orgs of no group)
+  // pinned on top, then the groups in their stored order. With no group at
+  // all, one headerless section renders exactly the single table the panel
+  // always had.
   rebuildSections() {
     const groups = this.orgGroups.groups || [];
     const hasGroups = groups.length > 0;
-    const definitions = groups.map((group) => ({
-      name: group.name,
-      canEdit: true,
-    }));
-    definitions.push({ name: "", canEdit: false });
+    const definitions = [{ name: "", canEdit: false }];
+    for (const group of groups) {
+      definitions.push({ name: group.name, canEdit: true });
+    }
     const sections = [];
     for (const definition of definitions) {
       const rows = (this.orgs || []).filter(
         (org) => (org.groupName || "") === definition.name,
       );
       if (definition.name === "" && hasGroups && rows.length === 0) {
-        // No empty Ungrouped section: it holds nothing to move
+        // No empty Default section: it holds nothing to move
         continue;
       }
       const collapsed = this.collapsedByGroup[definition.name] === true;
@@ -515,7 +514,6 @@ export default class OrgManager extends SharedMixin(LightningElement) {
         countLabel: this.t("orgGroupCount", { count: rows.length }),
         showHeader: hasGroups,
         canEdit: hasGroups && definition.canEdit,
-        showUngroupedDesc: hasGroups && definition.name === "",
         expanded: !collapsed,
         chevronIcon: collapsed ? "utility:chevronright" : "utility:chevrondown",
         toggleTitle: collapsed
@@ -647,10 +645,6 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       type: "deleteOrgGroup",
       data: { name: event.currentTarget.dataset.group || "" },
     });
-  }
-
-  handleGroupSelectionClick() {
-    this.openMoveModal(this.collectSelectedUsernames());
   }
 
   openMoveModal(usernames) {

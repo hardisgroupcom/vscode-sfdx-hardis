@@ -488,8 +488,8 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
     assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "C", "A"), ["C", "A", "B"]);
     // Drop A before C
     assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "A", "C"), ["B", "A", "C"]);
-    // Drop onto the Ungrouped section ("") puts the group last
-    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "A", ""), ["B", "C", "A"]);
+    // Drop onto the Default section (""), pinned on top, puts the group first
+    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "C", ""), ["C", "A", "B"]);
     // Dropping a group onto itself changes nothing
     assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "B", "B"), ["A", "B", "C"]);
   });

@@ -1536,49 +1536,6 @@ suite("Documentation screenshots", function () {
     }
   });
 
-  // The floating selection bar and the move modal: two Ungrouped orgs are
-  // selected (checkbox clicks), then Group selection opens the move modal.
-  // Guards the no-reflow rule: the contextual selection actions float over the
-  // tables, because appearing in the page head wrapped it onto a second line
-  // and shifted the rows under the user's second click.
-  test("orgs manager: org groups multi-select", async function () {
-    if (!shouldTake("orgs-manager-groups-select")) {
-      this.skip();
-    }
-    await CacheManager.setPreference("orgGroups", {
-      version: 1,
-      groups: [
-        { name: "MyCompany CRM", collapsed: false },
-        { name: "Integrations", collapsed: false },
-      ],
-      assignments: {
-        "deploy.user@mycompany.com": "MyCompany CRM",
-        "deploy.user@mycompany.com.preprod": "MyCompany CRM",
-        "deploy.user@mycompany.com.uat": "MyCompany CRM",
-        "deploy.user@mycompany.com.integ": "MyCompany CRM",
-        "integration.bot@mycompany.com": "Integrations",
-      },
-    });
-    try {
-      await shootPanel(panelManager, {
-        name: "orgs-manager-groups-select",
-        command: "vscode-sfdx-hardis.openOrgsManager",
-        lwcId: "s-org-manager",
-        settleMs: 3500,
-        ready: (data) => Array.isArray(data.orgs) && data.orgs.length > 0,
-        // Two checkboxes of the Ungrouped section, then Group selection in the
-        // floating selection bar
-        clicks: [
-          { x: 587, y: 806 },
-          { x: 587, y: 846 },
-          { x: 1109, y: 889 },
-        ],
-      });
-    } finally {
-      await CacheManager.setPreference("orgGroups", undefined);
-    }
-  });
-
   // The row menu of the orgs table, open on the development org. Every lab that
   // says "open your org" means this menu, and the table alone does not show it:
   // the actions column is a chevron, and what it holds is the whole point.
