@@ -2147,7 +2147,7 @@
   "orgGroupSelectLabel": "Gruppo di destinazione",
   "orgGroupStorageError": "Impossibile salvare i gruppi di org: {{error}}",
   "orgGroupSuggest": "Suggerisci gruppi",
-  "orgGroupSuggestTooltip": "Propone gruppi a partire dal My Domain di ogni org. Nulla viene applicato finché non confermi.",
+  "orgGroupSuggestTooltip": "Propone gruppi a partire dal My Domain di ogni org",
   "orgGroupSuggestionReasonDevHub": "scratch org dello stesso Dev Hub",
   "orgGroupSuggestionReasonMyDomain": "stesso My Domain: {{domain}}",
   "orgGroupSuggestionsTitle": "Gruppi di org suggeriti",

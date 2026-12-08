@@ -2147,7 +2147,7 @@
   "orgGroupSelectLabel": "Doelgroep",
   "orgGroupStorageError": "Kon de org-groepen niet opslaan: {{error}}",
   "orgGroupSuggest": "Groepen voorstellen",
-  "orgGroupSuggestTooltip": "Stelt groepen voor op basis van de My Domain van elke org. Er wordt niets toegepast tot je bevestigt.",
+  "orgGroupSuggestTooltip": "Stelt groepen voor op basis van de My Domain van elke org",
   "orgGroupSuggestionReasonDevHub": "scratch orgs van dezelfde Dev Hub",
   "orgGroupSuggestionReasonMyDomain": "zelfde My Domain: {{domain}}",
   "orgGroupSuggestionsTitle": "Voorgestelde org-groepen",

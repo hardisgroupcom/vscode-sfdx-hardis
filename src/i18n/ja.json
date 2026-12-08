@@ -2147,7 +2147,7 @@
   "orgGroupSelectLabel": "移動先グループ",
   "orgGroupStorageError": "org グループを保存できませんでした: {{error}}",
   "orgGroupSuggest": "グループを提案",
-  "orgGroupSuggestTooltip": "各 org の My Domain からグループを提案します。確認するまで何も適用されません。",
+  "orgGroupSuggestTooltip": "各 org の My Domain からグループを提案します",
   "orgGroupSuggestionReasonDevHub": "同じ Dev Hub の scratch org",
   "orgGroupSuggestionReasonMyDomain": "同じ My Domain: {{domain}}",
   "orgGroupSuggestionsTitle": "提案された org グループ",

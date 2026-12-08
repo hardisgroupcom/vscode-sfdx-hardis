@@ -2147,7 +2147,7 @@
   "orgGroupSelectLabel": "Grupa docelowa",
   "orgGroupStorageError": "Nie udało się zapisać grup orgów: {{error}}",
   "orgGroupSuggest": "Zasugeruj grupy",
-  "orgGroupSuggestTooltip": "Proponuje grupy na podstawie My Domain każdego orga. Nic nie jest stosowane bez Twojego potwierdzenia.",
+  "orgGroupSuggestTooltip": "Proponuje grupy na podstawie My Domain każdego orga",
   "orgGroupSuggestionReasonDevHub": "scratch orgi tego samego Dev Huba",
   "orgGroupSuggestionReasonMyDomain": "ta sama My Domain: {{domain}}",
   "orgGroupSuggestionsTitle": "Sugerowane grupy orgów",
