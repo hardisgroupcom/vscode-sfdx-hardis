@@ -12,9 +12,9 @@
             <lightning-input type="toggle" label={i18n.viewAllOrgs} title={i18n.viewAllOrgs} checked={viewAll} onchange={handleViewAllToggle} message-toggle-active="" message-toggle-inactive=""></lightning-input>
             <lightning-button icon-name="utility:refresh" label={i18n.refreshLabel} title={i18n.refreshOrgsListTooltip} onclick={handleRefresh}></lightning-button>
             <lightning-button icon-name="utility:add" label={i18n.addOrg} title={i18n.connectToExistingOrgs} variant="neutral" class="hardis-btn-tinted-blue" onclick={handleConnect}></lightning-button>
-            <lightning-button icon-name="utility:open_folder" label={i18n.orgGroupCreate} title={i18n.orgGroupCreateTooltip} variant="neutral" onclick={handleNewGroupClick}></lightning-button>
+            <lightning-button-icon icon-name="utility:open_folder" variant="border-filled" alternative-text={i18n.orgGroupCreate} title={i18n.orgGroupCreateTooltip} onclick={handleNewGroupClick}></lightning-button-icon>
             <template if:true={hasUngroupedOrgs}>
-                <lightning-button icon-name="utility:magicwand" label={i18n.orgGroupSuggest} title={i18n.orgGroupSuggestTooltip} variant="neutral" onclick={handleSuggestGroupsClick}></lightning-button>
+                <lightning-button-icon icon-name="utility:magicwand" variant="border-filled" alternative-text={i18n.orgGroupSuggest} title={i18n.orgGroupSuggestTooltip} onclick={handleSuggestGroupsClick}></lightning-button-icon>
             </template>
             <template if:true={hasSelection}>
                 <lightning-button icon-name="utility:move" label={i18n.orgGroupMoveSelection} title={i18n.orgGroupMoveSelectionTooltip} variant="neutral" class="hardis-btn-tinted-blue" onclick={handleGroupSelectionClick}></lightning-button>
