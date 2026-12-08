@@ -1,3 +1,4 @@
+import { CacheManager } from "./cache-manager";
 import { shortenOrgHost } from "./orgColorUtils";
 import { SalesforceOrg } from "./orgUtils";
 
@@ -26,6 +27,16 @@ export type OrgGroupSuggestion = {
   reason: "mydomain" | "devhub";
   domain: string;
 };
+
+// The only two functions that touch persistence: if org groups ever move to a
+// file shared with the CLI, this pair is the whole change.
+export function readOrgGroupsState(): OrgGroupsState {
+  return normalizeOrgGroupsState(CacheManager.getPreference(ORG_GROUPS_PREF));
+}
+
+export async function writeOrgGroupsState(state: OrgGroupsState): Promise<void> {
+  await CacheManager.setPreference(ORG_GROUPS_PREF, state);
+}
 
 export function emptyOrgGroupsState(): OrgGroupsState {
   return { version: ORG_GROUPS_STATE_VERSION, groups: [], assignments: {} };

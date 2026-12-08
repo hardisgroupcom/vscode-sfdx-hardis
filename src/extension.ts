@@ -56,6 +56,10 @@ export function activate(context: vscode.ExtensionContext) {
   // Large cached values are offloaded to files under globalStorage: globalState
   // itself is serialized synchronously on every update, so it must stay small
   CacheManager.init(context.globalState, context.globalStorageUri.fsPath);
+  // Org groups of the Orgs Manager follow the user across machines through
+  // Settings Sync (auth stays machine-local: a synced assignment can name an
+  // org absent here, which the group state tolerates by design)
+  context.globalState.setKeysForSync(["pref:orgGroups"]);
   CacheManager.clearExpired();
   SecretsManager.init(context);
   // Provider credentials of the workspace .env file: read again when it changes
