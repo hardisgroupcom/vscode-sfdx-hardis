@@ -7,13 +7,16 @@ import {
   emptyOrgGroupsState,
   groupOfUsername,
   normalizeOrgGroupsState,
+  orgGroupKeyForOrg,
   OrgGroupsState,
   pruneOrgGroupAssignments,
   renameOrgGroup,
   reorderOrgGroups,
   setOrgGroupCollapsed,
+  suggestOrgGroups,
   validateOrgGroupName,
 } from "../../utils/orgGroupsUtils";
+import { SalesforceOrg } from "../../utils/orgUtils";
 
 function stateWith(
   groups: { name: string; collapsed?: boolean }[],
@@ -215,5 +218,222 @@ suite("orgGroupsUtils state Test Suite", () => {
 
   test("validateOrgGroupName accepts a valid name", () => {
     assert.strictEqual(validateOrgGroupName("MyCompany CRM", ["Other"]), null);
+  });
+});
+
+function byUsername(orgs: SalesforceOrg[]): Map<string, SalesforceOrg> {
+  return new Map(orgs.map((org) => [(org.username || "").toLowerCase(), org]));
+}
+
+function keyOf(org: SalesforceOrg, others: SalesforceOrg[] = []) {
+  return orgGroupKeyForOrg(org, byUsername([org, ...others]));
+}
+
+suite("orgGroupsUtils suggestion Test Suite", () => {
+  test("keys a production My Domain host", () => {
+    assert.deepStrictEqual(
+      keyOf({ username: "p@x.com", instanceUrl: "https://mycompany.my.salesforce.com" }),
+      { key: "mycompany", reason: "mydomain" },
+    );
+  });
+
+  test("keys a sandbox on the part before the first --", () => {
+    assert.deepStrictEqual(
+      keyOf({
+        username: "u@x.com",
+        instanceUrl: "https://mycompany--uat.sandbox.my.salesforce.com",
+      }),
+      { key: "mycompany", reason: "mydomain" },
+    );
+  });
+
+  test("keys a sandbox whose name itself contains a dash", () => {
+    assert.deepStrictEqual(
+      keyOf({
+        username: "u@x.com",
+        instanceUrl: "https://mycompany--dev-sam.sandbox.my.salesforce.com",
+      }),
+      { key: "mycompany", reason: "mydomain" },
+    );
+  });
+
+  test("keys a Developer Edition with a custom My Domain, stripping -dev-ed", () => {
+    assert.deepStrictEqual(
+      keyOf({
+        username: "d@x.com",
+        instanceUrl: "https://mycompany-dev-ed.develop.my.salesforce.com",
+      }),
+      { key: "mycompany", reason: "mydomain" },
+    );
+  });
+
+  test("yields no key for an orgfarm signup org", () => {
+    assert.deepStrictEqual(
+      keyOf({
+        username: "o@x.com",
+        instanceUrl: "https://orgfarm-d6b52e0a37-dev-ed.develop.my.salesforce.com",
+      }),
+      { key: null, reason: null },
+    );
+  });
+
+  test("keys a scratch org through its Dev Hub", () => {
+    const devHub: SalesforceOrg = {
+      username: "hub@x.com",
+      instanceUrl: "https://mycompany.my.salesforce.com",
+    };
+    assert.deepStrictEqual(
+      keyOf(
+        {
+          username: "s@x.com",
+          isScratch: true,
+          devHubUsername: "hub@x.com",
+          instanceUrl: "https://flow-power-3821-dev-ed.scratch.my.salesforce.com",
+        },
+        [devHub],
+      ),
+      { key: "mycompany", reason: "devhub" },
+    );
+  });
+
+  test("yields no key for a scratch org whose Dev Hub is not listed", () => {
+    assert.deepStrictEqual(
+      keyOf({
+        username: "s@x.com",
+        isScratch: true,
+        devHubUsername: "hub@x.com",
+        instanceUrl: "https://flow-power-3821-dev-ed.scratch.my.salesforce.com",
+      }),
+      { key: null, reason: null },
+    );
+  });
+
+  test("yields no key for a scratch org whose Dev Hub is itself ungroupable", () => {
+    const devHub: SalesforceOrg = {
+      username: "hub@x.com",
+      instanceUrl: "https://eu11.salesforce.com",
+    };
+    assert.deepStrictEqual(
+      keyOf(
+        {
+          username: "s@x.com",
+          isScratch: true,
+          devHubUsername: "hub@x.com",
+          instanceUrl: "https://flow-power-3821-dev-ed.scratch.my.salesforce.com",
+        },
+        [devHub],
+      ),
+      { key: null, reason: null },
+    );
+  });
+
+  test("yields no key for legacy instance hosts", () => {
+    for (const url of [
+      "https://eu11.salesforce.com",
+      "https://cs42.salesforce.com",
+      "https://ap5.cloudforce.com",
+    ]) {
+      assert.deepStrictEqual(
+        keyOf({ username: "l@x.com", instanceUrl: url }),
+        { key: null, reason: null },
+        url,
+      );
+    }
+  });
+
+  test("yields no key for login/test hosts or a missing instanceUrl", () => {
+    for (const org of [
+      { username: "a@x.com", instanceUrl: "https://login.salesforce.com" },
+      { username: "b@x.com", instanceUrl: "https://test.salesforce.com" },
+      { username: "c@x.com" },
+    ] as SalesforceOrg[]) {
+      assert.deepStrictEqual(keyOf(org), { key: null, reason: null });
+    }
+  });
+
+  test("keys a URL with a default port and a trailing slash", () => {
+    assert.deepStrictEqual(
+      keyOf({
+        username: "p@x.com",
+        instanceUrl: "https://mycompany.my.salesforce.com:443/",
+      }),
+      { key: "mycompany", reason: "mydomain" },
+    );
+  });
+
+  test("keys an uppercase URL lowercased", () => {
+    assert.deepStrictEqual(
+      keyOf({
+        username: "p@x.com",
+        instanceUrl: "https://MyCompany--UAT.sandbox.my.salesforce.com",
+      }),
+      { key: "mycompany", reason: "mydomain" },
+    );
+  });
+
+  test("truncates a key longer than 40 characters", () => {
+    const longPrefix = "a".repeat(50);
+    const result = keyOf({
+      username: "p@x.com",
+      instanceUrl: `https://${longPrefix}.my.salesforce.com`,
+    });
+    assert.strictEqual(result.key, "a".repeat(40));
+  });
+
+  test("suggestOrgGroups drops a singleton bucket", () => {
+    const orgs: SalesforceOrg[] = [
+      { username: "solo@x.com", instanceUrl: "https://lonely.my.salesforce.com" },
+    ];
+    assert.deepStrictEqual(suggestOrgGroups(orgs, emptyOrgGroupsState()), []);
+  });
+
+  test("suggestOrgGroups keeps a singleton whose target group already exists", () => {
+    const orgs: SalesforceOrg[] = [
+      { username: "solo@x.com", instanceUrl: "https://mycompany.my.salesforce.com" },
+    ];
+    const state = createOrgGroup(emptyOrgGroupsState(), "MyCompany");
+    const suggestions = suggestOrgGroups(orgs, state);
+    assert.strictEqual(suggestions.length, 1);
+    assert.strictEqual(suggestions[0].group, "MyCompany");
+    assert.deepStrictEqual(suggestions[0].usernames, ["solo@x.com"]);
+  });
+
+  test("suggestOrgGroups never re-proposes an already grouped org", () => {
+    const orgs: SalesforceOrg[] = [
+      { username: "p@x.com", instanceUrl: "https://mycompany.my.salesforce.com" },
+      { username: "u@x.com", instanceUrl: "https://mycompany--uat.sandbox.my.salesforce.com" },
+    ];
+    let state = createOrgGroup(emptyOrgGroupsState(), "Elsewhere");
+    state = assignOrgsToGroup(state, ["p@x.com"], "Elsewhere");
+    const suggestions = suggestOrgGroups(orgs, state);
+    assert.deepStrictEqual(suggestions, []);
+  });
+
+  test("suggestOrgGroups sorts buckets by descending count then name", () => {
+    const orgs: SalesforceOrg[] = [
+      { username: "b1@x.com", instanceUrl: "https://beta.my.salesforce.com" },
+      { username: "b2@x.com", instanceUrl: "https://beta--uat.sandbox.my.salesforce.com" },
+      { username: "a1@x.com", instanceUrl: "https://acme.my.salesforce.com" },
+      { username: "a2@x.com", instanceUrl: "https://acme--uat.sandbox.my.salesforce.com" },
+      { username: "a3@x.com", instanceUrl: "https://acme--dev.sandbox.my.salesforce.com" },
+    ];
+    const suggestions = suggestOrgGroups(orgs, emptyOrgGroupsState());
+    assert.deepStrictEqual(
+      suggestions.map((s) => `${s.group}:${s.usernames.length}`),
+      ["acme:3", "beta:2"],
+    );
+  });
+
+  test("suggestOrgGroups targets an existing group by its exact name, case-insensitively", () => {
+    const orgs: SalesforceOrg[] = [
+      { username: "p@x.com", instanceUrl: "https://mycompany.my.salesforce.com" },
+      { username: "u@x.com", instanceUrl: "https://mycompany--uat.sandbox.my.salesforce.com" },
+    ];
+    const state = createOrgGroup(emptyOrgGroupsState(), "MYCOMPANY");
+    const suggestions = suggestOrgGroups(orgs, state);
+    assert.strictEqual(suggestions.length, 1);
+    assert.strictEqual(suggestions[0].group, "MYCOMPANY");
+    assert.strictEqual(suggestions[0].reason, "mydomain");
+    assert.strictEqual(suggestions[0].domain, "mycompany");
   });
 });

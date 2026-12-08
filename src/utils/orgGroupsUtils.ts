@@ -1,3 +1,4 @@
+import { shortenOrgHost } from "./orgColorUtils";
 import { SalesforceOrg } from "./orgUtils";
 
 // Org groups: named, user-level groups of authenticated orgs shown as sections
@@ -221,4 +222,107 @@ export function validateOrgGroupName(
     }
   }
   return null;
+}
+
+// Build group suggestions for the orgs that are not grouped yet. Display-only:
+// the user reviews and applies them explicitly, nothing is written here.
+export function suggestOrgGroups(
+  orgs: SalesforceOrg[],
+  state: OrgGroupsState,
+): OrgGroupSuggestion[] {
+  const orgsByUsername = new Map<string, SalesforceOrg>();
+  for (const org of orgs) {
+    if (org.username) {
+      orgsByUsername.set(normalizeUsername(org.username), org);
+    }
+  }
+  const buckets = new Map<string, { usernames: string[]; reason: "mydomain" | "devhub" }>();
+  for (const org of orgs) {
+    if (!org.username || groupOfUsername(state, org.username) !== "") {
+      continue;
+    }
+    const { key, reason } = orgGroupKeyForOrg(org, orgsByUsername);
+    if (!key || !reason) {
+      continue;
+    }
+    const bucket = buckets.get(key) || { usernames: [], reason: reason };
+    bucket.usernames.push(org.username);
+    if (reason === "mydomain") {
+      bucket.reason = "mydomain";
+    }
+    buckets.set(key, bucket);
+  }
+  const existingByLower = new Map(state.groups.map((group) => [group.name.toLowerCase(), group.name]));
+  const suggestions: OrgGroupSuggestion[] = [];
+  for (const [key, bucket] of buckets.entries()) {
+    const existingName = existingByLower.get(key.toLowerCase());
+    if (bucket.usernames.length < 2 && !existingName) {
+      continue;
+    }
+    suggestions.push({
+      group: existingName || key,
+      usernames: bucket.usernames,
+      reason: bucket.reason,
+      domain: key,
+    });
+  }
+  suggestions.sort((a, b) => {
+    if (a.usernames.length !== b.usernames.length) {
+      return b.usernames.length - a.usernames.length;
+    }
+    return a.group.localeCompare(b.group);
+  });
+  return suggestions;
+}
+
+// What group would this org naturally belong to? Sandboxes share their
+// production's My Domain prefix; scratch orgs inherit their Dev Hub's key
+// (their own host is generated and names nothing); hosts that name a
+// Salesforce instance or a trial signup rather than a customer yield null.
+export function orgGroupKeyForOrg(
+  org: SalesforceOrg,
+  orgsByUsername: Map<string, SalesforceOrg>,
+): { key: string | null; reason: "mydomain" | "devhub" | null } {
+  const isScratch =
+    org.isScratch === true ||
+    /\.scratch\.my\.salesforce\.com/i.test(org.instanceUrl || "");
+  if (isScratch) {
+    const devHub = org.devHubUsername
+      ? orgsByUsername.get(normalizeUsername(org.devHubUsername))
+      : undefined;
+    // Depth 1 only: a Dev Hub is never a scratch org, so its key comes from
+    // its own host, never from another Dev Hub lookup.
+    const hubKey = devHub && !devHub.isScratch ? keyFromHost(devHub.instanceUrl) : null;
+    return hubKey ? { key: hubKey, reason: "devhub" } : { key: null, reason: null };
+  }
+  const key = keyFromHost(org.instanceUrl);
+  return key ? { key: key, reason: "mydomain" } : { key: null, reason: null };
+}
+
+// Hosts that name a Salesforce instance, not a customer (eu11, cs42, ap5...)
+const LEGACY_INSTANCE_HOST_REGEX =
+  /^(cs|na|eu|ap|um|usa|jp|in|ca|au|uk|de|sg|br|il|gs|r)\d+$/;
+
+function keyFromHost(instanceUrl: string | undefined): string | null {
+  const host = shortenOrgHost(instanceUrl || "");
+  if (!host || host === "login" || host === "test" || host === "www") {
+    return null;
+  }
+  let key = host;
+  const doubleDashIndex = key.indexOf("--");
+  if (doubleDashIndex > 0) {
+    // Sandbox: the part before the first "--" is the production's My Domain
+    key = key.slice(0, doubleDashIndex);
+  }
+  else if (key.endsWith("-dev-ed")) {
+    key = key.slice(0, -"-dev-ed".length);
+    if (/^orgfarm-[0-9a-f]+$/.test(key)) {
+      // A signup org with no custom My Domain names nothing
+      return null;
+    }
+  }
+  if (LEGACY_INSTANCE_HOST_REGEX.test(key)) {
+    return null;
+  }
+  return key ? key.slice(0, ORG_GROUP_NAME_MAX_LENGTH) : null;
 }
