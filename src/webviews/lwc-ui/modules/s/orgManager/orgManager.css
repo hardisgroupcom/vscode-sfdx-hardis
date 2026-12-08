@@ -8,3 +8,26 @@
 .org-manager-initial-loading {
   min-height: 8rem;
 }
+
+.org-group-section {
+  margin-bottom: 0.5rem;
+}
+
+.org-group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.org-group-suggestion-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}

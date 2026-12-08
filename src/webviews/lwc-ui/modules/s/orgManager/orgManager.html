@@ -12,6 +12,13 @@
             <lightning-input type="toggle" label={i18n.viewAllOrgs} title={i18n.viewAllOrgs} checked={viewAll} onchange={handleViewAllToggle} message-toggle-active="" message-toggle-inactive=""></lightning-input>
             <lightning-button icon-name="utility:refresh" label={i18n.refreshLabel} title={i18n.refreshOrgsListTooltip} onclick={handleRefresh}></lightning-button>
             <lightning-button icon-name="utility:add" label={i18n.addOrg} title={i18n.connectToExistingOrgs} variant="neutral" class="hardis-btn-tinted-blue" onclick={handleConnect}></lightning-button>
+            <lightning-button icon-name="utility:open_folder" label={i18n.orgGroupCreate} title={i18n.orgGroupCreateTooltip} variant="neutral" onclick={handleNewGroupClick}></lightning-button>
+            <template if:true={hasUngroupedOrgs}>
+                <lightning-button icon-name="utility:magicwand" label={i18n.orgGroupSuggest} title={i18n.orgGroupSuggestTooltip} variant="neutral" onclick={handleSuggestGroupsClick}></lightning-button>
+            </template>
+            <template if:true={hasSelection}>
+                <lightning-button icon-name="utility:move" label={i18n.orgGroupMoveSelection} title={i18n.orgGroupMoveSelectionTooltip} variant="neutral" class="hardis-btn-tinted-blue" onclick={handleGroupSelectionClick}></lightning-button>
+            </template>
             <template if:true={hasRecommended}>
                 <lightning-button icon-name="utility:recycle_bin_full" label={i18n.removeRecommendedLabel} variant="neutral" class="hardis-btn-tinted-red" title={i18n.removeRecommendedOrgsTooltip} onclick={handleRemoveRecommended}></lightning-button>
             </template>
@@ -34,24 +41,54 @@
                     <template if:true={isLoading}>
                         <lightning-spinner alternative-text={i18n.loadingSalesforceOrgsShort} size="medium"></lightning-spinner>
                     </template>
-                    <s-hardis-datatable
-                        key-field="username"
-                        data={orgs}
-                        column-widths-mode="auto"
-                        columns={columns}
-                        draft-values={draftValues}
-                        oncellchange={handleDraftValuesChange}
-                        onsave={handleSaveAliases}
-                        oncancel={handleCancelAliasChanges}
-                        onrowaction={handleRowAction}
-                        onrowselection={handleRowSelection}
-                        selected-rows={selectedRowKeys}
-                        hide-checkbox-column={hasAliasChanges}
-                        class="slds-m-bottom_medium"
-                    ></s-hardis-datatable>
+                    <template for:each={sections} for:item="section">
+                        <div key={section.key} class="org-group-section">
+                            <template if:true={section.showHeader}>
+                                <div class="hardis-group-label">
+                                    <button class="org-group-toggle" type="button" data-group={section.name} onclick={handleToggleGroup} title={section.toggleTitle}>
+                                        <lightning-icon icon-name={section.chevronIcon} size="xx-small"></lightning-icon>
+                                        <span>{section.label}</span>
+                                    </button>
+                                    <span class="hardis-pill hardis-status-unknown">{section.countLabel}</span>
+                                    <div class="hardis-group-actions">
+                                        <template if:true={section.canEdit}>
+                                            <lightning-button variant="neutral" label={i18n.orgGroupRename} title={i18n.orgGroupRenameTooltip} data-group={section.name} onclick={handleRenameGroupClick}></lightning-button>
+                                            <lightning-button variant="neutral" class="hardis-btn-tinted-red" label={i18n.orgGroupDelete} title={i18n.orgGroupDeleteTooltip} data-group={section.name} onclick={handleDeleteGroupClick}></lightning-button>
+                                        </template>
+                                    </div>
+                                </div>
+                                <template if:true={section.showUngroupedDesc}>
+                                    <p class="hardis-group-desc">{i18n.orgGroupUngroupedDesc}</p>
+                                </template>
+                            </template>
+                            <template if:true={section.expanded}>
+                                <template if:true={section.isEmpty}>
+                                    <p class="hardis-group-desc">{i18n.orgGroupEmptyHint}</p>
+                                </template>
+                                <template if:false={section.isEmpty}>
+                                    <s-hardis-datatable
+                                        key-field="username"
+                                        data-group={section.name}
+                                        data={section.rows}
+                                        column-widths-mode="auto"
+                                        columns={columns}
+                                        draft-values={section.draftValues}
+                                        selected-rows={section.selectedRows}
+                                        hide-checkbox-column={section.hideCheckboxColumn}
+                                        oncellchange={handleDraftValuesChange}
+                                        onsave={handleSaveAliases}
+                                        oncancel={handleCancelAliasChanges}
+                                        onrowaction={handleRowAction}
+                                        onrowselection={handleRowSelection}
+                                        class="slds-m-bottom_medium"
+                                    ></s-hardis-datatable>
+                                </template>
+                            </template>
+                        </div>
+                    </template>
                 </div>
             </template>
-            
+
             <!-- Validation errors display -->
             <template if:true={hasValidationErrors}>
                 <div class="hardis-note error slds-m-top_medium" role="alert">
@@ -69,5 +106,84 @@
             </template>
         </div>
     </div>
+
+    <!-- Group modal (create / rename / move to group) -->
+    <template if:true={hasGroupModal}>
+        <section role="dialog" tabindex="-1" class="slds-modal slds-fade-in-open">
+            <div class="slds-modal__container">
+                <div class="modal-accent-strip"></div>
+                <header class="slds-modal__header">
+                    <button class="slds-button slds-button_icon slds-modal__close slds-button_icon-inverse" title={i18n.closeLabel} onclick={handleGroupModalCancel}>
+                        <lightning-icon icon-name="utility:close" alternative-text={i18n.closeLabel} size="small"></lightning-icon>
+                        <span class="slds-assistive-text">{i18n.closeLabel}</span>
+                    </button>
+                    <h2 class="slds-modal__title slds-hyphenate">{groupModal.title}</h2>
+                </header>
+                <div class="slds-modal__content slds-p-around_medium">
+                    <template if:true={groupModal.isMoveIntent}>
+                        <div class="slds-form-element slds-m-bottom_medium">
+                            <lightning-combobox
+                                label={i18n.orgGroupSelectLabel}
+                                name="org-group-target"
+                                value={groupModal.selectValue}
+                                options={groupModal.options}
+                                onchange={handleGroupModalSelectChange}
+                            ></lightning-combobox>
+                        </div>
+                    </template>
+                    <template if:true={groupModal.showNameInput}>
+                        <div class="slds-form-element slds-m-bottom_small">
+                            <lightning-input
+                                label={i18n.orgGroupNameLabel}
+                                type="text"
+                                name="org-group-name"
+                                placeholder={i18n.orgGroupNamePlaceholder}
+                                value={groupModal.nameValue}
+                                onchange={handleGroupModalNameChange}
+                            ></lightning-input>
+                            <template if:true={groupModalHasError}>
+                                <div class="slds-form-element__help slds-text-color_error" role="alert">{groupModal.error}</div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+                <footer class="slds-modal__footer">
+                    <lightning-button variant="neutral" label={i18n.cancelLabel} onclick={handleGroupModalCancel} class="slds-m-right_x-small"></lightning-button>
+                    <lightning-button variant="neutral" class="hardis-btn-tinted-blue" label={i18n.applyLabel} onclick={handleGroupModalConfirm}></lightning-button>
+                </footer>
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+
+    <!-- Suggested groups modal -->
+    <template if:true={hasSuggestionModal}>
+        <section role="dialog" tabindex="-1" class="slds-modal slds-fade-in-open">
+            <div class="slds-modal__container">
+                <div class="modal-accent-strip"></div>
+                <header class="slds-modal__header">
+                    <button class="slds-button slds-button_icon slds-modal__close slds-button_icon-inverse" title={i18n.closeLabel} onclick={handleSuggestionCancel}>
+                        <lightning-icon icon-name="utility:close" alternative-text={i18n.closeLabel} size="small"></lightning-icon>
+                        <span class="slds-assistive-text">{i18n.closeLabel}</span>
+                    </button>
+                    <h2 class="slds-modal__title slds-hyphenate">{i18n.orgGroupSuggestionsTitle}</h2>
+                </header>
+                <div class="slds-modal__content slds-p-around_medium">
+                    <template for:each={suggestionModal.rows} for:item="row">
+                        <div key={row.id} class="org-group-suggestion-row">
+                            <lightning-input type="checkbox" label={row.group} checked={row.checked} data-id={row.id} onchange={handleSuggestionCheckboxChange}></lightning-input>
+                            <span class="hardis-pill hardis-status-unknown">{row.countLabel}</span>
+                            <span class="slds-text-body_small slds-text-color_weak">{row.reasonLabel}</span>
+                        </div>
+                    </template>
+                </div>
+                <footer class="slds-modal__footer">
+                    <lightning-button variant="neutral" label={i18n.cancelLabel} onclick={handleSuggestionCancel} class="slds-m-right_x-small"></lightning-button>
+                    <lightning-button variant="neutral" class="hardis-btn-tinted-blue" label={i18n.orgGroupApply} onclick={handleSuggestionApply}></lightning-button>
+                </footer>
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
     </div>
 </template>

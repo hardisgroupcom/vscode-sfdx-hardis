@@ -17,6 +17,7 @@ import {
   validateOrgGroupName,
 } from "../../utils/orgGroupsUtils";
 import { SalesforceOrg } from "../../utils/orgUtils";
+import { extractFunction, readModuleFile } from "./lwcSourceUtils";
 
 function stateWith(
   groups: { name: string; collapsed?: boolean }[],
@@ -422,6 +423,31 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
       suggestions.map((s) => `${s.group}:${s.usernames.length}`),
       ["acme:3", "beta:2"],
     );
+  });
+
+  test("the LWC copy of validateOrgGroupName agrees with the extension copy", () => {
+    // The LWC bundle cannot run in the extension test host: the synced copy is
+    // lifted out of the component source, like orgConnectionState
+    const source = readModuleFile("orgManager", "orgManager.js");
+    const body = extractFunction(source, "validateOrgGroupName");
+    const lwcValidate = new Function(
+      `${body}; return validateOrgGroupName;`,
+    )() as typeof validateOrgGroupName;
+    const cases: [string, string[], string | undefined][] = [
+      ["", [], undefined],
+      ["   ", [], undefined],
+      ["x".repeat(41), [], undefined],
+      ["MYCOMPANY", ["MyCompany"], undefined],
+      ["MyCompany", ["MyCompany"], "MyCompany"],
+      ["MyCompany CRM", ["Other"], undefined],
+    ];
+    for (const [name, existing, current] of cases) {
+      assert.strictEqual(
+        lwcValidate(name, existing, current),
+        validateOrgGroupName(name, existing, current),
+        `LWC and extension disagree on "${name}"`,
+      );
+    }
   });
 
   test("suggestOrgGroups targets an existing group by its exact name, case-insensitively", () => {
