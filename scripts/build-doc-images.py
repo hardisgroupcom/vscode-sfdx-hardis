@@ -336,6 +336,7 @@ GUIDE_SHOTS = {
     "command-runner-completed.png": ("command-runner-completed", True),
     "orgs-manager.png": ("orgs-manager", True),
     "orgs-manager-groups.png": ("orgs-manager-groups", True),
+    "orgs-manager-groups-select.png": ("orgs-manager-groups-select", True),
     "orgs-manager-row-menu.png": ("orgs-manager-row-menu", True),
     "metadata-retriever.png": ("metadata-retriever", True),
     "metadata-retriever-row-menu.png": ("metadata-retriever-row-menu", True),

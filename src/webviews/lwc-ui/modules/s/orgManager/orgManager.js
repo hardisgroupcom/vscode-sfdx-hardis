@@ -120,6 +120,10 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     return (this.orgs || []).some((org) => !org.groupName);
   }
 
+  get selectionCountLabel() {
+    return this.t("orgGroupCount", { count: this.selectedRowKeys.length });
+  }
+
   get hasGroupModal() {
     return this.groupModal !== null;
   }
@@ -836,10 +840,10 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     const group = event.currentTarget.dataset.group || "";
     const selectedRows = event.detail.selectedRows || [];
     this.selectionByGroup[group] = selectedRows.map((r) => r.username);
-    const section = this.sections.find((entry) => entry.name === group);
-    if (section) {
-      section.selectedRows = this.selectionByGroup[group];
-    }
+    // The datatable already renders what the user clicked: feeding the
+    // selection back here re-renders it mid-interaction and the next click
+    // lands on a table that just dropped its checkmarks. section.selectedRows
+    // is only set by rebuildSections, for renders that replace the rows.
     this.selectedRowKeys = this.collectSelectedUsernames();
   }
 

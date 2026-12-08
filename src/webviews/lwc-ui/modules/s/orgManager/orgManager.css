@@ -31,3 +31,17 @@
   gap: 0.5rem;
   margin-bottom: 0.5rem;
 }
+
+/* Floating over the tables: appearing in the flow would shift the rows under
+   the user's next click. Colors come from the hardis-note kit. */
+.org-selection-bar {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  z-index: 50;
+}
