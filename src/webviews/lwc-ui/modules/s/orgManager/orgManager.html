@@ -54,7 +54,7 @@
                                     <span class="hardis-pill hardis-status-unknown">{section.countLabel}</span>
                                     <div class="hardis-group-actions">
                                         <template if:true={section.canEdit}>
-                                            <lightning-button-menu alternative-text={i18n.actionsLabel} menu-alignment="right" variant="border-filled" icon-name="utility:down">
+                                            <lightning-button-menu alternative-text={i18n.actionsLabel} menu-alignment="right" variant="border-filled" icon-name="utility:down" icon-size="x-small">
                                                 <lightning-menu-item value="rename" label={i18n.orgGroupRename} prefix-icon-name="utility:edit" data-group={section.name} onclick={handleRenameGroupClick}></lightning-menu-item>
                                                 <lightning-menu-item value="delete" label={i18n.orgGroupDelete} prefix-icon-name="utility:delete" data-group={section.name} onclick={handleDeleteGroupClick}></lightning-menu-item>
                                             </lightning-button-menu>
