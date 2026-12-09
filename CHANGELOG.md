@@ -4,7 +4,7 @@
 
 - Metadata Retriever: Recent Changes shows as Deleted the components created and then deleted before source tracking synced, instead of Created
 - Pipeline Settings:
-  - The Deployment tab has a switch to deploy the metadata even when a Pull Request changes none
+  - The Deployment tab has a switch, on by default, to skip the metadata deployment when a Pull Request changes no metadata: turn it off to always deploy
   - The Danger Zone tab links to a page that explains why and when to use each of its settings, and lets you set the Pull Request comments, deployment actions and split deployment jobs switches
 - New README and Marketplace description: the productivity workbenches and the CI/CD pipeline side by side, the free course and its badges, and Cloudity services
 - Security: bump dompurify, ws, cross-spawn, glob and minimatch to fix security advisories
