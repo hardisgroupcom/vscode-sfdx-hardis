@@ -128,7 +128,10 @@ export class SfdxHardisConfigHelper {
     { name: "useDeltaDeployment", scopes: ["global"] },
     { name: "useDeltaDeploymentWithDependencies", scopes: ["global"] },
     { name: "useSmartDeploymentTests", scopes: ["global"] },
-    { name: "skipDeploymentWithoutMetadataChanges", scopes: ["global", "branch"] },
+    {
+      name: "skipDeploymentWithoutMetadataChanges",
+      scopes: ["global", "branch"],
+    },
     { name: "manualActionsFileUrl", scopes: ["global"] },
     { name: "manualActionsMode", scopes: ["global"] },
     { name: "orgAuthenticationMode", scopes: ["global"] },
