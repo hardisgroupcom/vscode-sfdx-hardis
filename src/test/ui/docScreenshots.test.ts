@@ -1505,6 +1505,37 @@ suite("Documentation screenshots", function () {
     });
   });
 
+  // The org groups of the Orgs Manager: two named sections and the Ungrouped
+  // one. The groups are seeded in globalState, then removed so every other
+  // orgs-manager capture (fixed pixel clicks included) keeps the flat layout.
+  test("orgs manager: org groups", async function () {
+    await CacheManager.setPreference("orgGroups", {
+      version: 1,
+      groups: [
+        { name: "MyCompany CRM", collapsed: false },
+        { name: "Integrations", collapsed: false },
+      ],
+      assignments: {
+        "deploy.user@mycompany.com": "MyCompany CRM",
+        "deploy.user@mycompany.com.preprod": "MyCompany CRM",
+        "deploy.user@mycompany.com.uat": "MyCompany CRM",
+        "deploy.user@mycompany.com.integ": "MyCompany CRM",
+        "integration.bot@mycompany.com": "Integrations",
+      },
+    });
+    try {
+      await shootPanel(panelManager, {
+        name: "orgs-manager-groups",
+        command: "vscode-sfdx-hardis.openOrgsManager",
+        lwcId: "s-org-manager",
+        settleMs: 3500,
+        ready: (data) => Array.isArray(data.orgs) && data.orgs.length > 0,
+      });
+    } finally {
+      await CacheManager.setPreference("orgGroups", undefined);
+    }
+  });
+
   // The row menu of the orgs table, open on the development org. Every lab that
   // says "open your org" means this menu, and the table alone does not show it:
   // the actions column is a chevron, and what it holds is the whole point.

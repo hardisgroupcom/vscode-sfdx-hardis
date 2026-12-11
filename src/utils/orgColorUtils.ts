@@ -419,6 +419,8 @@ const ORG_HOST_SUFFIXES: string[] = [
   ".lightning.force.com",
   ".my.site.com",
   ".salesforce.com",
+  ".cloudforce.com",
+  ".database.com",
   ".force.com",
 ];
 

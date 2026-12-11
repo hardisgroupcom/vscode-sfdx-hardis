@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Orgs Manager: your orgs are gathered under groups, one per project. **Suggest groups** builds them from the My Domain of each org (sandboxes join their production, scratch orgs their Dev Hub, trial and legacy instance hosts are left alone) and applies nothing until you confirm: groups are never assembled by hand. Each group is a section you can rename, collapse, delete or drag to reorder, with an **Ungrouped** section pinned last. Groups are personal, follow you through Settings Sync, and never touch the org authentications
 - Metadata Retriever: Recent Changes shows as Deleted the components created and then deleted before source tracking synced, instead of Created
 - Pipeline Settings:
   - The Deployment tab has a switch, on by default, to skip the metadata deployment when a Pull Request changes no metadata: turn it off to always deploy
