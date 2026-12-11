@@ -310,22 +310,6 @@ export function registerShowOrgsManager(commandThis: Commands) {
                 t("errorSettingAliases", { error: error?.message || error }),
               );
             }
-          } else if (type === "createOrgGroup") {
-            const name = typeof data?.name === "string" ? data.name.trim() : "";
-            const state = readOrgGroupsState();
-            const errorKey = validateOrgGroupName(
-              name,
-              state.groups.map((group) => group.name),
-            );
-            if (errorKey) {
-              vscode.window.showWarningMessage(t(errorKey));
-              return;
-            }
-            if (await pushGroups(createOrgGroup(state, name))) {
-              vscode.window.showInformationMessage(
-                t("orgGroupCreated", { group: name }),
-              );
-            }
           } else if (type === "renameOrgGroup") {
             const name = typeof data?.name === "string" ? data.name : "";
             const newName =
@@ -376,39 +360,6 @@ export function registerShowOrgsManager(commandThis: Commands) {
             if (await pushGroups(deleteOrgGroup(state, name))) {
               vscode.window.showInformationMessage(
                 t("orgGroupDeleted", { group: name }),
-              );
-            }
-          } else if (type === "assignOrgsToGroup") {
-            const usernames = knownUsernamesOf(data?.usernames);
-            if (usernames.length === 0) {
-              Logger.log("Org group assignment refused: no known username");
-              return;
-            }
-            const group =
-              data?.group === null || data?.group === ""
-                ? null
-                : typeof data?.group === "string"
-                  ? data.group
-                  : undefined;
-            if (group === undefined) {
-              return;
-            }
-            const state = readOrgGroupsState();
-            if (
-              group !== null &&
-              !state.groups.some((groupDef) => groupDef.name === group)
-            ) {
-              // Groups are only ever created through createOrgGroup or the
-              // suggestions: a stale panel must not resurrect a deleted one
-              Logger.log("Org group assignment refused: unknown group");
-              return;
-            }
-            if (await pushGroups(assignOrgsToGroup(state, usernames, group))) {
-              vscode.window.showInformationMessage(
-                t("orgGroupAssigned", {
-                  count: usernames.length,
-                  group: group || t("orgGroupUngrouped"),
-                }),
               );
             }
           } else if (type === "setOrgGroupCollapsed") {

@@ -78,24 +78,20 @@ function reconcileSelection(selectionByGroup, orgs) {
 }
 
 // The group order after dropping `dragged` on the section of `target`: the
-// dragged group lands before the target, or first when dropped on the Default
-// section ("", pinned on top). Contract-tested by src/test/suite/orgGroupsUtils.test.ts.
+// dragged group lands before the target, or last when dropped on the Ungrouped
+// section ("", pinned last). Contract-tested by src/test/suite/orgGroupsUtils.test.ts.
 function reorderedGroupNames(names, dragged, target) {
   if (dragged === target || !names.includes(dragged)) {
     return [...names];
   }
   const without = names.filter((name) => name !== dragged);
-  if (target === "") {
-    return [dragged, ...without];
-  }
-  if (!without.includes(target)) {
+  if (target === "" || !without.includes(target)) {
     return [...without, dragged];
   }
   without.splice(without.indexOf(target), 0, dragged);
   return without;
 }
 
-const NEW_GROUP_OPTION = "__new__";
 
 export default class OrgManager extends SharedMixin(LightningElement) {
   @track orgs = [];
@@ -280,14 +276,8 @@ export default class OrgManager extends SharedMixin(LightningElement) {
         const isSandbox =
           (o.orgType || "").toString().toLowerCase() === "sandbox";
         const actions = [];
-        const moveToGroupAction = {
-          label: this.t("orgGroupMoveAction"),
-          name: "moveToGroup",
-          iconName: "utility:move",
-        };
         if (connectionState === "pending") {
           // Status not known yet: only the actions that need no connection
-          actions.push(moveToGroupAction);
           actions.push({
             label: this.t("removeLabel"),
             name: "remove",
@@ -373,7 +363,6 @@ export default class OrgManager extends SharedMixin(LightningElement) {
             iconName: "utility:link",
           });
         }
-        actions.push(moveToGroupAction);
         actions.push({
           label: this.t("removeLabel"),
           name: "remove",
@@ -481,17 +470,18 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     }));
   }
 
-  // Builds the section model: the Default section (the orgs of no group)
-  // pinned on top, then the groups in their stored order. With no group at
-  // all, one headerless section renders exactly the single table the panel
+  // Builds the section model: the groups in their stored order, then the
+  // Ungrouped section (the orgs no group gathered) pinned last. With no group
+  // at all, one headerless section renders exactly the single table the panel
   // always had.
   rebuildSections() {
     const groups = this.orgGroups.groups || [];
     const hasGroups = groups.length > 0;
-    const definitions = [{ name: "", canEdit: false }];
-    for (const group of groups) {
-      definitions.push({ name: group.name, canEdit: true });
-    }
+    const definitions = groups.map((group) => ({
+      name: group.name,
+      canEdit: true,
+    }));
+    definitions.push({ name: "", canEdit: false });
     const sections = [];
     for (const definition of definitions) {
       const rows = (this.orgs || []).filter(
@@ -608,34 +598,13 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     return (this.orgGroups.groups || []).map((group) => group.name);
   }
 
-  handleNewGroupClick() {
-    this.groupModal = {
-      intent: "create",
-      isMoveIntent: false,
-      title: this.t("orgGroupModalNewTitle"),
-      currentName: "",
-      usernames: [],
-      nameValue: "",
-      selectValue: "",
-      showNameInput: true,
-      error: "",
-      options: [],
-    };
-  }
-
   handleRenameGroupClick(event) {
     const name = event.currentTarget.dataset.group || "";
     this.groupModal = {
-      intent: "rename",
-      isMoveIntent: false,
       title: this.t("orgGroupModalRenameTitle", { group: name }),
       currentName: name,
-      usernames: [],
       nameValue: name,
-      selectValue: "",
-      showNameInput: true,
       error: "",
-      options: [],
     };
   }
 
@@ -647,57 +616,21 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     });
   }
 
-  openMoveModal(usernames) {
-    if (!usernames || usernames.length === 0) {
-      return;
-    }
-    const options = [
-      { label: this.t("orgGroupUngroupOption"), value: "" },
-      ...this.groupNames.map((name) => ({ label: name, value: name })),
-      { label: this.t("orgGroupNewOption"), value: NEW_GROUP_OPTION },
-    ];
-    this.groupModal = {
-      intent: "move",
-      isMoveIntent: true,
-      title: this.t("orgGroupModalMoveTitle", { count: usernames.length }),
-      currentName: "",
-      usernames: usernames,
-      nameValue: "",
-      selectValue: "",
-      showNameInput: false,
-      error: "",
-      options: options,
-    };
-  }
-
   handleGroupModalNameChange(event) {
     const value = event.target.value;
     this.groupModal = { ...this.groupModal, nameValue: value };
     this.refreshGroupModalError();
   }
 
-  handleGroupModalSelectChange(event) {
-    const value = event.detail.value;
-    this.groupModal = {
-      ...this.groupModal,
-      selectValue: value,
-      showNameInput: value === NEW_GROUP_OPTION,
-      error: "",
-    };
-    if (value === NEW_GROUP_OPTION) {
-      this.refreshGroupModalError();
-    }
-  }
-
   refreshGroupModalError() {
     const modal = this.groupModal;
-    if (!modal || !modal.showNameInput) {
+    if (!modal) {
       return;
     }
     const errorKey = validateOrgGroupName(
       modal.nameValue,
       this.groupNames,
-      modal.intent === "rename" ? modal.currentName : undefined,
+      modal.currentName,
     );
     this.groupModal = {
       ...modal,
@@ -718,47 +651,19 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     if (!modal) {
       return;
     }
-    if (modal.showNameInput) {
-      const errorKey = validateOrgGroupName(
-        modal.nameValue,
-        this.groupNames,
-        modal.intent === "rename" ? modal.currentName : undefined,
-      );
-      if (errorKey) {
-        this.groupModal = { ...modal, error: this.t(errorKey) };
-        return;
-      }
+    const errorKey = validateOrgGroupName(
+      modal.nameValue,
+      this.groupNames,
+      modal.currentName,
+    );
+    if (errorKey) {
+      this.groupModal = { ...modal, error: this.t(errorKey) };
+      return;
     }
-    const name = (modal.nameValue || "").trim();
-    if (modal.intent === "create") {
-      window.sendMessageToVSCode({
-        type: "createOrgGroup",
-        data: { name: name },
-      });
-    } else if (modal.intent === "rename") {
-      window.sendMessageToVSCode({
-        type: "renameOrgGroup",
-        data: { name: modal.currentName, newName: name },
-      });
-    } else if (modal.intent === "move") {
-      if (modal.selectValue === NEW_GROUP_OPTION) {
-        // One atomic message: the extension creates the group and assigns
-        window.sendMessageToVSCode({
-          type: "applyOrgGroupSuggestions",
-          data: {
-            suggestions: [{ group: name, usernames: modal.usernames }],
-          },
-        });
-      } else {
-        window.sendMessageToVSCode({
-          type: "assignOrgsToGroup",
-          data: {
-            usernames: modal.usernames,
-            group: modal.selectValue === "" ? null : modal.selectValue,
-          },
-        });
-      }
-    }
+    window.sendMessageToVSCode({
+      type: "renameOrgGroup",
+      data: { name: modal.currentName, newName: (modal.nameValue || "").trim() },
+    });
     this.groupModal = null;
   }
 
@@ -959,8 +864,6 @@ export default class OrgManager extends SharedMixin(LightningElement) {
         },
       };
       this.requestRunInternalCommand(internalCommand);
-    } else if (actionName === "moveToGroup") {
-      this.openMoveModal([row.username]);
     } else if (actionName === "freezeUsers") {
       window.sendMessageToVSCode({
         type: "runCommand",

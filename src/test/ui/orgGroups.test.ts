@@ -102,11 +102,20 @@ suite("Orgs Manager org groups UI tests", function () {
     );
   }
 
-  const createGroup = (name: string) =>
+  /**
+   * Groups only ever come into existence by applying a suggestion: there is no
+   * manual create and no manual move any more.
+   */
+  const applySuggestion = (group: string, usernames: string[]) =>
     groupRoundTrip(
-      { type: "createOrgGroup", data: { name } },
-      `the group ${name} to be created`,
-      (groups) => groups.groups.some((group) => group.name === name),
+      {
+        type: "applyOrgGroupSuggestions",
+        data: { suggestions: [{ group: group, usernames: usernames }] },
+      },
+      `the group ${group} to be created with its orgs`,
+      (groups) =>
+        groups.groups.some((entry) => entry.name === group) &&
+        usernames.every((username) => groups.assignments[username] === group),
     );
 
   test("the panel opens with the empty group state and ungrouped rows", async function () {
@@ -122,29 +131,16 @@ suite("Orgs Manager org groups UI tests", function () {
     }
   });
 
-  test("creating a group persists it and pushes it to the panel", async function () {
+  test("applying a suggestion persists the group and decorates the rows, without any sf call", async function () {
     await openPanel();
     await waitForOrgs("the orgs");
-    await createGroup("MyCompany");
+    const callsBefore = readMockLog().length;
+    await applySuggestion("MyCompany", [PREPROD, UAT]);
     assert.deepStrictEqual(
       storedState()?.groups.map((group) => group.name),
       ["MyCompany"],
     );
     assert.strictEqual(initGroups().groups[0].collapsed, false);
-  });
-
-  test("assigning orgs decorates their rows without any sf call", async function () {
-    await openPanel();
-    await waitForOrgs("the orgs");
-    await createGroup("MyCompany");
-    const callsBefore = readMockLog().length;
-    await groupRoundTrip(
-      { type: "assignOrgsToGroup", data: { usernames: [PREPROD, UAT], group: "MyCompany" } },
-      "the two orgs to be assigned",
-      (groups) =>
-        groups.assignments[PREPROD] === "MyCompany" &&
-        groups.assignments[UAT] === "MyCompany",
-    );
     const rows = panel.getInitializationData().orgs;
     for (const username of [PREPROD, UAT]) {
       const row = rows.find((org: any) => org.username === username);
@@ -157,15 +153,37 @@ suite("Orgs Manager org groups UI tests", function () {
     );
   });
 
+  test("the manual grouping messages are gone: nothing can create or move by hand", async function () {
+    await openPanel();
+    await waitForOrgs("the orgs");
+    await applySuggestion("MyCompany", [PREPROD]);
+    // Both messages used to exist; a stale panel (or the CLI) sending them now
+    // must change nothing at all
+    panel.simulateWebviewMessage({
+      type: "createOrgGroup",
+      data: { name: "Handmade" },
+    });
+    panel.simulateWebviewMessage({
+      type: "assignOrgsToGroup",
+      data: { usernames: [UAT], group: "MyCompany" },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.deepStrictEqual(
+      storedState()?.groups.map((group) => group.name),
+      ["MyCompany"],
+      "no group created by hand",
+    );
+    assert.deepStrictEqual(
+      storedState()?.assignments,
+      { [PREPROD]: "MyCompany" },
+      "no org moved by hand",
+    );
+  });
+
   test("renaming a group carries its assignments", async function () {
     await openPanel();
     await waitForOrgs("the orgs");
-    await createGroup("Old");
-    await groupRoundTrip(
-      { type: "assignOrgsToGroup", data: { usernames: [PREPROD], group: "Old" } },
-      "the org to be assigned",
-      (groups) => groups.assignments[PREPROD] === "Old",
-    );
+    await applySuggestion("Old", [PREPROD]);
     await groupRoundTrip(
       { type: "renameOrgGroup", data: { name: "Old", newName: "New" } },
       "the group to be renamed",
@@ -180,12 +198,7 @@ suite("Orgs Manager org groups UI tests", function () {
     await openPanel();
     const loaded = await waitForOrgs("the orgs");
     const orgCount = loaded.orgs.length;
-    await createGroup("Doomed");
-    await groupRoundTrip(
-      { type: "assignOrgsToGroup", data: { usernames: [PREPROD], group: "Doomed" } },
-      "the org to be assigned",
-      (groups) => groups.assignments[PREPROD] === "Doomed",
-    );
+    await applySuggestion("Doomed", [PREPROD]);
     await groupRoundTrip(
       { type: "deleteOrgGroup", data: { name: "Doomed" } },
       "the group to be deleted",
@@ -202,12 +215,7 @@ suite("Orgs Manager org groups UI tests", function () {
   test("forgetting an org prunes its group assignment", async function () {
     await openPanel();
     await waitForOrgs("the orgs");
-    await createGroup("MyCompany");
-    await groupRoundTrip(
-      { type: "assignOrgsToGroup", data: { usernames: [PREPROD], group: "MyCompany" } },
-      "the org to be assigned",
-      (groups) => groups.assignments[PREPROD] === "MyCompany",
-    );
+    await applySuggestion("MyCompany", [PREPROD]);
     panel.simulateWebviewMessage({
       type: "forgetOrgs",
       data: { usernames: [PREPROD] },
@@ -266,32 +274,37 @@ suite("Orgs Manager org groups UI tests", function () {
     );
   });
 
-  test("an unknown username and an invalid name are refused, state unchanged", async function () {
+  test("an unknown username and an invalid group name are refused, state unchanged", async function () {
     await openPanel();
     await waitForOrgs("the orgs");
-    await createGroup("MyCompany");
+    await applySuggestion("MyCompany", [PREPROD]);
     panel.simulateWebviewMessage({
-      type: "assignOrgsToGroup",
-      data: { usernames: ["ghost@nowhere.invalid"], group: "MyCompany" },
-    });
-    panel.simulateWebviewMessage({
-      type: "createOrgGroup",
-      data: { name: "x".repeat(41) },
+      type: "applyOrgGroupSuggestions",
+      data: {
+        suggestions: [
+          { group: "Ghosts", usernames: ["ghost@nowhere.invalid"] },
+          { group: "x".repeat(41), usernames: [UAT] },
+        ],
+      },
     });
     await new Promise((resolve) => setTimeout(resolve, 1000));
     const stored = storedState();
-    assert.deepStrictEqual(stored?.assignments, {}, "no ghost username written");
     assert.deepStrictEqual(
       stored?.groups.map((group) => group.name),
       ["MyCompany"],
-      "no over-long group written",
+      "neither the ghost group nor the over-long one was written",
+    );
+    assert.deepStrictEqual(
+      stored?.assignments,
+      { [PREPROD]: "MyCompany" },
+      "no ghost username written",
     );
   });
 
   test("the collapse state survives a close and reopen", async function () {
     await openPanel();
     await waitForOrgs("the orgs");
-    await createGroup("MyCompany");
+    await applySuggestion("MyCompany", [PREPROD]);
     panel.simulateWebviewMessage({
       type: "setOrgGroupCollapsed",
       data: { name: "MyCompany", collapsed: true },
