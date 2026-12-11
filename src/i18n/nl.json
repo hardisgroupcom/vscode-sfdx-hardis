@@ -2139,7 +2139,7 @@
   "orgGroupRenamed": "Groep {{group}} hernoemd naar {{newGroup}}",
   "orgGroupStorageError": "Kon de org-groepen niet opslaan: {{error}}",
   "orgGroupSuggest": "Groepen voorstellen",
-  "orgGroupSuggestTooltip": "Stelt groepen voor op basis van de My Domain van elke org",
+  "orgGroupSuggestTooltip": "Maak een groep om de orgs van één project samen te brengen",
   "orgGroupSuggestionReasonDevHub": "scratch orgs van dezelfde Dev Hub",
   "orgGroupSuggestionReasonMyDomain": "zelfde My Domain: {{domain}}",
   "orgGroupSuggestionsTitle": "Voorgestelde org-groepen",

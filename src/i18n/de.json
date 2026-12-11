@@ -2139,7 +2139,7 @@
   "orgGroupRenamed": "Gruppe {{group}} in {{newGroup}} umbenannt",
   "orgGroupStorageError": "Die Org-Gruppen konnten nicht gespeichert werden: {{error}}",
   "orgGroupSuggest": "Gruppen vorschlagen",
-  "orgGroupSuggestTooltip": "Schlägt Gruppen anhand der My Domain jeder Org vor",
+  "orgGroupSuggestTooltip": "Erstellen Sie eine Gruppe, um die Orgs eines Projekts zusammenzufassen",
   "orgGroupSuggestionReasonDevHub": "Scratch Orgs desselben Dev Hub",
   "orgGroupSuggestionReasonMyDomain": "gleiche My Domain: {{domain}}",
   "orgGroupSuggestionsTitle": "Vorgeschlagene Org-Gruppen",

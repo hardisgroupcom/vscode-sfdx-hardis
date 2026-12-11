@@ -2139,7 +2139,7 @@
   "orgGroupRenamed": "グループ {{group}} を {{newGroup}} に名前変更しました",
   "orgGroupStorageError": "org グループを保存できませんでした: {{error}}",
   "orgGroupSuggest": "グループを提案",
-  "orgGroupSuggestTooltip": "各 org の My Domain からグループを提案します",
+  "orgGroupSuggestTooltip": "1 つのプロジェクトの org をまとめるグループを作成します",
   "orgGroupSuggestionReasonDevHub": "同じ Dev Hub の scratch org",
   "orgGroupSuggestionReasonMyDomain": "同じ My Domain: {{domain}}",
   "orgGroupSuggestionsTitle": "提案された org グループ",
