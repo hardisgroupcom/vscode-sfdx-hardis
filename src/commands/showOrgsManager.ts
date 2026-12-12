@@ -170,6 +170,14 @@ export function registerShowOrgsManager(commandThis: Commands) {
           if (removedUsernames.length === 0) {
             return;
           }
+          // The forgotten rows leave the known orgs now: the write below and any
+          // suggestion asked before the reload must not bring them back
+          const removed = new Set(
+            removedUsernames.map((username) => normalizeUsername(username)),
+          );
+          knownOrgs = knownOrgs.filter(
+            (org) => !removed.has(normalizeUsername(org.username || "")),
+          );
           const pruned = pruneOrgGroupAssignments(
             readOrgGroupsState(),
             removedUsernames,
@@ -341,23 +349,23 @@ export function registerShowOrgsManager(commandThis: Commands) {
             const count = Object.values(state.assignments).filter(
               (groupName) => groupName === name,
             ).length;
-            // The UI test harness cannot click a native dialog; deleting a
-            // group is reversible (it only ungroups), so the harness flag the
-            // provider mocks key on skips the confirmation there
-            const confirm =
-              process.env.VSCODE_SFDX_HARDIS_UI_TEST === "true"
-                ? t("yesLabel")
-                : await vscode.window.showWarningMessage(
-                    t("orgGroupDeleteConfirm", { group: name, count: count }),
-                    {},
-                    t("yesLabel"),
-                    t("noLabel"),
-                  );
+            const confirm = await vscode.window.showWarningMessage(
+              t("orgGroupDeleteConfirm", { group: name, count: count }),
+              {},
+              t("yesLabel"),
+              t("noLabel"),
+            );
             if (confirm !== t("yesLabel")) {
               return;
             }
+            // The dialog may have stayed open for a while: write on the state as
+            // it is now, so a change made meanwhile is not reverted
+            const current = readOrgGroupsState();
+            if (!current.groups.some((group) => group.name === name)) {
+              return;
+            }
             // Deleting a group only drops its assignments: never an org logout
-            if (await pushGroups(deleteOrgGroup(state, name))) {
+            if (await pushGroups(deleteOrgGroup(current, name))) {
               vscode.window.showInformationMessage(
                 t("orgGroupDeleted", { group: name }),
               );

@@ -346,5 +346,7 @@ function keyFromHost(instanceUrl: string | undefined): string | null {
   if (LEGACY_INSTANCE_HOST_REGEX.test(key)) {
     return null;
   }
-  return key ? key.slice(0, ORG_GROUP_NAME_MAX_LENGTH) : null;
+  // A key too long to be a group name is skipped rather than cut: a cut key
+  // would bucket two different My Domains together under the same prefix
+  return key && key.length <= ORG_GROUP_NAME_MAX_LENGTH ? key : null;
 }

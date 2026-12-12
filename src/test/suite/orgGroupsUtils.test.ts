@@ -399,13 +399,30 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
     );
   });
 
-  test("truncates a key longer than 40 characters", () => {
+  test("skips a key longer than 40 characters instead of cutting it", () => {
     const longPrefix = "a".repeat(50);
     const result = keyOf({
       username: "p@x.com",
       instanceUrl: `https://${longPrefix}.my.salesforce.com`,
     });
-    assert.strictEqual(result.key, "a".repeat(40));
+    assert.deepStrictEqual(result, { key: null, reason: null });
+  });
+
+  test("keeps a key of exactly 40 characters", () => {
+    const result = keyOf({
+      username: "p@x.com",
+      instanceUrl: `https://${"a".repeat(40)}.my.salesforce.com`,
+    });
+    assert.deepStrictEqual(result, { key: "a".repeat(40), reason: "mydomain" });
+  });
+
+  test("two My Domains sharing a 40-character prefix are not bucketed together", () => {
+    const prefix = "b".repeat(40);
+    const orgs: SalesforceOrg[] = [
+      { username: "one@x.com", instanceUrl: `https://${prefix}-one.my.salesforce.com` },
+      { username: "two@x.com", instanceUrl: `https://${prefix}-two.my.salesforce.com` },
+    ];
+    assert.deepStrictEqual(suggestOrgGroups(orgs, emptyOrgGroupsState()), []);
   });
 
   test("suggestOrgGroups drops a singleton bucket", () => {

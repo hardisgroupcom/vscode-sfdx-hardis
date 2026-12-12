@@ -454,7 +454,9 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       groups: groups,
       assignments: (state && state.assignments) || {},
     };
-    this.collapsedByGroup = {};
+    // The Ungrouped section has no stored flag: its local collapse state is kept
+    const ungroupedCollapsed = this.collapsedByGroup[""] === true;
+    this.collapsedByGroup = { "": ungroupedCollapsed };
     for (const group of groups) {
       this.collapsedByGroup[group.name] = group.collapsed === true;
     }

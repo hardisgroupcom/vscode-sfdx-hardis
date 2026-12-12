@@ -1,4 +1,6 @@
 import * as assert from "assert";
+import * as vscode from "vscode";
+import { t } from "../../i18n/i18n";
 import { CacheManager } from "../../utils/cache-manager";
 import {
   emptyOrgGroupsState,
@@ -199,11 +201,18 @@ suite("Orgs Manager org groups UI tests", function () {
     const loaded = await waitForOrgs("the orgs");
     const orgCount = loaded.orgs.length;
     await applySuggestion("Doomed", [PREPROD]);
-    await groupRoundTrip(
-      { type: "deleteOrgGroup", data: { name: "Doomed" } },
-      "the group to be deleted",
-      (groups) => groups.groups.length === 0,
-    );
+    const original = vscode.window.showWarningMessage;
+    try {
+      // The confirmation dialog is answered with its "yes" label
+      (vscode.window as any).showWarningMessage = async () => t("yesLabel");
+      await groupRoundTrip(
+        { type: "deleteOrgGroup", data: { name: "Doomed" } },
+        "the group to be deleted",
+        (groups) => groups.groups.length === 0,
+      );
+    } finally {
+      (vscode.window as any).showWarningMessage = original;
+    }
     assert.deepStrictEqual(storedState()?.assignments, {});
     assert.strictEqual(panel.getInitializationData().orgs.length, orgCount);
     const logouts = readMockLog().filter(
