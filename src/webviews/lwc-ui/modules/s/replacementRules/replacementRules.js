@@ -70,6 +70,7 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
   error = null;
   busy = false;
   preview = { running: false, targetBranch: "", result: null, error: null };
+  apply = { running: false, commit: false, result: null, error: null };
 
   activeTab = "rules";
   filterText = "";
@@ -86,6 +87,8 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
 
   // Rule waiting for the confirmation of its deletion
   deleteTarget = null;
+  // The fixes for every org wait for their confirmation
+  applyConfirmOpen = false;
 
   @api
   initialize(data) {
@@ -308,6 +311,8 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
     values: { fieldName: null, direction: "asc" },
     builtin: { fieldName: null, direction: "asc" },
     preview: { fieldName: null, direction: "asc" },
+    apply: { fieldName: null, direction: "asc" },
+    skipped: { fieldName: null, direction: "asc" },
   };
 
   handleTableSort(event) {
@@ -363,6 +368,30 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
       this.previewRows,
       this.sorts.preview.fieldName,
       this.sorts.preview.direction,
+    );
+  }
+
+  get sortableApplyColumns() {
+    return makeColumnsSortable(this.applyColumns);
+  }
+
+  get sortedApplyRows() {
+    return sortDatatableRows(
+      this.applyRows,
+      this.sorts.apply.fieldName,
+      this.sorts.apply.direction,
+    );
+  }
+
+  get sortableSkippedColumns() {
+    return makeColumnsSortable(this.skippedColumns);
+  }
+
+  get sortedSkippedRows() {
+    return sortDatatableRows(
+      this.skippedRows,
+      this.sorts.skipped.fieldName,
+      this.sorts.skipped.direction,
     );
   }
 
@@ -901,7 +930,7 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
   }
 
   get previewRunDisabled() {
-    return this.previewRunning || !this.hasData;
+    return this.previewRunning || this.applyRunning || !this.hasData;
   }
 
   get previewResult() {
@@ -966,11 +995,7 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
   }
 
   get previewWarnings() {
-    const result = this.previewResult;
-    return ((result && result.warnings) || []).map((warning, index) => ({
-      key: `${warning.kind}-${index}`,
-      text: warning.message,
-    }));
+    return warningItems(this.previewResult);
   }
 
   get hasPreviewWarnings() {
@@ -979,19 +1004,10 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
 
   get previewColumns() {
     return [
-      {
-        label: this.i18n.replacementRulesColumnFile,
-        fieldName: "file",
-        type: "text",
-        wrapText: true,
-        cellAttributes: { class: "hardis-file-cell" },
-      },
-      {
-        label: this.i18n.replacementRulesColumnRule,
-        fieldName: "ruleId",
-        type: "branchChip",
-        initialWidth: 240,
-      },
+      ...fileAndRuleColumns(
+        this.i18n.replacementRulesColumnFile,
+        this.i18n.replacementRulesColumnRule,
+      ),
       {
         label: this.i18n.replacementRulesColumnResult,
         fieldName: "statusLabel",
@@ -1040,6 +1056,138 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
 
   get hasPreviewRows() {
     return this.previewRows.length > 0;
+  }
+
+  // --- Fixes for every org (Preview tab) ---
+
+  get applyRunning() {
+    return !!(this.apply && this.apply.running);
+  }
+
+  get applyDisabled() {
+    return this.applyRunning || this.previewRunning || !this.hasData;
+  }
+
+  get applyResult() {
+    return (this.apply && this.apply.result) || null;
+  }
+
+  get hasApplyResult() {
+    return !!this.applyResult && !this.applyRunning;
+  }
+
+  get showApplyCliTooOld() {
+    const error = this.apply && this.apply.error;
+    return !this.applyRunning && !!error && error.kind === "cliTooOld";
+  }
+
+  get showApplyError() {
+    const error = this.apply && this.apply.error;
+    return !this.applyRunning && !!error && error.kind !== "cliTooOld";
+  }
+
+  get applyErrorMessage() {
+    const error = this.apply && this.apply.error;
+    return (error && error.message) || this.i18n.replacementRulesUnknownError;
+  }
+
+  get applySummary() {
+    const result = this.applyResult;
+    if (!result) {
+      return "";
+    }
+    return this.t("replacementRulesPreviewSummary", {
+      rules: result.appliedRules.length,
+      files: result.changedFiles.length,
+    });
+  }
+
+  // Where the changes are: in a commit, or left in the files when they were not committed
+  get applyCommitText() {
+    const result = this.applyResult;
+    if (!result || result.changedFiles.length === 0) {
+      return "";
+    }
+    return result.commit
+      ? this.t("replacementRulesApplyCommitted", {
+          commit: result.commit.substring(0, 8),
+        })
+      : this.i18n.replacementRulesApplyNotCommitted;
+  }
+
+  get applyWarnings() {
+    return warningItems(this.applyResult);
+  }
+
+  get hasApplyWarnings() {
+    return this.applyWarnings.length > 0;
+  }
+
+  get applyColumns() {
+    return [
+      ...fileAndRuleColumns(
+        this.i18n.replacementRulesColumnFile,
+        this.i18n.replacementRulesColumnRule,
+      ),
+      {
+        label: this.i18n.replacementRulesColumnDetail,
+        fieldName: "detail",
+        type: "text",
+        wrapText: true,
+      },
+    ];
+  }
+
+  get applyRows() {
+    const result = this.applyResult;
+    if (!result) {
+      return [];
+    }
+    return result.results
+      .filter((item) => item.status === "changed")
+      .map((item, index) => ({
+        key: `${item.file}-${item.ruleId}-${index}`,
+        file: item.file,
+        ruleId: item.ruleId,
+        detail: item.detail,
+      }));
+  }
+
+  get hasApplyRows() {
+    return this.applyRows.length > 0;
+  }
+
+  get skippedColumns() {
+    return [
+      {
+        label: this.i18n.replacementRulesColumnRule,
+        fieldName: "ruleId",
+        type: "branchChip",
+        initialWidth: 280,
+      },
+      {
+        label: this.i18n.replacementRulesColumnReason,
+        fieldName: "detail",
+        type: "text",
+        wrapText: true,
+      },
+    ];
+  }
+
+  get skippedRows() {
+    const result = this.applyResult;
+    if (!result) {
+      return [];
+    }
+    return result.skippedRules.map((rule, index) => ({
+      key: `${rule.id}-${index}`,
+      ruleId: rule.id,
+      detail: rule.detail,
+    }));
+  }
+
+  get hasSkippedRows() {
+    return this.skippedRows.length > 0;
   }
 
   // --- Dialogs ---
@@ -1174,6 +1322,30 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
     this.previewTarget = event.detail.value;
   }
 
+  handleApplyOpen() {
+    this.applyConfirmOpen = true;
+  }
+
+  handleApplyCancel() {
+    this.applyConfirmOpen = false;
+  }
+
+  handleApplyConfirm() {
+    this.sendApply(false);
+  }
+
+  handleApplyAndCommitConfirm() {
+    this.sendApply(true);
+  }
+
+  sendApply(commit) {
+    this.applyConfirmOpen = false;
+    window.sendMessageToVSCode({
+      type: "applyReplacementRules",
+      data: { commit },
+    });
+  }
+
   handleRunPreview() {
     window.sendMessageToVSCode({
       type: "previewReplacementRules",
@@ -1240,6 +1412,14 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
       this.preview = data.preview || {
         running: false,
         targetBranch: "",
+        result: null,
+        error: null,
+      };
+    }
+    if (Object.prototype.hasOwnProperty.call(data, "apply")) {
+      this.apply = data.apply || {
+        running: false,
+        commit: false,
         result: null,
         error: null,
       };
@@ -1338,6 +1518,33 @@ function asList(files) {
     return files;
   }
   return files ? [files] : [];
+}
+
+// The first columns of the Preview and Apply tables: the file, and the rule that changed it
+function fileAndRuleColumns(fileLabel, ruleLabel) {
+  return [
+    {
+      label: fileLabel,
+      fieldName: "file",
+      type: "text",
+      wrapText: true,
+      cellAttributes: { class: "hardis-file-cell" },
+    },
+    {
+      label: ruleLabel,
+      fieldName: "ruleId",
+      type: "branchChip",
+      initialWidth: 240,
+    },
+  ];
+}
+
+// The warnings of a preview or apply result, keyed for the template
+function warningItems(result) {
+  return ((result && result.warnings) || []).map((warning, index) => ({
+    key: `${warning.kind}-${index}`,
+    text: warning.message,
+  }));
 }
 
 function layerHue(layer) {
