@@ -1106,32 +1106,12 @@ export default class OrgManager extends SharedMixin(LightningElement) {
         groupDrafts.push(cleanDraft);
       }
     }
-    this.draftsByGroup[group] = groupDrafts;
-    const section = this.sections.find((entry) => entry.name === group);
-    if (section) {
-      section.draftValues = groupDrafts;
-      section.hideCheckboxColumn = groupDrafts.length > 0;
-    }
-    this.refreshFlatDraftValues();
-  }
-
-  refreshFlatDraftValues() {
-    const flat = [];
-    for (const drafts of Object.values(this.draftsByGroup)) {
-      flat.push(...drafts);
-    }
-    this.draftValues = flat;
+    this.setGroupDrafts(group, groupDrafts);
   }
 
   handleCancelAliasChanges(event) {
     const group = event.currentTarget.dataset.group || "";
-    this.draftsByGroup[group] = [];
-    const section = this.sections.find((entry) => entry.name === group);
-    if (section) {
-      section.draftValues = [];
-      section.hideCheckboxColumn = false;
-    }
-    this.refreshFlatDraftValues();
+    this.setGroupDrafts(group, []);
     this.validationErrors = [];
   }
 
@@ -1191,13 +1171,7 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     this.orgs = updatedOrgs;
 
     // Clear the drafts of that table and send to VS Code to save aliases
-    this.draftsByGroup[group] = [];
-    const section = this.sections.find((entry) => entry.name === group);
-    if (section) {
-      section.draftValues = [];
-      section.hideCheckboxColumn = false;
-    }
-    this.refreshFlatDraftValues();
+    this.setGroupDrafts(group, []);
     this.rebuildSections();
     window.sendMessageToVSCode({
       type: "saveAliases",
@@ -1226,6 +1200,25 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     }
 
     return null; // No validation errors
+  }
+
+  // Store the alias drafts of a group table, and lock its row selection while drafts are pending
+  setGroupDrafts(group, drafts) {
+    this.draftsByGroup[group] = drafts;
+    const section = this.sections.find((entry) => entry.name === group);
+    if (section) {
+      section.draftValues = drafts;
+      section.hideCheckboxColumn = drafts.length > 0;
+    }
+    this.refreshFlatDraftValues();
+  }
+
+  refreshFlatDraftValues() {
+    const flat = [];
+    for (const drafts of Object.values(this.draftsByGroup)) {
+      flat.push(...drafts);
+    }
+    this.draftValues = flat;
   }
 
   requestRunInternalCommand(internalCommand) {
