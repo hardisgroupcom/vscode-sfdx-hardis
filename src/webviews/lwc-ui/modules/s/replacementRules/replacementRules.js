@@ -995,11 +995,7 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
   }
 
   get previewWarnings() {
-    const result = this.previewResult;
-    return ((result && result.warnings) || []).map((warning, index) => ({
-      key: `${warning.kind}-${index}`,
-      text: warning.message,
-    }));
+    return warningItems(this.previewResult);
   }
 
   get hasPreviewWarnings() {
@@ -1008,19 +1004,7 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
 
   get previewColumns() {
     return [
-      {
-        label: this.i18n.replacementRulesColumnFile,
-        fieldName: "file",
-        type: "text",
-        wrapText: true,
-        cellAttributes: { class: "hardis-file-cell" },
-      },
-      {
-        label: this.i18n.replacementRulesColumnRule,
-        fieldName: "ruleId",
-        type: "branchChip",
-        initialWidth: 240,
-      },
+      ...fileAndRuleColumns(this.i18n),
       {
         label: this.i18n.replacementRulesColumnResult,
         fieldName: "statusLabel",
@@ -1129,11 +1113,7 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
   }
 
   get applyWarnings() {
-    const result = this.applyResult;
-    return ((result && result.warnings) || []).map((warning, index) => ({
-      key: `${warning.kind}-${index}`,
-      text: warning.message,
-    }));
+    return warningItems(this.applyResult);
   }
 
   get hasApplyWarnings() {
@@ -1142,19 +1122,7 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
 
   get applyColumns() {
     return [
-      {
-        label: this.i18n.replacementRulesColumnFile,
-        fieldName: "file",
-        type: "text",
-        wrapText: true,
-        cellAttributes: { class: "hardis-file-cell" },
-      },
-      {
-        label: this.i18n.replacementRulesColumnRule,
-        fieldName: "ruleId",
-        type: "branchChip",
-        initialWidth: 240,
-      },
+      ...fileAndRuleColumns(this.i18n),
       {
         label: this.i18n.replacementRulesColumnDetail,
         fieldName: "detail",
@@ -1544,6 +1512,33 @@ function asList(files) {
     return files;
   }
   return files ? [files] : [];
+}
+
+// The first columns of the Preview and Apply tables: the file, and the rule that changed it
+function fileAndRuleColumns(i18n) {
+  return [
+    {
+      label: i18n.replacementRulesColumnFile,
+      fieldName: "file",
+      type: "text",
+      wrapText: true,
+      cellAttributes: { class: "hardis-file-cell" },
+    },
+    {
+      label: i18n.replacementRulesColumnRule,
+      fieldName: "ruleId",
+      type: "branchChip",
+      initialWidth: 240,
+    },
+  ];
+}
+
+// The warnings of a preview or apply result, keyed for the template
+function warningItems(result) {
+  return ((result && result.warnings) || []).map((warning, index) => ({
+    key: `${warning.kind}-${index}`,
+    text: warning.message,
+  }));
 }
 
 function layerHue(layer) {

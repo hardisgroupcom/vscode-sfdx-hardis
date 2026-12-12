@@ -185,7 +185,14 @@ suite("Replacement Rules panel", () => {
       ),
       "utf8",
     );
-    for (const table of ["rules", "values", "builtin", "preview"]) {
+    for (const table of [
+      "rules",
+      "values",
+      "builtin",
+      "preview",
+      "apply",
+      "skipped",
+    ]) {
       assert.ok(
         html.includes(`sorted-by={sorts.${table}.fieldName}`),
         `table ${table} is sortable`,
@@ -193,7 +200,7 @@ suite("Replacement Rules panel", () => {
     }
     assert.strictEqual(
       (html.match(/onsort=\{handleTableSort\}/g) || []).length,
-      4,
+      6,
     );
   });
 
