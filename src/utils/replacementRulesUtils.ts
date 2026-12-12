@@ -547,8 +547,13 @@ export function sanitizeReplacementApply(answer: any): ReplacementApplyView {
   const changedFiles: unknown[] = Array.isArray(answer?.changedFiles)
     ? answer.changedFiles
     : [];
+  // The whole project is processed: the files a rule did not change would fill the row limit
+  // before the changed ones, which are the only ones the panel draws
+  const changedResults: unknown[] = Array.isArray(answer?.results)
+    ? answer.results.filter((result: any) => result?.status === "changed")
+    : [];
   return {
-    ...sanitizeRuleResults(answer),
+    ...sanitizeRuleResults({ ...answer, results: changedResults }),
     skippedRules: asObjects(answer?.skippedRules).map((rule) => ({
       id: cleanText(rule.id, 200),
       origins: asOrigins(rule.origins),

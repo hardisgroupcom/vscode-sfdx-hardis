@@ -518,6 +518,28 @@ suite("Replacement Rules panel", () => {
     assert.ok("apply" in notCommitted);
     assert.strictEqual(notCommitted.apply.commit, null);
     assert.deepStrictEqual(notCommitted.apply.changedFiles, []);
+    // The files no rule changed never push the changed ones past the row limit
+    const unchanged = Array.from({ length: 2500 }, (_, index) => ({
+      file: `force-app/main/default/classes/A${index}.cls`,
+      ruleId: "fixed-text",
+      status: "not-found",
+      count: 0,
+    }));
+    const wholeProject = readReplacementApplyOutcome({
+      status: 0,
+      result: {
+        ...fixture().apply,
+        results: [
+          ...unchanged,
+          { file: "force-app/main/default/classes/Z.cls", ruleId: "fixed-text", status: "changed", count: 1 },
+        ],
+      },
+    });
+    assert.ok("apply" in wholeProject);
+    assert.deepStrictEqual(
+      wholeProject.apply.results.map((result) => result.file),
+      ["force-app/main/default/classes/Z.cls"],
+    );
     // An sfdx-hardis older than the command says so
     assert.deepStrictEqual(
       readReplacementApplyOutcome({
