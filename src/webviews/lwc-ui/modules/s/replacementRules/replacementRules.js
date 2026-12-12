@@ -1004,7 +1004,10 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
 
   get previewColumns() {
     return [
-      ...fileAndRuleColumns(this.i18n),
+      ...fileAndRuleColumns(
+        this.i18n.replacementRulesColumnFile,
+        this.i18n.replacementRulesColumnRule,
+      ),
       {
         label: this.i18n.replacementRulesColumnResult,
         fieldName: "statusLabel",
@@ -1122,7 +1125,10 @@ export default class ReplacementRules extends SharedMixin(LightningElement) {
 
   get applyColumns() {
     return [
-      ...fileAndRuleColumns(this.i18n),
+      ...fileAndRuleColumns(
+        this.i18n.replacementRulesColumnFile,
+        this.i18n.replacementRulesColumnRule,
+      ),
       {
         label: this.i18n.replacementRulesColumnDetail,
         fieldName: "detail",
@@ -1515,17 +1521,17 @@ function asList(files) {
 }
 
 // The first columns of the Preview and Apply tables: the file, and the rule that changed it
-function fileAndRuleColumns(i18n) {
+function fileAndRuleColumns(fileLabel, ruleLabel) {
   return [
     {
-      label: i18n.replacementRulesColumnFile,
+      label: fileLabel,
       fieldName: "file",
       type: "text",
       wrapText: true,
       cellAttributes: { class: "hardis-file-cell" },
     },
     {
-      label: i18n.replacementRulesColumnRule,
+      label: ruleLabel,
       fieldName: "ruleId",
       type: "branchChip",
       initialWidth: 240,
