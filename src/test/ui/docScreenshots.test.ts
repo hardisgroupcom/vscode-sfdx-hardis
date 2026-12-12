@@ -5248,7 +5248,7 @@ suite("Documentation screenshots", function () {
     await record("orgs-manager", 15, async () => {
       await click(1268, 107); // "View all orgs" toggle
       await sleep(2500);
-      await click(1846, 211); // row actions of the default org
+      await click(1800, 315); // row actions of the default org, under its group header
       await sleep(2500);
       await click(1268, 107); // back to the recommended orgs
       await sleep(2000);
