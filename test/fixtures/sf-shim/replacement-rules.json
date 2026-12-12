@@ -1741,5 +1741,57 @@
         }
       ]
     }
+  },
+  "apply": {
+    "outputString": "2 replacement rules changed 2 files",
+    "results": [
+      {
+        "file": "force-app/main/default/settings/LightningExperience.settings-meta.xml",
+        "ruleId": "builtin-aura-static-res-pref",
+        "origins": ["builtin"],
+        "status": "changed",
+        "count": 1,
+        "detail": "1 elements removed: Salesforce dropped them: enableAuraSecStaticResCRUCPref"
+      },
+      {
+        "file": "force-app/main/default/profiles/Admin.profile-meta.xml",
+        "ruleId": "builtin-unknown-user-permissions",
+        "origins": ["builtin"],
+        "status": "changed",
+        "count": 1,
+        "detail": "1 elements removed: Salesforce dropped them: userPermissions AutomatedDealTracking"
+      }
+    ],
+    "appliedRules": [
+      { "id": "builtin-aura-static-res-pref", "origins": ["builtin"], "files": 1 },
+      { "id": "builtin-unknown-user-permissions", "origins": ["builtin"], "files": 1 }
+    ],
+    "skippedRules": [
+      {
+        "id": "payment-api-endpoint",
+        "origins": ["project", "branch"],
+        "reason": "branch-file",
+        "detail": "Defined or changed in config/branches/.sfdx-hardis.uat.yml"
+      },
+      {
+        "id": "builtin-flow-ends",
+        "origins": ["builtin"],
+        "reason": "introduced-in",
+        "detail": "Removes elements orgs below API 68.0 do not know: newer orgs would lose them"
+      },
+      {
+        "id": "builtin-agent-running-user",
+        "origins": ["builtin"],
+        "reason": "org-dependent",
+        "detail": "Depends on the target org"
+      }
+    ],
+    "warnings": [],
+    "changedFiles": [
+      "force-app/main/default/settings/LightningExperience.settings-meta.xml",
+      "force-app/main/default/profiles/Admin.profile-meta.xml"
+    ],
+    "commit": "3f2a91c0d4b7e6a5f1c2d3e4b5a69788796a5b4c",
+    "skipped": null
   }
 }

@@ -8,12 +8,14 @@ import {
 } from "../../constants";
 import { SfdxHardisConfigHelper } from "../../utils/pipeline/sfdxHardisConfigHelper";
 import {
+  buildReplacementApplyCommand,
   buildReplacementListCommand,
   buildReplacementPreviewCommand,
   buildReplacementWriteCommand,
   checkReplacementWriteOperation,
   isReplacementCommandUnknown,
   normalizeReplacementRuleDraft,
+  readReplacementApplyOutcome,
   readReplacementListOutcome,
   readReplacementPreviewOutcome,
   sanitizeReplacementList,
@@ -183,7 +185,14 @@ suite("Replacement Rules panel", () => {
       ),
       "utf8",
     );
-    for (const table of ["rules", "values", "builtin", "preview"]) {
+    for (const table of [
+      "rules",
+      "values",
+      "builtin",
+      "preview",
+      "apply",
+      "skipped",
+    ]) {
       assert.ok(
         html.includes(`sorted-by={sorts.${table}.fieldName}`),
         `table ${table} is sortable`,
@@ -191,7 +200,7 @@ suite("Replacement Rules panel", () => {
     }
     assert.strictEqual(
       (html.match(/onsort=\{handleTableSort\}/g) || []).length,
-      4,
+      6,
     );
   });
 
@@ -480,6 +489,73 @@ suite("Replacement Rules panel", () => {
     });
     assert.ok("preview" in unknownStatus);
     assert.strictEqual(unknownStatus.preview.results[0].status, "unchanged");
+  });
+
+  test("the fixes for every org run with --agent, and --commit only when asked", () => {
+    assert.strictEqual(
+      buildReplacementApplyCommand(false),
+      "sf hardis:project:replacement:apply --agent --json",
+    );
+    assert.strictEqual(
+      buildReplacementApplyCommand(true),
+      "sf hardis:project:replacement:apply --agent --commit --json",
+    );
+  });
+
+  test("an apply answer keeps the changed files, the commit and the rules left to the deployments", () => {
+    const outcome = readReplacementApplyOutcome({
+      status: 0,
+      result: fixture().apply,
+    });
+    assert.ok("apply" in outcome);
+    assert.strictEqual(outcome.apply.changedFiles.length, 2);
+    assert.strictEqual(outcome.apply.appliedRules.length, 2);
+    assert.strictEqual(
+      outcome.apply.commit,
+      "3f2a91c0d4b7e6a5f1c2d3e4b5a69788796a5b4c",
+    );
+    assert.deepStrictEqual(
+      outcome.apply.skippedRules.map((rule) => rule.reason),
+      ["branch-file", "introduced-in", "org-dependent"],
+    );
+    const notCommitted = readReplacementApplyOutcome({
+      status: 0,
+      result: { ...fixture().apply, commit: null, changedFiles: "nope" },
+    });
+    assert.ok("apply" in notCommitted);
+    assert.strictEqual(notCommitted.apply.commit, null);
+    assert.deepStrictEqual(notCommitted.apply.changedFiles, []);
+    // The files no rule changed never push the changed ones past the row limit
+    const unchanged = Array.from({ length: 2500 }, (_, index) => ({
+      file: `force-app/main/default/classes/A${index}.cls`,
+      ruleId: "fixed-text",
+      status: "not-found",
+      count: 0,
+    }));
+    const wholeProject = readReplacementApplyOutcome({
+      status: 0,
+      result: {
+        ...fixture().apply,
+        results: [
+          ...unchanged,
+          { file: "force-app/main/default/classes/Z.cls", ruleId: "fixed-text", status: "changed", count: 1 },
+        ],
+      },
+    });
+    assert.ok("apply" in wholeProject);
+    assert.deepStrictEqual(
+      wholeProject.apply.results.map((result) => result.file),
+      ["force-app/main/default/classes/Z.cls"],
+    );
+    // An sfdx-hardis older than the command says so
+    assert.deepStrictEqual(
+      readReplacementApplyOutcome({
+        status: 127,
+        name: "CommandNotFoundError",
+        message: "Command hardis:project:replacement:apply not found.",
+      }),
+      { error: { kind: "cliTooOld", message: "" } },
+    );
   });
 
   test("the extension writes a rule in a temporary file removed after the command, and never the YAML", () => {

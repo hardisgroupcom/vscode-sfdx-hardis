@@ -336,6 +336,49 @@ suite("Replacement Rules panel UI tests", function () {
     assert.ok(!defaultCall.args.includes("--target-branch"));
   });
 
+  test("the fixes for every org run the apply command, committed only when asked", async function () {
+    await openLoaded();
+    const waitForApply = (label: string, commit: boolean) =>
+      waitFor(
+        () => {
+          const current = panel.getInitializationData();
+          return current.apply?.commit === commit &&
+            current.apply.result &&
+            !current.apply.running
+            ? current
+            : null;
+        },
+        30000,
+        label,
+      );
+
+    panel.simulateWebviewMessage({
+      type: "applyReplacementRules",
+      data: { commit: false },
+    });
+    const applied = await waitForApply("the fixes for every org", false);
+    assert.strictEqual(applied.apply.error, null);
+    assert.strictEqual(applied.apply.result.changedFiles.length, 2);
+    assert.strictEqual(applied.apply.result.commit, null);
+    assert.strictEqual(applied.apply.result.skippedRules.length, 3);
+    const call = callsOf("hardis:project:replacement:apply").pop();
+    assert.ok(call.args.includes("--agent"), call.args.join(" "));
+    assert.ok(!call.args.includes("--commit"), call.args.join(" "));
+
+    panel.simulateWebviewMessage({
+      type: "applyReplacementRules",
+      data: { commit: true },
+    });
+    const committed = await waitForApply("the committed fixes", true);
+    assert.strictEqual(
+      committed.apply.result.commit,
+      "3f2a91c0d4b7e6a5f1c2d3e4b5a69788796a5b4c",
+    );
+    assert.ok(
+      callsOf("hardis:project:replacement:apply").pop().args.includes("--commit"),
+    );
+  });
+
   test("the command of the DevOps Pipeline menu and the commands tree is registered", async function () {
     await openLoaded();
     await assertShowCommandBringsPanelBack(
