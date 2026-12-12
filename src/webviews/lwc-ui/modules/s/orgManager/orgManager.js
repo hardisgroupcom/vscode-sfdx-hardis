@@ -190,7 +190,9 @@ export default class OrgManager extends SharedMixin(LightningElement) {
         fieldName: "alias",
         type: "text",
         editable: true,
-        initialWidth: 120,
+        // Wide enough for a full alias (helios-integration, INTEGRATION):
+        // people find their org by its alias, the username shrinks first
+        initialWidth: 165,
         cellAttributes: { class: { fieldName: "rowClass" } },
       },
       {
