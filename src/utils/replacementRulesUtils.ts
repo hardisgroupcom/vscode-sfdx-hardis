@@ -180,6 +180,28 @@ export interface ReplacementPreviewView {
 export type ReplacementPreviewOutcome =
   { preview: ReplacementPreviewView } | { error: ReplacementRulesPanelError };
 
+/** A rule the fixes for every org leave to the deployments, with the reason */
+export interface ReplacementSkippedRule {
+  id: string;
+  origins: ReplacementRuleOrigin[];
+  reason: string;
+  detail: string;
+}
+
+/** What sf hardis:project:replacement:apply wrote in the local files */
+export interface ReplacementApplyView {
+  results: ReplacementPreviewView["results"];
+  warnings: ReplacementPreviewView["warnings"];
+  appliedRules: ReplacementPreviewView["appliedRules"];
+  skippedRules: ReplacementSkippedRule[];
+  changedFiles: string[];
+  // Hash of the commit, null when nothing was committed
+  commit: string | null;
+}
+
+export type ReplacementApplyOutcome =
+  { apply: ReplacementApplyView } | { error: ReplacementRulesPanelError };
+
 /** One change of a rule, as sfdx-hardis makes it */
 export interface ReplacementWriteOperation {
   action: "create" | "update" | "delete";
@@ -230,6 +252,14 @@ export function buildReplacementPreviewCommand(
     command += ` --target-branch ${quote(targetBranch, platform)}`;
   }
   return command + " --json";
+}
+
+/**
+ * The command that writes for good the rules whose result is the same for every org
+ * @param commit true to commit the changed files
+ */
+export function buildReplacementApplyCommand(commit: boolean): string {
+  return `sf hardis:project:replacement:apply --agent${commit ? " --commit" : ""} --json`;
 }
 
 /** The command line of one change of a rule */
@@ -379,6 +409,16 @@ export function readReplacementPreviewOutcome(
     : { preview: sanitizeReplacementPreview(read.answer) };
 }
 
+/** What the answer of sf hardis:project:replacement:apply --json means for the panel */
+export function readReplacementApplyOutcome(
+  result: any,
+): ReplacementApplyOutcome {
+  const read = readReplacementAnswer(result, "skippedRules");
+  return "error" in read
+    ? read
+    : { apply: sanitizeReplacementApply(read.answer) };
+}
+
 /**
  * True when the installed sfdx-hardis does not know the replacement rules commands: the sf CLI
  * then answers that the command is not found.
@@ -498,26 +538,33 @@ export function sanitizeReplacementPreview(
       label: cleanText(target.label, 200),
       apiVersion: asNumberOrNull(target.apiVersion),
     },
-    results: asObjects(answer?.results).map((result) => ({
-      file: cleanText(result.file),
-      ruleId: cleanText(result.ruleId, 200),
-      origins: asOrigins(result.origins),
-      status: PREVIEW_STATUSES.includes(result.status)
-        ? result.status
-        : "unchanged",
-      count: asAnswerCount(result.count),
-      detail: cleanText(result.detail),
-    })),
-    warnings: asObjects(answer?.warnings).map((warning) => ({
-      kind: cleanText(warning.kind, 50),
-      ruleId: cleanText(warning.ruleId, 200),
-      message: cleanText(warning.message, MAX_ERROR_LENGTH),
-    })),
-    appliedRules: asObjects(answer?.appliedRules).map((rule) => ({
+    ...sanitizeRuleResults(answer),
+  };
+}
+
+/** The apply answer with only the fields the panel draws */
+export function sanitizeReplacementApply(answer: any): ReplacementApplyView {
+  const changedFiles: unknown[] = Array.isArray(answer?.changedFiles)
+    ? answer.changedFiles
+    : [];
+  // The whole project is processed: the files a rule did not change would fill the row limit
+  // before the changed ones, which are the only ones the panel draws
+  const changedResults: unknown[] = Array.isArray(answer?.results)
+    ? answer.results.filter((result: any) => result?.status === "changed")
+    : [];
+  return {
+    ...sanitizeRuleResults({ ...answer, results: changedResults }),
+    skippedRules: asObjects(answer?.skippedRules).map((rule) => ({
       id: cleanText(rule.id, 200),
       origins: asOrigins(rule.origins),
-      files: asAnswerCount(rule.files),
+      reason: cleanText(rule.reason, 50),
+      detail: cleanText(rule.detail),
     })),
+    changedFiles: changedFiles
+      .slice(0, MAX_ROWS)
+      .map((file) => cleanText(file))
+      .filter((file) => file !== ""),
+    commit: cleanText(answer?.commit, 64) || null,
   };
 }
 
@@ -551,6 +598,34 @@ function readReplacementAnswer(
   }
   return {
     error: { kind: "other", message: replacementErrorMessage(result) },
+  };
+}
+
+// What the rules did to each file, the warnings and the rules applied: the same in a preview and an apply
+function sanitizeRuleResults(
+  answer: any,
+): Pick<ReplacementPreviewView, "results" | "warnings" | "appliedRules"> {
+  return {
+    results: asObjects(answer?.results).map((result) => ({
+      file: cleanText(result.file),
+      ruleId: cleanText(result.ruleId, 200),
+      origins: asOrigins(result.origins),
+      status: PREVIEW_STATUSES.includes(result.status)
+        ? result.status
+        : "unchanged",
+      count: asAnswerCount(result.count),
+      detail: cleanText(result.detail),
+    })),
+    warnings: asObjects(answer?.warnings).map((warning) => ({
+      kind: cleanText(warning.kind, 50),
+      ruleId: cleanText(warning.ruleId, 200),
+      message: cleanText(warning.message, MAX_ERROR_LENGTH),
+    })),
+    appliedRules: asObjects(answer?.appliedRules).map((rule) => ({
+      id: cleanText(rule.id, 200),
+      origins: asOrigins(rule.origins),
+      files: asAnswerCount(rule.files),
+    })),
   };
 }
 

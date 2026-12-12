@@ -13,11 +13,13 @@ import { RECOMMENDED_MINIMAL_SFDX_HARDIS_VERSION } from "../constants";
 import { collectProviderCredentialEnvVarsWithStatus } from "../utils/providerCredentials";
 // jscpd:ignore-end
 import {
+  ReplacementApplyView,
   ReplacementPreviewView,
   ReplacementRuleLayer,
   ReplacementRulesPanelError,
   ReplacementRulesView,
   ReplacementWriteOperation,
+  buildReplacementApplyCommand,
   buildReplacementListCommand,
   buildReplacementPreviewCommand,
   buildReplacementWriteCommand,
@@ -27,6 +29,7 @@ import {
   isSafeReplacementBranch,
   isValidReplacementRuleId,
   normalizeReplacementRuleDraft,
+  readReplacementApplyOutcome,
   readReplacementListOutcome,
   readReplacementPreviewOutcome,
   replacementErrorMessage,
@@ -50,6 +53,13 @@ interface ReplacementRulesPanelState {
     running: boolean;
     targetBranch: string;
     result: ReplacementPreviewView | null;
+    error: ReplacementRulesPanelError | null;
+  };
+  // The fixes for every org written in the local files, committed or not
+  apply: {
+    running: boolean;
+    commit: boolean;
+    result: ReplacementApplyView | null;
     error: ReplacementRulesPanelError | null;
   };
 }
@@ -124,6 +134,8 @@ export function registerShowReplacementRules(commands: Commands) {
           });
         } else if (type === "previewReplacementRules") {
           await runPreview(current, String(data?.targetBranch || "default"));
+        } else if (type === "applyReplacementRules") {
+          await runApply(current, data?.commit === true);
         } else if (type === "connectToGit") {
           await connectToGit(current);
         }
@@ -144,6 +156,7 @@ function initialState(): ReplacementRulesPanelState {
     error: null,
     busy: false,
     preview: { running: false, targetBranch: "", result: null, error: null },
+    apply: { running: false, commit: false, result: null, error: null },
   };
 }
 
@@ -377,6 +390,40 @@ async function runPreview(
   });
 }
 
+/**
+ * Writes for good in the local files the rules whose result is the same for every org, and
+ * commits them when asked. The webview asks for a confirmation first.
+ */
+async function runApply(
+  current: ReplacementRulesSession,
+  commit: boolean,
+): Promise<void> {
+  if (current.state.apply.running) {
+    return;
+  }
+  pushState(current, {
+    apply: { running: true, commit, result: null, error: null },
+  });
+  const result = await runFreshReading(buildReplacementApplyCommand(commit));
+  if (session !== current || current.panel.isDisposed()) {
+    return;
+  }
+  const outcome = readReplacementApplyOutcome(result);
+  if ("error" in outcome) {
+    Logger.log(
+      `[vscode-sfdx-hardis] Replacement rules apply failed (${outcome.error.kind}): ${outcome.error.message}`,
+    );
+  }
+  pushState(current, {
+    apply: {
+      running: false,
+      commit,
+      result: "apply" in outcome ? outcome.apply : null,
+      error: "error" in outcome ? outcome.error : null,
+    },
+  });
+}
+
 /** Connects to the git provider, so that sfdx-hardis can read the issue, then reads again */
 async function connectToGit(current: ReplacementRulesSession): Promise<void> {
   // Heavy module: loaded when the button is clicked, not with the panel
@@ -452,7 +499,7 @@ async function readReplacementRules(): Promise<
 }
 
 /**
- * Runs a reading command (list, preview) with the git provider credentials. Its answer is never
+ * Runs a reading command (list, preview, apply) with the git provider credentials. Its answer is never
  * an older one: neither a result of the last 20 seconds nor a run already in progress, so a
  * reading asked after a change of a rule sees that change. A failure to start is an answer too.
  */
