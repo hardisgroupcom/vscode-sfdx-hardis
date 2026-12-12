@@ -1505,14 +1505,15 @@ suite("Documentation screenshots", function () {
     });
   });
 
-  // The org groups of the Orgs Manager: two named sections and the Ungrouped
-  // one. The groups are seeded in globalState, then removed so every other
-  // orgs-manager capture (fixed pixel clicks included) keeps the flat layout.
+  // The org groups of the Orgs Manager: the automatic group of the mycompany
+  // My Domain renamed "MyCompany CRM", a group made by hand, and Ungrouped. The
+  // groups are seeded in globalState, then removed so every other orgs-manager
+  // capture shows the automatic grouping alone.
   test("orgs manager: org groups", async function () {
     await CacheManager.setPreference("orgGroups", {
       version: 1,
       groups: [
-        { name: "MyCompany CRM", collapsed: false },
+        { name: "MyCompany CRM", collapsed: false, domain: "mycompany" },
         { name: "Integrations", collapsed: false },
       ],
       assignments: {
@@ -1545,9 +1546,15 @@ suite("Documentation screenshots", function () {
       command: "vscode-sfdx-hardis.openOrgsManager",
       lwcId: "s-org-manager",
       settleMs: 3500,
-      ready: (data) => Array.isArray(data.orgs) && data.orgs.length > 0,
-      // The chevron at the end of the first row, which is the dev org
-      clicks: [{ x: 1826, y: 275 }],
+      // The rows are drawn again once every org is probed, which closes an open
+      // menu: the click waits for the probed rows
+      ready: (data) =>
+        Array.isArray(data.orgs) &&
+        data.orgs.length > 0 &&
+        data.orgs.every((org: any) => !org.connectionStatusPending),
+      // The chevron at the end of the first row, which is the dev org, under
+      // the header of its automatic group
+      clicks: [{ x: 1800, y: 315 }],
     });
   });
 
@@ -4568,7 +4575,7 @@ suite("Documentation screenshots", function () {
         // The rows are drawn twice: once listed, then again once the
         // connection of every org is probed, which closes an open menu
         settleMs: 12000,
-        clicks: [{ x: 1822, y: 273 }], // row menu of the default org
+        clicks: [{ x: 1800, y: 315 }], // row menu of the default org
       },
       {
         name: "org-monitoring-packages-menu",

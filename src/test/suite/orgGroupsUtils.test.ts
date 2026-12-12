@@ -1,5 +1,6 @@
 import * as assert from "assert";
 import {
+  applyAutomaticOrgGroups,
   assignOrgsToGroup,
   createOrgGroup,
   decorateOrgsWithGroups,
@@ -27,6 +28,8 @@ function stateWith(
     version: 1,
     groups: groups.map((g) => ({ name: g.name, collapsed: g.collapsed === true })),
     assignments: assignments,
+    dismissedDomains: [],
+    keptUngrouped: [],
   };
 }
 
@@ -144,6 +147,66 @@ suite("orgGroupsUtils state Test Suite", () => {
       ["Kept"],
     );
     assert.deepStrictEqual(next.assignments, { "b@x.com": "Kept" });
+    assert.deepStrictEqual(next.keptUngrouped, ["a@x.com"], "its orgs stay ungrouped");
+  });
+
+  test("deleteOrgGroup dismisses the domain of the group", () => {
+    const state = createOrgGroup(emptyOrgGroupsState(), "Renamed", "acme");
+    const next = deleteOrgGroup(state, "Renamed");
+    assert.deepStrictEqual(next.dismissedDomains, ["acme"]);
+    assert.deepStrictEqual(deleteOrgGroup(next, "Renamed").dismissedDomains, ["acme"]);
+  });
+
+  test("assignOrgsToGroup to Ungrouped keeps the orgs there, to a group releases them", () => {
+    const state = stateWith([{ name: "A" }], { "a@x.com": "A" });
+    const ungrouped = assignOrgsToGroup(state, ["A@x.com"], "");
+    assert.deepStrictEqual(ungrouped.assignments, {});
+    assert.deepStrictEqual(ungrouped.keptUngrouped, ["a@x.com"]);
+    const regrouped = assignOrgsToGroup(ungrouped, ["a@x.com"], "A");
+    assert.deepStrictEqual(regrouped.assignments, { "a@x.com": "A" });
+    assert.deepStrictEqual(regrouped.keptUngrouped, []);
+  });
+
+  test("createOrgGroup stores a lowercased domain", () => {
+    const next = createOrgGroup(emptyOrgGroupsState(), "Acme", " ACME ");
+    assert.strictEqual(next.groups[0].domain, "acme");
+    assert.strictEqual(createOrgGroup(emptyOrgGroupsState(), "Mine").groups[0].domain, undefined);
+  });
+
+  test("normalizeOrgGroupsState repairs domains, dismissed domains and kept orgs", () => {
+    const normalized = normalizeOrgGroupsState({
+      version: 1,
+      groups: [
+        { name: "A", collapsed: false, domain: "Acme" },
+        { name: "B", collapsed: false, domain: "acme" },
+        { name: "C", collapsed: false, domain: 42 },
+      ],
+      assignments: { "a@x.com": "A" },
+      dismissedDomains: ["Beta", "beta", 3, ""],
+      keptUngrouped: ["A@x.com", "B@x.com", null],
+    });
+    assert.deepStrictEqual(
+      normalized.groups.map((g) => `${g.name}:${g.domain || ""}`),
+      ["A:acme", "B:", "C:"],
+      "one group per domain",
+    );
+    assert.deepStrictEqual(normalized.dismissedDomains, ["beta"]);
+    assert.deepStrictEqual(normalized.keptUngrouped, ["b@x.com"], "a grouped org is not kept ungrouped");
+  });
+
+  test("normalizeOrgGroupsState reads a state saved before domains as empty lists", () => {
+    const normalized = normalizeOrgGroupsState({
+      version: 1,
+      groups: [{ name: "A", collapsed: false }],
+      assignments: {},
+    });
+    assert.deepStrictEqual(normalized.dismissedDomains, []);
+    assert.deepStrictEqual(normalized.keptUngrouped, []);
+  });
+
+  test("pruneOrgGroupAssignments also forgets a kept ungrouped org", () => {
+    const state = { ...stateWith([]), keptUngrouped: ["a@x.com", "b@x.com"] };
+    assert.deepStrictEqual(pruneOrgGroupAssignments(state, ["A@x.com"]).keptUngrouped, ["b@x.com"]);
   });
 
   test("assignOrgsToGroup assigns and re-assigns usernames", () => {
@@ -545,7 +608,72 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
     const suggestions = suggestOrgGroups(orgs, state);
     assert.strictEqual(suggestions.length, 1);
     assert.strictEqual(suggestions[0].group, "MYCOMPANY");
-    assert.strictEqual(suggestions[0].reason, "mydomain");
     assert.strictEqual(suggestions[0].domain, "mycompany");
+  });
+});
+
+const ACME_ORGS: SalesforceOrg[] = [
+  { username: "p@acme.com", instanceUrl: "https://acme.my.salesforce.com" },
+  { username: "u@acme.com", instanceUrl: "https://acme--uat.sandbox.my.salesforce.com" },
+];
+const ACME_DEV: SalesforceOrg = {
+  username: "d@acme.com",
+  instanceUrl: "https://acme--dev.sandbox.my.salesforce.com",
+};
+
+suite("orgGroupsUtils automatic grouping Test Suite", () => {
+  test("builds a group per My Domain with two orgs or more, remembering the domain", () => {
+    const orgs: SalesforceOrg[] = [
+      ...ACME_ORGS,
+      { username: "solo@x.com", instanceUrl: "https://lonely.my.salesforce.com" },
+    ];
+    const next = applyAutomaticOrgGroups(orgs, emptyOrgGroupsState());
+    assert.deepStrictEqual(next.groups, [{ name: "acme", collapsed: false, domain: "acme" }]);
+    assert.deepStrictEqual(next.assignments, { "p@acme.com": "acme", "u@acme.com": "acme" });
+  });
+
+  test("a second run changes nothing", () => {
+    const once = applyAutomaticOrgGroups(ACME_ORGS, emptyOrgGroupsState());
+    assert.deepStrictEqual(applyAutomaticOrgGroups(ACME_ORGS, once), once);
+  });
+
+  test("a new org of the project joins the group the user renamed", () => {
+    const built = applyAutomaticOrgGroups(ACME_ORGS, emptyOrgGroupsState());
+    const renamed = renameOrgGroup(built, "acme", "Acme CRM");
+    const next = applyAutomaticOrgGroups([...ACME_ORGS, ACME_DEV], renamed);
+    assert.deepStrictEqual(next.groups.map((g) => g.name), ["Acme CRM"]);
+    assert.strictEqual(next.assignments["d@acme.com"], "Acme CRM");
+  });
+
+  test("a deleted group is not built again, even with a new org", () => {
+    const built = applyAutomaticOrgGroups(ACME_ORGS, emptyOrgGroupsState());
+    const deleted = deleteOrgGroup(built, "acme");
+    const next = applyAutomaticOrgGroups([...ACME_ORGS, ACME_DEV], deleted);
+    assert.deepStrictEqual(next.groups, []);
+    assert.deepStrictEqual(next.assignments, {});
+  });
+
+  test("an org the user moved stays where the user put it", () => {
+    let state = applyAutomaticOrgGroups(ACME_ORGS, emptyOrgGroupsState());
+    state = createOrgGroup(state, "Mine");
+    state = assignOrgsToGroup(state, ["p@acme.com"], "Mine");
+    state = assignOrgsToGroup(state, ["u@acme.com"], "");
+    const next = applyAutomaticOrgGroups(ACME_ORGS, state);
+    assert.strictEqual(next.assignments["p@acme.com"], "Mine");
+    assert.strictEqual(next.assignments["u@acme.com"], undefined);
+  });
+
+  test("a name held by a group of another project leaves the orgs ungrouped", () => {
+    const state = createOrgGroup(emptyOrgGroupsState(), "acme", "other");
+    const next = applyAutomaticOrgGroups(ACME_ORGS, state);
+    assert.deepStrictEqual(next.groups.map((g) => g.name), ["acme"]);
+    assert.deepStrictEqual(next.assignments, {});
+  });
+
+  test("a group named after the domain, saved without it, takes it and the orgs", () => {
+    const state = createOrgGroup(emptyOrgGroupsState(), "ACME");
+    const next = applyAutomaticOrgGroups(ACME_ORGS, state);
+    assert.deepStrictEqual(next.groups, [{ name: "ACME", collapsed: false, domain: "acme" }]);
+    assert.strictEqual(next.assignments["u@acme.com"], "ACME");
   });
 });

@@ -16,6 +16,20 @@ body {
     font-family: "Salesforce Sans", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
+/* The Orgs Manager tables size their columns to the width of their box, in
+   whole pixels. With a display scale (125%...) that box is fractional: a table
+   of 1066px in a box of 1065.6px paints a horizontal scrollbar for 0.4px.
+   Rounding the box down keeps the table inside it. A vertical scrollbar showing
+   up after the tables were drawn (a group expanded) would narrow them the same
+   way: its gutter is reserved. */
+html:has(s-org-manager) {
+    scrollbar-gutter: stable;
+}
+s-org-manager s-hardis-datatable {
+    display: block;
+    width: round(down, 100%, 1px);
+}
+
 /* Remove any padding/margin from slds-scope when used on body */
 body.slds-scope {
     margin: 0 !important;
@@ -596,6 +610,19 @@ lightning-helptext::part(icon) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Row drag handle (s-hardis-datatable dragHandle cell type) */
+.slds-scope[data-theme] .hardis-row-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem;
+  cursor: grab;
+  fill: var(--slds-g-color-on-surface-1, #747474);
+  opacity: 0.6;
+}
+.slds-scope[data-theme] .hardis-row-drag-handle:hover {
+  opacity: 1;
 }
 
 /* ------------------------------------------------------------------ */

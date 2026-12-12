@@ -4,6 +4,7 @@ import { Commands } from "../commands";
 import { execSfdxJson } from "../utils";
 import { Logger } from "../logger";
 import {
+  applyAutomaticOrgGroups,
   assignOrgsToGroup,
   createOrgGroup,
   decorateOrgsWithGroups,
@@ -15,11 +16,11 @@ import {
   renameOrgGroup,
   reorderOrgGroups,
   setOrgGroupCollapsed,
-  suggestOrgGroups,
   validateOrgGroupName,
   writeOrgGroupsState,
 } from "../utils/orgGroupsUtils";
 import { listAllOrgs, SalesforceOrg } from "../utils/orgUtils";
+import { shortenOrgHost } from "../utils/orgColorUtils";
 import { buildOrgReconnectCommand } from "../utils/orgConnectionUtils";
 import { t } from "../i18n/i18n";
 
@@ -60,6 +61,27 @@ export function registerShowOrgsManager(commandThis: Commands) {
         // Track the last requested 'all' flag so it persists between operations
         let currentAllFlag = false;
 
+        // The automatic grouping of the rows about to be shown: ungrouped orgs
+        // join the group of their My Domain. Written only when it changed
+        // something; a failed write still shows the groups, they are rebuilt
+        // at the next load.
+        const groupStateFor = async (
+          rows: SalesforceOrg[],
+        ): Promise<OrgGroupsState> => {
+          const stored = readOrgGroupsState();
+          const state = applyAutomaticOrgGroups(rows, stored);
+          if (JSON.stringify(state) !== JSON.stringify(stored)) {
+            try {
+              await writeOrgGroupsState(state);
+            } catch (error: any) {
+              Logger.log(
+                `Could not persist the automatic org groups: ${error?.message || error}`,
+              );
+            }
+          }
+          return state;
+        };
+
         // Two-phase load: the rows appear without probing each org's
         // connection (badge = "Checking..."), then the connection status of
         // every org is probed and the rows are refreshed in place.
@@ -78,13 +100,14 @@ export function registerShowOrgsManager(commandThis: Commands) {
             if (sequence !== loadSequence) {
               return;
             }
-            // Rows are decorated with their group before BOTH pushes, so the
+            // Rows are grouped and decorated before BOTH pushes, so the
             // phase-1 rows land in their section immediately
             knownOrgs = pendingOrgs;
+            const pendingGroups = await groupStateFor(pendingOrgs);
             panel.sendInitializationData({
-              orgs: decorateOrgsWithGroups(pendingOrgs, readOrgGroupsState()),
+              orgs: rowsForPanel(pendingOrgs, pendingGroups),
               loading: false,
-              orgGroups: readOrgGroupsState(),
+              orgGroups: pendingGroups,
             });
             const completeOrgs = await loadOrgsWithProgress(all, forceReload);
             if (sequence !== loadSequence) {
@@ -92,10 +115,11 @@ export function registerShowOrgsManager(commandThis: Commands) {
             }
             orgs = completeOrgs;
             knownOrgs = completeOrgs;
+            const completeGroups = await groupStateFor(completeOrgs);
             panel.sendInitializationData({
-              orgs: decorateOrgsWithGroups(orgs, readOrgGroupsState()),
+              orgs: rowsForPanel(orgs, completeGroups),
               loading: false,
-              orgGroups: readOrgGroupsState(),
+              orgGroups: completeGroups,
             });
           } catch (error) {
             if (sequence === loadSequence) {
@@ -140,7 +164,7 @@ export function registerShowOrgsManager(commandThis: Commands) {
           }
           panel.mergeInitializationData({
             orgGroups: state,
-            orgs: decorateOrgsWithGroups(knownOrgs, state),
+            orgs: rowsForPanel(knownOrgs, state),
           });
           panel.sendMessage({
             type: "orgGroupsUpdated",
@@ -170,8 +194,8 @@ export function registerShowOrgsManager(commandThis: Commands) {
           if (removedUsernames.length === 0) {
             return;
           }
-          // The forgotten rows leave the known orgs now: the write below and any
-          // suggestion asked before the reload must not bring them back
+          // The forgotten rows leave the known orgs now: the write below must
+          // not bring them back
           const removed = new Set(
             removedUsernames.map((username) => normalizeUsername(username)),
           );
@@ -318,6 +342,36 @@ export function registerShowOrgsManager(commandThis: Commands) {
                 t("errorSettingAliases", { error: error?.message || error }),
               );
             }
+          } else if (type === "createOrgGroup") {
+            const name = typeof data?.name === "string" ? data.name.trim() : "";
+            const state = readOrgGroupsState();
+            const errorKey = validateOrgGroupName(
+              name,
+              state.groups.map((group) => group.name),
+            );
+            if (errorKey) {
+              vscode.window.showWarningMessage(t(errorKey));
+              return;
+            }
+            if (await pushGroups(createOrgGroup(state, name))) {
+              vscode.window.showInformationMessage(
+                t("orgGroupCreated", { group: name }),
+              );
+            }
+          } else if (type === "moveOrgsToGroup") {
+            // Drag and drop of org rows: group "" is Ungrouped
+            const usernames = knownUsernamesOf(data?.usernames);
+            const group = typeof data?.group === "string" ? data.group : null;
+            if (usernames.length === 0 || group === null) {
+              return;
+            }
+            const state = readOrgGroupsState();
+            if (group !== "" && !state.groups.some((groupDef) => groupDef.name === group)) {
+              // A stale panel must not resurrect a deleted group
+              Logger.log("Org group move refused: unknown group");
+              return;
+            }
+            await pushGroups(assignOrgsToGroup(state, usernames, group));
           } else if (type === "renameOrgGroup") {
             const name = typeof data?.name === "string" ? data.name : "";
             const newName =
@@ -394,73 +448,6 @@ export function registerShowOrgsManager(commandThis: Commands) {
               return;
             }
             await pushGroups(reorderOrgGroups(readOrgGroupsState(), names));
-          } else if (type === "suggestOrgGroups") {
-            const suggestions = suggestOrgGroups(
-              knownOrgs,
-              readOrgGroupsState(),
-            );
-            if (suggestions.length === 0) {
-              vscode.window.showInformationMessage(t("orgGroupNoSuggestions"));
-              return;
-            }
-            const state = readOrgGroupsState();
-            const ungroupedCount = knownOrgs.filter(
-              (org) =>
-                org.username &&
-                !state.assignments[normalizeUsername(org.username)],
-            ).length;
-            panel.sendMessage({
-              type: "orgGroupSuggestions",
-              data: { suggestions: suggestions, ungroupedCount: ungroupedCount },
-            });
-          } else if (type === "applyOrgGroupSuggestions") {
-            const entries = Array.isArray(data?.suggestions)
-              ? data.suggestions
-              : [];
-            let state = readOrgGroupsState();
-            let assignedCount = 0;
-            for (const entry of entries) {
-              const group =
-                typeof entry?.group === "string" ? entry.group.trim() : "";
-              const usernames = knownUsernamesOf(entry?.usernames);
-              if (!group || usernames.length === 0) {
-                continue;
-              }
-              const existing = state.groups.find(
-                (groupDef) =>
-                  groupDef.name.toLowerCase() === group.toLowerCase(),
-              );
-              let targetName = existing?.name || "";
-              if (!existing) {
-                if (
-                  validateOrgGroupName(
-                    group,
-                    state.groups.map((groupDef) => groupDef.name),
-                  )
-                ) {
-                  continue;
-                }
-                state = createOrgGroup(state, group);
-                targetName = group;
-              }
-              state = assignOrgsToGroup(state, usernames, targetName);
-              assignedCount += usernames.length;
-            }
-            if (assignedCount === 0) {
-              return;
-            }
-            // One write for the whole application of the suggestions
-            if (await pushGroups(state)) {
-              vscode.window.showInformationMessage(
-                t("orgGroupAssigned", {
-                  count: assignedCount,
-                  group: entries
-                    .map((entry: any) => entry?.group)
-                    .filter(Boolean)
-                    .join(", "),
-                }),
-              );
-            }
           }
         });
       } catch (error: any) {
@@ -472,6 +459,15 @@ export function registerShowOrgsManager(commandThis: Commands) {
     },
   );
   commandThis.disposables.push(disposable);
+}
+
+// The rows as the panel shows them: their group, and their host without its
+// Salesforce suffix (mycompany--uat), the part of the URL that tells orgs apart
+function rowsForPanel(rows: SalesforceOrg[], state: OrgGroupsState) {
+  return decorateOrgsWithGroups(rows, state).map((org) => ({
+    ...org,
+    instanceHost: shortenOrgHost(org.instanceUrl || ""),
+  }));
 }
 
 // Helper: forget given org usernames with a VS Code progress notification and per-org steps

@@ -5,6 +5,7 @@ import statusPill from "./statusPill.html";
 import avatarText from "./avatarText.html";
 import branchChip from "./branchChip.html";
 import typePill from "./typePill.html";
+import dragHandle from "./dragHandle.html";
 
 /**
  * lightning-datatable extended with SLDS-flavored cell types shared by the
@@ -21,6 +22,9 @@ import typePill from "./typePill.html";
  *   iconName (SLDS icon shown instead of the dot).
  * - branchChip: monospace chip for technical identifiers such as git branch
  *   names; the full value is available on hover. No typeAttributes.
+ * - dragHandle: a grip that drags its row. The value is the row key; dragging
+ *   it fires a "rowdragstart" event with detail { key }, and the page handles
+ *   the drop. typeAttributes: tooltip.
  *
  * Hovering a cell shows its full value in a tooltip (standard cell types such
  * as text, number or date truncate long values without any hover title).
@@ -48,6 +52,11 @@ export default class HardisDatatable extends LightningDatatable {
       standardCellLayout: true,
       typeAttributes: [],
     },
+    dragHandle: {
+      template: dragHandle,
+      standardCellLayout: true,
+      typeAttributes: ["tooltip"],
+    },
   };
 
   connectedCallback() {
@@ -58,6 +67,8 @@ export default class HardisDatatable extends LightningDatatable {
     this.addEventListener("contextmenu", this._onCellContextMenu);
     this._onCellMouseOver = (event) => this.handleCellMouseOver(event);
     this.addEventListener("mouseover", this._onCellMouseOver);
+    this._onRowDragStart = (event) => this.handleRowDragStart(event);
+    this.addEventListener("dragstart", this._onRowDragStart);
     // Hide the VS Code webview context menu items over the table, ours replaces them
     this.setAttribute(
       "data-vscode-context",
@@ -71,6 +82,7 @@ export default class HardisDatatable extends LightningDatatable {
     }
     this.removeEventListener("contextmenu", this._onCellContextMenu);
     this.removeEventListener("mouseover", this._onCellMouseOver);
+    this.removeEventListener("dragstart", this._onRowDragStart);
     this.closeCellContextMenu();
   }
 
@@ -95,6 +107,31 @@ export default class HardisDatatable extends LightningDatatable {
     if (cell.getAttribute("title") !== text) {
       cell.setAttribute("title", text);
     }
+  }
+
+  // Drag from a dragHandle cell: the whole row is the drag image, and the page
+  // learns which row left through "rowdragstart"
+  handleRowDragStart(event) {
+    const path =
+      typeof event.composedPath === "function" ? event.composedPath() : [];
+    const handle = path.find(
+      (node) =>
+        node && node.classList && node.classList.contains("hardis-row-drag-handle"),
+    );
+    if (!handle) {
+      return;
+    }
+    const key = handle.getAttribute("data-row-key") || "";
+    if (!key) {
+      return;
+    }
+    const row = path.find((node) => node && String(node.tagName) === "TR");
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", key);
+    if (row) {
+      event.dataTransfer.setDragImage(row, 16, 16);
+    }
+    this.dispatchEvent(new CustomEvent("rowdragstart", { detail: { key: key } }));
   }
 
   // The first TD/TH node found on the event path, else null

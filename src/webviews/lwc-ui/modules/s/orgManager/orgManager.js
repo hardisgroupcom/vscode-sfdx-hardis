@@ -96,6 +96,8 @@ function reorderedGroupNames(names, dragged, target) {
 export default class OrgManager extends SharedMixin(LightningElement) {
   @track orgs = [];
   @track columns = [];
+  @track tableColumns = [];
+  tableColumnsHaveGrip = false;
   @track sections = [];
   @track selectedRowKeys = [];
   @track viewAll = false;
@@ -103,7 +105,6 @@ export default class OrgManager extends SharedMixin(LightningElement) {
   @track validationErrors = [];
   @track loading = false;
   @track groupModal = null;
-  @track suggestionModal = null;
   orgGroups = { version: 1, groups: [], assignments: {} };
   selectionByGroup = {};
   draftsByGroup = {};
@@ -130,16 +131,12 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     return this.validationErrors && this.validationErrors.length > 0;
   }
 
-  get hasUngroupedOrgs() {
-    return (this.orgs || []).some((org) => !org.groupName);
+  get hasNoOrgs() {
+    return !this.isLoading && (this.orgs || []).length === 0;
   }
 
   get hasGroupModal() {
     return this.groupModal !== null;
-  }
-
-  get hasSuggestionModal() {
-    return this.suggestionModal !== null;
   }
 
   @api
@@ -152,7 +149,7 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     if (Object.prototype.hasOwnProperty.call(data, "orgGroups")) {
       this.acceptOrgGroups(data.orgGroups);
     }
-    this.columns = [
+    const columns = [
       {
         label: this.t("instanceUrlLabel"),
         fieldName: "instanceUrl",
@@ -167,7 +164,7 @@ export default class OrgManager extends SharedMixin(LightningElement) {
         label: this.t("typeLabel"),
         fieldName: "orgType",
         type: "text",
-        initialWidth: 100,
+        initialWidth: 105,
         cellAttributes: { class: { fieldName: "rowClass" } },
       },
       {
@@ -181,9 +178,11 @@ export default class OrgManager extends SharedMixin(LightningElement) {
         cellAttributes: { class: { fieldName: "rowClass" } },
       },
       {
-        label: this.t("apiVersionLabel"),
+        // "API" over values like 67.0: the full label never fit the column
+        label: this.t("orgApiColumnLabel"),
         fieldName: "apiVersion",
         type: "text",
+        initialWidth: 75,
         cellAttributes: { class: { fieldName: "rowClass" } },
       },
       {
@@ -202,7 +201,7 @@ export default class OrgManager extends SharedMixin(LightningElement) {
           label: { fieldName: "connectedLabel" },
           pillClass: { fieldName: "connectedPillClass" },
         },
-        initialWidth: 150,
+        initialWidth: 135,
         cellAttributes: { class: { fieldName: "rowClass" } },
       },
       {
@@ -217,15 +216,28 @@ export default class OrgManager extends SharedMixin(LightningElement) {
         cellAttributes: { class: { fieldName: "rowClass" } },
       },
       {
-        label: this.t("actionsLabel"),
+        // No header label: "Actions" never fit the narrow column, and each row
+        // button already carries its own accessible name
+        label: "",
         type: "action",
         fieldName: "rowActions",
         typeAttributes: {
           rowActions: { fieldName: "rowActions" },
         },
+        initialWidth: 60,
         cellAttributes: { class: { fieldName: "rowClass" } },
       },
     ];
+    // No wrap / clip text menu on the headers: it cut every label short
+    for (const column of columns) {
+      column.hideDefaultActions = true;
+    }
+    // New columns redraw every table and close an open row menu: they are
+    // replaced only when they changed (the language)
+    if (JSON.stringify(columns) !== JSON.stringify(this.columns)) {
+      this.columns = columns;
+      this.refreshTableColumns();
+    }
     // Only refresh the org rows when the payload includes them; a loading-only
     // update should keep the existing rows visible underneath the spinner.
     if (!Object.prototype.hasOwnProperty.call(data, "orgs")) {
@@ -239,10 +251,12 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       alias: o.alias || "",
       apiVersion: o.apiVersion || o.instanceApiVersion || "",
       groupName: o.groupName || "",
-      // strip protocol for display (label) and remove trailing slash
-      instanceLabel: (o.instanceUrl || "")
-        .replace(/^https?:\/\//, "")
-        .replace(/\/$/, ""),
+      // The host without its Salesforce suffix (mycompany--uat rather than
+      // mycompany--uat.sandbox.my.salesforce.com): the part that tells orgs
+      // apart is the one a narrow column keeps. The link opens the full URL.
+      instanceLabel:
+        o.instanceHost ||
+        (o.instanceUrl || "").replace(/^https?:\/\//, "").replace(/\/$/, ""),
       // Connected column: the rows arrive before the orgs are probed
       // ("pending" state), with a pulsing "Checking..." pill until the
       // complete list replaces them.
@@ -363,6 +377,14 @@ export default class OrgManager extends SharedMixin(LightningElement) {
             iconName: "utility:link",
           });
         }
+        // The keyboard way to do what a drag does
+        if ((this.orgGroups.groups || []).length > 0) {
+          actions.push({
+            label: this.t("orgGroupMoveAction"),
+            name: "moveToGroup",
+            iconName: "utility:move",
+          });
+        }
         actions.push({
           label: this.t("removeLabel"),
           name: "remove",
@@ -407,11 +429,29 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       this.orgs = [...prioritized, ...rest];
     }
 
-    this.selectedRowKeys = [];
-    this.selectionByGroup = {};
-    this.draftValues = [];
-    this.draftsByGroup = {};
-    this.validationErrors = [];
+    // A push (the probed rows a few seconds after opening, a refresh) keeps
+    // what the user is doing on the rows still listed: their selection and the
+    // aliases being edited
+    const reconciled = reconcileSelection(this.selectionByGroup, this.orgs);
+    this.selectionByGroup = reconciled.selectionByGroup;
+    this.selectedRowKeys = reconciled.selectedRowKeys;
+    const groupOfRow = new Map(
+      this.orgs.map((org) => [org.username, org.groupName || ""]),
+    );
+    const draftsByGroup = {};
+    for (const [group, drafts] of Object.entries(this.draftsByGroup)) {
+      const kept = (drafts || []).filter(
+        (draft) => groupOfRow.get(draft.username) === group,
+      );
+      if (kept.length > 0) {
+        draftsByGroup[group] = kept;
+      }
+    }
+    this.draftsByGroup = draftsByGroup;
+    this.refreshFlatDraftValues();
+    if (this.draftValues.length === 0) {
+      this.validationErrors = [];
+    }
     this.rebuildSections();
   }
 
@@ -432,9 +472,6 @@ export default class OrgManager extends SharedMixin(LightningElement) {
         this.rebuildSections();
         break;
       }
-      case "orgGroupSuggestions":
-        this.openSuggestionModal(data && data.suggestions);
-        break;
       case "commandResult":
         this.handleCommandResult(data);
         break;
@@ -466,52 +503,86 @@ export default class OrgManager extends SharedMixin(LightningElement) {
   // trip never reloads the org list
   restampRowGroups() {
     const assignments = this.orgGroups.assignments || {};
+    const canMove = (this.orgGroups.groups || []).length > 0;
     this.orgs = (this.orgs || []).map((org) => ({
       ...org,
       groupName: assignments[normalizeOrgUsername(org.username)] || "",
+      // The first group created, or the last one deleted, adds or removes the
+      // Move to group action of every row
+      rowActions: this.withMoveAction(org.rowActions || [], canMove),
     }));
   }
 
+  withMoveAction(rowActions, canMove) {
+    const actions = rowActions.filter((action) => action.name !== "moveToGroup");
+    if (!canMove) {
+      return actions;
+    }
+    const moveAction = {
+      label: this.t("orgGroupMoveAction"),
+      name: "moveToGroup",
+      iconName: "utility:move",
+    };
+    // Just above Remove, which stays last
+    const removeIndex = actions.findIndex((action) => action.name === "remove");
+    const at = removeIndex === -1 ? actions.length : removeIndex;
+    return [...actions.slice(0, at), moveAction, ...actions.slice(at)];
+  }
+
   // Builds the section model: the groups in their stored order, then the
-  // Ungrouped section (the orgs no group gathered) pinned last. With no group
-  // at all, one headerless section renders exactly the single table the panel
-  // always had.
+  // Ungrouped section (the orgs no group gathered) pinned last. An automatic
+  // group with no org in the current list is not shown (it comes back with its
+  // orgs); a group the user created stays, so orgs can be dragged into it.
   rebuildSections() {
-    const groups = this.orgGroups.groups || [];
-    const hasGroups = groups.length > 0;
-    const definitions = groups.map((group) => ({
-      name: group.name,
-      canEdit: true,
-    }));
+    if ((this.orgs || []).length === 0) {
+      // The empty state replaces the sections: no Ungrouped header over nothing
+      this.sections = [];
+      return;
+    }
+    const rowsByGroup = new Map();
+    for (const org of this.orgs || []) {
+      const name = org.groupName || "";
+      rowsByGroup.set(name, [...(rowsByGroup.get(name) || []), org]);
+    }
+    const definitions = (this.orgGroups.groups || [])
+      .filter((group) => rowsByGroup.has(group.name) || !group.domain)
+      .map((group) => ({ name: group.name, canEdit: true }));
+    const hasGroups = definitions.length > 0;
     definitions.push({ name: "", canEdit: false });
+    if (hasGroups !== this.tableColumnsHaveGrip) {
+      this.tableColumnsHaveGrip = hasGroups;
+      this.refreshTableColumns();
+    }
     const sections = [];
     for (const definition of definitions) {
-      const rows = (this.orgs || []).filter(
-        (org) => (org.groupName || "") === definition.name,
-      );
-      if (definition.name === "" && hasGroups && rows.length === 0) {
-        // No empty Default section: it holds nothing to move
-        continue;
-      }
+      const rows = rowsByGroup.get(definition.name) || [];
       const collapsed = this.collapsedByGroup[definition.name] === true;
       const drafts = this.draftsByGroup[definition.name] || [];
       sections.push({
         key: definition.name === "" ? "__ungrouped__" : definition.name,
-        showDragHandle: hasGroups && definition.canEdit,
+        showDragHandle: definition.canEdit,
         name: definition.name,
         label:
           definition.name === ""
             ? this.t("orgGroupUngrouped")
             : definition.name,
-        countLabel: this.t("orgGroupCount", { count: rows.length }),
-        showHeader: hasGroups,
-        canEdit: hasGroups && definition.canEdit,
+        countLabel:
+          rows.length === 1
+            ? this.t("orgGroupCountOne")
+            : this.t("orgGroupCount", { count: rows.length }),
+        canEdit: definition.canEdit,
+        isUngrouped: definition.name === "",
+        sectionClass: this.sectionClassFor(definition.name),
         expanded: !collapsed,
         chevronIcon: collapsed ? "utility:chevronright" : "utility:chevrondown",
         toggleTitle: collapsed
           ? this.t("orgGroupToggleExpand")
           : this.t("orgGroupToggleCollapse"),
         isEmpty: rows.length === 0,
+        emptyHint:
+          definition.name === ""
+            ? this.t("orgGroupUngroupedEmptyHint")
+            : this.t("orgGroupEmptyHint"),
         rows: rows,
         draftValues: drafts,
         selectedRows: this.selectionByGroup[definition.name] || [],
@@ -519,6 +590,29 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       });
     }
     this.sections = sections;
+  }
+
+  // The grip column only when there is another section to drop a row on
+  refreshTableColumns() {
+    this.tableColumns = this.tableColumnsHaveGrip
+      ? [
+          {
+            label: "",
+            fieldName: "username",
+            type: "dragHandle",
+            typeAttributes: { tooltip: this.t("orgGroupDragOrgTooltip") },
+            initialWidth: 36,
+            hideDefaultActions: true,
+          },
+          ...this.columns,
+        ]
+      : this.columns;
+  }
+
+  sectionClassFor(name) {
+    return this.dropTargetGroup === name
+      ? "org-group-section org-group-drop-target"
+      : "org-group-section";
   }
 
   handleToggleGroup(event) {
@@ -544,9 +638,11 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     }
   }
 
-  // ---- Drag and drop reordering of the group sections ----
+  // ---- Drag and drop: group sections to reorder, org rows to move ----
 
   draggedGroupName = null;
+  draggedUsername = null;
+  dropTargetGroup = null;
 
   handleGroupDragStart(event) {
     this.draggedGroupName = event.currentTarget.dataset.group || "";
@@ -554,29 +650,54 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     event.dataTransfer.setData("text/plain", this.draggedGroupName);
   }
 
+  handleRowDragStart(event) {
+    this.draggedUsername = (event.detail && event.detail.key) || null;
+  }
+
   handleGroupDragOver(event) {
-    if (!this.draggedGroupName) {
+    if (!this.draggedGroupName && !this.draggedUsername) {
       return;
     }
-    // The move cursor is the whole drop feedback: an outline around the
-    // target section read as visual noise
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
+    if (this.draggedUsername) {
+      // An org dropped on its own section goes nowhere: no highlight there
+      const target = event.currentTarget.dataset.group || "";
+      const row = (this.orgs || []).find((org) => org.username === this.draggedUsername);
+      this.setDropTarget(row && (row.groupName || "") === target ? null : target);
+    }
+  }
+
+  setDropTarget(name) {
+    if (this.dropTargetGroup === name) {
+      return;
+    }
+    this.dropTargetGroup = name;
+    for (const section of this.sections) {
+      section.sectionClass = this.sectionClassFor(section.name);
+    }
   }
 
   handleGroupDragEnd() {
     this.draggedGroupName = null;
+    this.draggedUsername = null;
+    this.setDropTarget(null);
   }
 
   handleGroupDrop(event) {
     event.preventDefault();
-    const dragged = this.draggedGroupName;
+    const draggedGroup = this.draggedGroupName;
+    const draggedUsername = this.draggedUsername;
     this.handleGroupDragEnd();
-    if (!dragged) {
+    const target = event.currentTarget.dataset.group || "";
+    if (draggedUsername) {
+      this.moveOrgsToGroup(draggedUsername, target);
       return;
     }
-    const target = event.currentTarget.dataset.group || "";
-    const names = reorderedGroupNames(this.groupNames, dragged, target);
+    if (!draggedGroup) {
+      return;
+    }
+    const names = reorderedGroupNames(this.groupNames, draggedGroup, target);
     if (JSON.stringify(names) === JSON.stringify(this.groupNames)) {
       return;
     }
@@ -594,10 +715,71 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     });
   }
 
+  // A dragged row that is part of the selection takes the whole selection along
+  moveOrgsToGroup(draggedUsername, target) {
+    const usernames = (this.selectedRowKeys || []).includes(draggedUsername)
+      ? [...this.selectedRowKeys]
+      : [draggedUsername];
+    this.moveRowsToGroup(usernames, target);
+  }
+
+  moveRowsToGroup(usernames, target) {
+    const moving = new Set(usernames);
+    const changed = (this.orgs || []).some(
+      (org) => moving.has(org.username) && (org.groupName || "") !== target,
+    );
+    if (!changed) {
+      return;
+    }
+    // Optimistic local move; the extension persists and pushes the confirmed state
+    this.orgs = (this.orgs || []).map((org) =>
+      moving.has(org.username) ? { ...org, groupName: target } : org,
+    );
+    const reconciled = reconcileSelection(this.selectionByGroup, this.orgs);
+    this.selectionByGroup = reconciled.selectionByGroup;
+    this.selectedRowKeys = reconciled.selectedRowKeys;
+    this.rebuildSections();
+    window.sendMessageToVSCode({
+      type: "moveOrgsToGroup",
+      data: { usernames: usernames, group: target },
+    });
+  }
+
   // ---- Group modal (create / rename / move) ----
 
   get groupNames() {
     return (this.orgGroups.groups || []).map((group) => group.name);
+  }
+
+  openMoveModal(row) {
+    const current = row.groupName || "";
+    const options = [
+      ...this.groupNames.map((name) => ({ label: name, value: name })),
+      { label: this.t("orgGroupUngrouped"), value: "" },
+    ].filter((option) => option.value !== current);
+    this.groupModal = {
+      isMove: true,
+      title: this.t("orgGroupModalMoveOrgTitle", {
+        org: row.alias || row.username,
+      }),
+      username: row.username,
+      options: options,
+      targetValue: options.length > 0 ? options[0].value : "",
+      error: "",
+    };
+  }
+
+  handleGroupModalTargetChange(event) {
+    this.groupModal = { ...this.groupModal, targetValue: event.detail.value };
+  }
+
+  handleNewGroupClick() {
+    this.groupModal = {
+      title: this.t("orgGroupModalNewTitle"),
+      currentName: "",
+      nameValue: "",
+      error: "",
+    };
   }
 
   handleRenameGroupClick(event) {
@@ -653,6 +835,11 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     if (!modal) {
       return;
     }
+    if (modal.isMove) {
+      this.groupModal = null;
+      this.moveRowsToGroup([modal.username], modal.targetValue || "");
+      return;
+    }
     const errorKey = validateOrgGroupName(
       modal.nameValue,
       this.groupNames,
@@ -662,68 +849,13 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       this.groupModal = { ...modal, error: this.t(errorKey) };
       return;
     }
-    window.sendMessageToVSCode({
-      type: "renameOrgGroup",
-      data: { name: modal.currentName, newName: (modal.nameValue || "").trim() },
-    });
+    const name = (modal.nameValue || "").trim();
+    window.sendMessageToVSCode(
+      modal.currentName
+        ? { type: "renameOrgGroup", data: { name: modal.currentName, newName: name } }
+        : { type: "createOrgGroup", data: { name: name } },
+    );
     this.groupModal = null;
-  }
-
-  // ---- Suggestions ----
-
-  handleSuggestGroupsClick() {
-    window.sendMessageToVSCode({ type: "suggestOrgGroups", data: {} });
-  }
-
-  openSuggestionModal(suggestions) {
-    if (!Array.isArray(suggestions) || suggestions.length === 0) {
-      return;
-    }
-    this.suggestionModal = {
-      rows: suggestions.map((suggestion, index) => ({
-        id: `suggestion-${index}`,
-        group: suggestion.group,
-        usernames: suggestion.usernames,
-        countLabel: this.t("orgGroupCount", {
-          count: suggestion.usernames.length,
-        }),
-        reasonLabel:
-          suggestion.reason === "devhub"
-            ? this.t("orgGroupSuggestionReasonDevHub")
-            : this.t("orgGroupSuggestionReasonMyDomain", {
-                domain: suggestion.domain,
-              }),
-        checked: true,
-      })),
-    };
-  }
-
-  handleSuggestionCheckboxChange(event) {
-    const id = event.currentTarget.dataset.id;
-    const checked = event.target.checked === true;
-    this.suggestionModal = {
-      rows: this.suggestionModal.rows.map((row) =>
-        row.id === id ? { ...row, checked: checked } : row,
-      ),
-    };
-  }
-
-  handleSuggestionCancel() {
-    this.suggestionModal = null;
-  }
-
-  handleSuggestionApply() {
-    const picked = (this.suggestionModal?.rows || [])
-      .filter((row) => row.checked)
-      .map((row) => ({ group: row.group, usernames: row.usernames }));
-    this.suggestionModal = null;
-    if (picked.length === 0) {
-      return;
-    }
-    window.sendMessageToVSCode({
-      type: "applyOrgGroupSuggestions",
-      data: { suggestions: picked },
-    });
   }
 
   // ---- Existing panel actions ----
@@ -832,6 +964,10 @@ export default class OrgManager extends SharedMixin(LightningElement) {
   handleRowAction(event) {
     const actionName = event.detail.action.name;
     const row = event.detail.row;
+    if (actionName === "moveToGroup") {
+      this.openMoveModal(row);
+      return;
+    }
     // Handle Actions column events (open, reconnect, remove)
     if (actionName === "open") {
       const internalCommand = {

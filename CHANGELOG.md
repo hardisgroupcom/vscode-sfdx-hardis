@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Orgs Manager: your orgs are gathered under groups, one per project. **Suggest groups** builds them from the My Domain of each org (sandboxes join their production, scratch orgs their Dev Hub, trial and legacy instance hosts are left alone) and applies nothing until you confirm: groups are never assembled by hand. Each group is a section you can rename, collapse, delete or drag to reorder, with an **Ungrouped** section pinned last. Groups are personal, follow you through Settings Sync, and never touch the org authentications
+- Orgs Manager: your orgs are grouped by project automatically (sandboxes with their production, scratch orgs with their Dev Hub), and you can rename, reorder or delete the groups, create your own and drag orgs between them
 - Replacement Rules panel: the Preview tab has a button to write the fixes that are the same for every org in your local files, and commit them if you want
 - Metadata Retriever: Recent Changes shows as Deleted the components created and then deleted before source tracking synced, instead of Created
 - Pipeline Settings:
