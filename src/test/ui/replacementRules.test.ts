@@ -375,7 +375,9 @@ suite("Replacement Rules panel UI tests", function () {
       "3f2a91c0d4b7e6a5f1c2d3e4b5a69788796a5b4c",
     );
     assert.ok(
-      callsOf("hardis:project:replacement:apply").pop().args.includes("--commit"),
+      callsOf("hardis:project:replacement:apply")
+        .pop()
+        .args.includes("--commit"),
     );
   });
 

@@ -538,7 +538,12 @@ suite("Replacement Rules panel", () => {
         ...fixture().apply,
         results: [
           ...unchanged,
-          { file: "force-app/main/default/classes/Z.cls", ruleId: "fixed-text", status: "changed", count: 1 },
+          {
+            file: "force-app/main/default/classes/Z.cls",
+            ruleId: "fixed-text",
+            status: "changed",
+            count: 1,
+          },
         ],
       },
     });

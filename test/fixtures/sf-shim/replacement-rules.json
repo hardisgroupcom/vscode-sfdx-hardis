@@ -1763,8 +1763,16 @@
       }
     ],
     "appliedRules": [
-      { "id": "builtin-aura-static-res-pref", "origins": ["builtin"], "files": 1 },
-      { "id": "builtin-unknown-user-permissions", "origins": ["builtin"], "files": 1 }
+      {
+        "id": "builtin-aura-static-res-pref",
+        "origins": ["builtin"],
+        "files": 1
+      },
+      {
+        "id": "builtin-unknown-user-permissions",
+        "origins": ["builtin"],
+        "files": 1
+      }
     ],
     "skippedRules": [
       {
