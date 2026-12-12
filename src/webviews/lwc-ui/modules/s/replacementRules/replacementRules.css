@@ -105,3 +105,12 @@
 .rr-preview-foot {
   margin-top: 0.8rem;
 }
+
+/* The fixes for every org stand apart from the preview below them */
+.rr-apply-result {
+  margin-bottom: 1.2rem;
+}
+
+.rr-apply-result .rr-table + .hardis-group-label {
+  margin-top: 0.8rem;
+}

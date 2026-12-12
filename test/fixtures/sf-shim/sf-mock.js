@@ -1511,6 +1511,7 @@ async function main() {
  * test/fixtures/sf-shim/replacement-rules.json: list answers its "list" block (rules of the
  * project, of the uat branch file and of issue #128, built-in rules), preview its "preview" block
  * of the --target-branch (uat when the branch has none of its own, "default" without the flag).
+ * apply answers its "apply" block, with a commit hash when --commit is passed.
  * create, update and delete answer a success, and log the rule of --rule-file (event
  * "replacementRuleFile"), so that a test can read what the panel wrote: the file itself is
  * removed by the extension once the command ends.
@@ -1537,12 +1538,10 @@ async function answerReplacementRules(command) {
     );
   }
   // A universe overlay (the training's Helios project) can replace the whole fixture
-  const fixture = universeValue(
-    "replacementRules",
-    JSON.parse(
-      fs.readFileSync(path.join(__dirname, "replacement-rules.json"), "utf8"),
-    ),
+  const baseFixture = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "replacement-rules.json"), "utf8"),
   );
+  const fixture = universeValue("replacementRules", baseFixture);
   const flag = (name) =>
     args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
   if (action === "list") {
@@ -1564,6 +1563,15 @@ async function answerReplacementRules(command) {
       preview.target.label = targetBranch;
     }
     outputJsonIfRequested({ status: 0, result: preview }, "");
+    return 0;
+  }
+  if (action === "apply") {
+    // An overlay without its own apply block answers the one of the base fixture
+    const apply = JSON.parse(
+      JSON.stringify(fixture.apply || baseFixture.apply),
+    );
+    apply.commit = args.includes("--commit") ? apply.commit : null;
+    outputJsonIfRequested({ status: 0, result: apply }, "");
     return 0;
   }
   if (["create", "update", "delete"].includes(action)) {
