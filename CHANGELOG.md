@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Replacement Rules panel: the Preview tab has a button to write the fixes that are the same for every org in your local files, and commit them if you want
 - Metadata Retriever: Recent Changes shows as Deleted the components created and then deleted before source tracking synced, instead of Created
 - Pipeline Settings:
   - The Deployment tab has a switch, on by default, to skip the metadata deployment when a Pull Request changes no metadata: turn it off to always deploy

@@ -258,8 +258,92 @@
                   onclick={handleRunPreview}
                 ></lightning-button>
               </div>
+              <div class="hardis-action-row-aside">
+                <lightning-button
+                  class="hardis-btn-tinted-green rr-apply-run"
+                  variant="neutral"
+                  icon-name="utility:check"
+                  label={i18n.replacementRulesApplyButton}
+                  title={i18n.replacementRulesApplyTooltip}
+                  disabled={applyDisabled}
+                  onclick={handleApplyOpen}
+                ></lightning-button>
+              </div>
             </div>
             <p class="rr-command"><code>{previewCommand}</code></p>
+
+            <!-- The fixes for every org written in the local files -->
+            <template lwc:if={applyRunning}>
+              <div class="rr-loading" role="status">
+                <div class="rr-loading-spinner">
+                  <lightning-spinner alternative-text={i18n.replacementRulesApplyRunning} size="small" variant="brand"></lightning-spinner>
+                </div>
+                <p class="muted">{i18n.replacementRulesApplyRunning}</p>
+              </div>
+            </template>
+            <template lwc:if={showApplyCliTooOld}>
+              <div class="hardis-note warning rr-message" role="alert">
+                <p>{cliTooOldDescription}</p>
+              </div>
+            </template>
+            <template lwc:if={showApplyError}>
+              <div class="hardis-note error rr-message" role="alert">
+                <p>{applyErrorMessage}</p>
+              </div>
+            </template>
+            <template lwc:if={hasApplyResult}>
+              <div class="rr-apply-result">
+                <div class="hardis-group-label">{i18n.replacementRulesApplyResultTitle}</div>
+                <p class="hardis-group-desc">{applySummary} {applyCommitText}</p>
+                <template lwc:if={hasApplyWarnings}>
+                  <div class="hardis-note warning rr-state" role="alert">
+                    <ul class="rr-list">
+                      <template for:each={applyWarnings} for:item="warning">
+                        <li key={warning.key}>{warning.text}</li>
+                      </template>
+                    </ul>
+                  </div>
+                </template>
+                <template lwc:if={hasApplyRows}>
+                  <div class="rr-table">
+                    <s-hardis-datatable
+                      class="slds-no-row-hover"
+                      key-field="key"
+                      data={sortedApplyRows}
+                      columns={sortableApplyColumns}
+                      sorted-by={sorts.apply.fieldName}
+                      sorted-direction={sorts.apply.direction}
+                      data-table="apply"
+                      onsort={handleTableSort}
+                      column-widths-mode="fixed"
+                      hide-checkbox-column
+                      wrap-text-max-lines="3"
+                    ></s-hardis-datatable>
+                  </div>
+                </template>
+                <template lwc:else>
+                  <p class="hardis-group-desc">{i18n.replacementRulesApplyNothing}</p>
+                </template>
+                <template lwc:if={hasSkippedRows}>
+                  <div class="hardis-group-label">{i18n.replacementRulesApplySkippedTitle}</div>
+                  <div class="rr-table">
+                    <s-hardis-datatable
+                      class="slds-no-row-hover"
+                      key-field="key"
+                      data={sortedSkippedRows}
+                      columns={sortableSkippedColumns}
+                      sorted-by={sorts.skipped.fieldName}
+                      sorted-direction={sorts.skipped.direction}
+                      data-table="skipped"
+                      onsort={handleTableSort}
+                      column-widths-mode="fixed"
+                      hide-checkbox-column
+                      wrap-text-max-lines="3"
+                    ></s-hardis-datatable>
+                  </div>
+                </template>
+              </div>
+            </template>
 
             <template lwc:if={showPreviewIntro}>
               <p class="hardis-group-desc">{i18n.replacementRulesPreviewIntro}</p>
@@ -335,6 +419,26 @@
         onclose={handleEditorClose}
         onsave={handleEditorSave}
       ></s-replacement-rule-editor>
+    </template>
+
+    <!-- The fixes for every org change the local files: confirmed before the command runs -->
+    <template lwc:if={applyConfirmOpen}>
+      <section role="dialog" tabindex="-1" aria-modal="true" class="slds-modal slds-fade-in-open">
+        <div class="slds-modal__container">
+          <header class="slds-modal__header">
+            <h2 class="slds-modal__title slds-hyphenate">{i18n.replacementRulesApplyTitle}</h2>
+          </header>
+          <div class="slds-modal__content slds-p-around_medium">
+            <p>{i18n.replacementRulesApplyConfirm}</p>
+          </div>
+          <footer class="slds-modal__footer">
+            <lightning-button variant="neutral" label={i18n.cancelLabel} onclick={handleApplyCancel}></lightning-button>
+            <lightning-button variant="neutral" class="hardis-btn-tinted-blue" icon-name="utility:check" label={i18n.replacementRulesApplyLabel} onclick={handleApplyConfirm}></lightning-button>
+            <lightning-button variant="neutral" class="hardis-btn-tinted-green" icon-name="utility:save" label={i18n.replacementRulesApplyAndCommit} onclick={handleApplyAndCommitConfirm}></lightning-button>
+          </footer>
+        </div>
+      </section>
+      <div class="slds-backdrop slds-backdrop_open"></div>
     </template>
 
     <!-- Deleting a rule is confirmed before the command runs -->

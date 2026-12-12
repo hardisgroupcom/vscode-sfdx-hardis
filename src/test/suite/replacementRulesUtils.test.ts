@@ -8,12 +8,14 @@ import {
 } from "../../constants";
 import { SfdxHardisConfigHelper } from "../../utils/pipeline/sfdxHardisConfigHelper";
 import {
+  buildReplacementApplyCommand,
   buildReplacementListCommand,
   buildReplacementPreviewCommand,
   buildReplacementWriteCommand,
   checkReplacementWriteOperation,
   isReplacementCommandUnknown,
   normalizeReplacementRuleDraft,
+  readReplacementApplyOutcome,
   readReplacementListOutcome,
   readReplacementPreviewOutcome,
   sanitizeReplacementList,
@@ -480,6 +482,51 @@ suite("Replacement Rules panel", () => {
     });
     assert.ok("preview" in unknownStatus);
     assert.strictEqual(unknownStatus.preview.results[0].status, "unchanged");
+  });
+
+  test("the fixes for every org run with --agent, and --commit only when asked", () => {
+    assert.strictEqual(
+      buildReplacementApplyCommand(false),
+      "sf hardis:project:replacement:apply --agent --json",
+    );
+    assert.strictEqual(
+      buildReplacementApplyCommand(true),
+      "sf hardis:project:replacement:apply --agent --commit --json",
+    );
+  });
+
+  test("an apply answer keeps the changed files, the commit and the rules left to the deployments", () => {
+    const outcome = readReplacementApplyOutcome({
+      status: 0,
+      result: fixture().apply,
+    });
+    assert.ok("apply" in outcome);
+    assert.strictEqual(outcome.apply.changedFiles.length, 2);
+    assert.strictEqual(outcome.apply.appliedRules.length, 2);
+    assert.strictEqual(
+      outcome.apply.commit,
+      "3f2a91c0d4b7e6a5f1c2d3e4b5a69788796a5b4c",
+    );
+    assert.deepStrictEqual(
+      outcome.apply.skippedRules.map((rule) => rule.reason),
+      ["branch-file", "introduced-in", "org-dependent"],
+    );
+    const notCommitted = readReplacementApplyOutcome({
+      status: 0,
+      result: { ...fixture().apply, commit: null, changedFiles: "nope" },
+    });
+    assert.ok("apply" in notCommitted);
+    assert.strictEqual(notCommitted.apply.commit, null);
+    assert.deepStrictEqual(notCommitted.apply.changedFiles, []);
+    // An sfdx-hardis older than the command says so
+    assert.deepStrictEqual(
+      readReplacementApplyOutcome({
+        status: 127,
+        name: "CommandNotFoundError",
+        message: "Command hardis:project:replacement:apply not found.",
+      }),
+      { error: { kind: "cliTooOld", message: "" } },
+    );
   });
 
   test("the extension writes a rule in a temporary file removed after the command, and never the YAML", () => {
