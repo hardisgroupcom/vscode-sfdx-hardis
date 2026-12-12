@@ -77,6 +77,32 @@ function reconcileSelection(selectionByGroup, orgs) {
   return { selectionByGroup: reconciled, selectedRowKeys: selectedRowKeys };
 }
 
+// The order of the rows in every section: the default org, the default Dev
+// Hub, then production orgs, Developer Edition orgs (typed "other"), sandboxes
+// and scratch orgs. Inside each type the rows keep the order of `sf org list`
+// (by instance URL). Contract-tested by
+// src/test/suite/orgGroupsUtils.test.ts.
+function sortOrgsByImportance(orgs) {
+  const typeRank = { production: 0, other: 1, sandbox: 2, scratch: 3 };
+  const rankOf = (org) => {
+    const type =
+      org.orgType ||
+      (org.isScratch ? "scratch" : org.isSandbox ? "sandbox" : "other");
+    return typeRank[type] ?? typeRank.other;
+  };
+  const roleOf = (org) =>
+    org.isDefaultUsername ? 0 : org.isDefaultDevHubUsername ? 1 : 2;
+  return (orgs || [])
+    .map((org, index) => ({ org, index }))
+    .sort(
+      (a, b) =>
+        roleOf(a.org) - roleOf(b.org) ||
+        rankOf(a.org) - rankOf(b.org) ||
+        a.index - b.index,
+    )
+    .map((entry) => entry.org);
+}
+
 // The group order after dropping `dragged` on the section of `target`: the
 // dragged group lands before the target, or last when dropped on the Ungrouped
 // section ("", pinned last). Contract-tested by src/test/suite/orgGroupsUtils.test.ts.
@@ -410,26 +436,10 @@ export default class OrgManager extends SharedMixin(LightningElement) {
         ? "hardis-pill hardis-status-success"
         : "hardis-pill hardis-status-unknown",
     }));
-    // If a default org or a default dev hub exists, move them to the top of the
-    // list (inside its section, each stays first: the bucketing is stable)
-    const prioritized = [];
-    // find default org
-    const defaultOrg = this.orgs.find((r) => r.isDefaultUsername === true);
-    if (defaultOrg) prioritized.push(defaultOrg);
-    // find default dev hub (different from default org)
-    const defaultDevHub = this.orgs.find(
-      (r) =>
-        r.isDefaultDevHubUsername === true &&
-        r.username !== (defaultOrg && defaultOrg.username),
-    );
-    if (defaultDevHub) prioritized.push(defaultDevHub);
-    if (prioritized.length > 0) {
-      const prioritizedUsernames = new Set(prioritized.map((r) => r.username));
-      const rest = this.orgs.filter(
-        (r) => !prioritizedUsernames.has(r.username),
-      );
-      this.orgs = [...prioritized, ...rest];
-    }
+    // The default org and Dev Hub first, then production, Developer Edition,
+    // sandbox, scratch.
+    // The bucketing into sections is stable, so each section keeps this order
+    this.orgs = sortOrgsByImportance(this.orgs);
 
     // A push (the probed rows a few seconds after opening, a refresh) keeps
     // what the user is doing on the rows still listed: their selection and the

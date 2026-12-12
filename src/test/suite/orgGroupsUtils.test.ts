@@ -557,6 +557,28 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
     assert.deepStrictEqual(result.selectedRowKeys.sort(), ["b@x.com", "c@x.com"]);
   });
 
+  test("the LWC sorts the rows: default org, default Dev Hub, then by type", () => {
+    const source = readModuleFile("orgManager", "orgManager.js");
+    const body = extractFunction(source, "sortOrgsByImportance");
+    const sortOrgsByImportance = new Function(
+      `${body}; return sortOrgsByImportance;`,
+    )() as (orgs: Record<string, unknown>[]) => { username: string }[];
+    const sorted = sortOrgsByImportance([
+      { username: "scratch", orgType: "scratch" },
+      { username: "uat", orgType: "sandbox" },
+      { username: "integ", orgType: "sandbox", isDefaultUsername: true },
+      { username: "dev-ed", orgType: "other" },
+      { username: "prod", orgType: "production" },
+      { username: "hub", orgType: "production", isDefaultDevHubUsername: true },
+      // No orgType: typed from its flags
+      { username: "flagged-scratch", isScratch: true },
+    ]);
+    assert.deepStrictEqual(
+      sorted.map((org) => org.username),
+      ["integ", "hub", "prod", "dev-ed", "uat", "scratch", "flagged-scratch"],
+    );
+  });
+
   test("the LWC drop-order computation inserts the dragged group before the target", () => {
     // Lifted out of orgManager.js like the other webview contract helpers
     const source = readModuleFile("orgManager", "orgManager.js");
