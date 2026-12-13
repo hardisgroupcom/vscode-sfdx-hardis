@@ -247,6 +247,44 @@ const DOCS_ORGS = {
   ],
 };
 
+// A second customer next to MyCompany, for the Orgs Manager captures that show
+// the difference between the opened project and the others
+// (SF_MOCK_EXTRA_PROJECT=acme): its own group, a red production and grey
+// sandboxes, since the opened project does not know them.
+function acmeOrgs() {
+  const org = (username, alias, instanceUrl, isSandbox, orgId) => ({
+    username: username,
+    alias: alias,
+    orgId: orgId,
+    instanceUrl: instanceUrl,
+    instanceApiVersion: "67.0",
+    loginUrl: isSandbox
+      ? "https://test.salesforce.com"
+      : "https://login.salesforce.com",
+    connectedStatus: "Connected",
+    isDefaultUsername: false,
+    isSandbox: isSandbox,
+    isScratch: false,
+  });
+  return [
+    org("admin@acme-corp.com", "ACME_PROD", "https://acme.my.salesforce.com", false, "00D8d000004AcMeEAK"),
+    org("admin@acme-corp.com.uat", "ACME_UAT", "https://acme--uat.sandbox.my.salesforce.com", true, "00D8d000004AcUaEAK"),
+    org("admin@acme-corp.com.dev", "ACME_DEV", "https://acme--dev.sandbox.my.salesforce.com", true, "00D8d000004AcDvEAK"),
+  ];
+}
+
+function docsOrgList() {
+  const orgs = universeValue("orgs", DOCS_ORGS);
+  // The product documentation only: a training universe keeps its own orgs
+  if (process.env.SF_MOCK_EXTRA_PROJECT !== "acme" || MOCK_UNIVERSE) {
+    return orgs;
+  }
+  return {
+    ...orgs,
+    nonScratchOrgs: [...(orgs.nonScratchOrgs || []), ...acmeOrgs()],
+  };
+}
+
 const TEST_ORGS = {
   nonScratchOrgs: [
     {
@@ -723,7 +761,7 @@ async function main() {
     outputJsonIfRequested(
       {
         status: 0,
-        result: DOCS_PROFILE ? universeValue("orgs", DOCS_ORGS) : TEST_ORGS,
+        result: DOCS_PROFILE ? docsOrgList() : TEST_ORGS,
       },
       "",
     );

@@ -55,6 +55,12 @@
                                     <span>{section.label}</span>
                                 </button>
                                 <span class="hardis-pill hardis-status-unknown">{section.countLabel}</span>
+                                <template if:true={section.isProjectGroup}>
+                                    <span class="hardis-pill hardis-hue-indigo org-group-project-tag" title={i18n.orgGroupThisProjectTooltip}>
+                                        <lightning-icon class="hardis-pill-icon" icon-name="utility:home" size="xx-small"></lightning-icon>
+                                        <span class="hardis-pill-label">{i18n.orgGroupThisProject}</span>
+                                    </span>
+                                </template>
                                 <div class="hardis-group-actions">
                                     <template if:true={section.isUngrouped}>
                                         <lightning-button icon-name="utility:add" label={i18n.orgGroupCreate} title={i18n.orgGroupCreateTooltip} variant="neutral" onclick={handleNewGroupClick}></lightning-button>

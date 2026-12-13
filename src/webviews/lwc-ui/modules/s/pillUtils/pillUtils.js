@@ -56,6 +56,31 @@ export function getHashedPillClass(value) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Org types (the color kinds of src/utils/orgColorUtils.ts)          */
+/* ------------------------------------------------------------------ */
+
+// Same hues as the window coloring of the org: red production, orange major
+// org (deployed by the CI/CD), green sandbox of the opened project, teal
+// scratch org, blue Developer Edition, grey sandbox outside the project
+const ORG_KIND_HUES = {
+  production: "red",
+  major: "orange",
+  sandbox: "green",
+  unknownSandbox: "slate",
+  scratch: "teal",
+  dev: "blue",
+};
+
+/**
+ * CSS classes of the Type pill of an org.
+ * @param {string} kind color kind of the org
+ * @returns {string} pill CSS classes
+ */
+export function getOrgKindPillClass(kind) {
+  return getPillClass(ORG_KIND_HUES[kind] || "slate");
+}
+
+/* ------------------------------------------------------------------ */
 /* Ticket statuses (Jira / Azure Boards / ServiceNow / Aha!, localized) */
 /* ------------------------------------------------------------------ */
 
