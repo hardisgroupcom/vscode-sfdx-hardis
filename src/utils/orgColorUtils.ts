@@ -46,6 +46,8 @@ export const PRODUCTION_EDITIONS = [
  */
 export interface OrgProjectContext {
   majorBranchByUrl: Map<string, string>;
+  // Level of each major org in the pipeline: production 100 ... integration 50
+  majorLevelByUrl: Map<string, number>;
   projectDomains: Set<string>;
 }
 
@@ -519,9 +521,10 @@ export function myDomainKeyOfUrl(
 
 /** The context of the opened project, from the orgs its branch configs declare. */
 export function projectContextOf(
-  majorOrgs: { branch: string; instanceUrl: string }[],
+  majorOrgs: { branch: string; instanceUrl: string; level?: number }[],
 ): OrgProjectContext {
   const majorBranchByUrl = new Map<string, string>();
+  const majorLevelByUrl = new Map<string, number>();
   const projectDomains = new Set<string>();
   for (const majorOrg of majorOrgs) {
     const url = normalizeInstanceUrl(majorOrg.instanceUrl);
@@ -530,13 +533,14 @@ export function projectContextOf(
     }
     if (!majorBranchByUrl.has(url)) {
       majorBranchByUrl.set(url, majorOrg.branch);
+      majorLevelByUrl.set(url, majorOrg.level ?? 0);
     }
     const domain = myDomainKeyOfUrl(url);
     if (domain) {
       projectDomains.add(domain);
     }
   }
-  return { majorBranchByUrl, projectDomains };
+  return { majorBranchByUrl, majorLevelByUrl, projectDomains };
 }
 
 /**
@@ -548,15 +552,18 @@ export function projectContextOf(
 export function orgColorKindOf(
   org: { type: OrgBaseType; instanceUrl?: string },
   context: OrgProjectContext,
-): { kind: OrgColorKind; majorBranch?: string } {
+): { kind: OrgColorKind; majorBranch?: string; majorLevel?: number } {
   if (org.type === "production") {
     return { kind: "production" };
   }
-  const majorBranch = context.majorBranchByUrl.get(
-    normalizeInstanceUrl(org.instanceUrl),
-  );
+  const url = normalizeInstanceUrl(org.instanceUrl);
+  const majorBranch = context.majorBranchByUrl.get(url);
   if (majorBranch !== undefined) {
-    return { kind: "major", majorBranch: majorBranch };
+    return {
+      kind: "major",
+      majorBranch: majorBranch,
+      majorLevel: context.majorLevelByUrl.get(url),
+    };
   }
   if (org.type === "scratch" || org.type === "dev") {
     return { kind: org.type };

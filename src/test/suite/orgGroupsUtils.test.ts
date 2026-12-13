@@ -1069,6 +1069,28 @@ suite("orgGroupsUtils project group Test Suite", () => {
     );
   });
 
+  test("the LWC orders the project group along the pipeline", () => {
+    const source = readModuleFile("orgManager", "orgManager.js");
+    const body = extractFunction(source, "sortProjectOrgs");
+    const sortProjectOrgs = new Function(
+      `${body}; return sortProjectOrgs;`,
+    )() as (orgs: any[]) => any[];
+    const rows = [
+      { username: "scratch", colorKind: "scratch" },
+      { username: "integ", colorKind: "major", majorLevel: 50 },
+      { username: "dev", colorKind: "sandbox" },
+      { username: "de", colorKind: "dev" },
+      { username: "prod", colorKind: "production" },
+      { username: "uat", colorKind: "major", majorLevel: 70 },
+      { username: "qa", colorKind: "sandbox" },
+      { username: "preprod", colorKind: "major", majorLevel: 90 },
+    ];
+    assert.deepStrictEqual(
+      sortProjectOrgs(rows).map((row) => row.username),
+      ["prod", "preprod", "uat", "integ", "dev", "qa", "de", "scratch"],
+    );
+  });
+
   test("the LWC lists the project group first until the user ordered the groups", () => {
     const source = readModuleFile("orgManager", "orgManager.js");
     const body = extractFunction(source, "displayedGroupNames");

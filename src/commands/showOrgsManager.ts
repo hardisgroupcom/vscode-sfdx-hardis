@@ -584,7 +584,7 @@ function orgTypeOf(org: SalesforceOrg, projectContext: OrgProjectContext) {
       ? "production"
       : "dev";
   }
-  const { kind, majorBranch } = orgColorKindOf(
+  const { kind, majorBranch, majorLevel } = orgColorKindOf(
     { type: baseType, instanceUrl: org.instanceUrl },
     projectContext,
   );
@@ -596,7 +596,13 @@ function orgTypeOf(org: SalesforceOrg, projectContext: OrgProjectContext) {
   } else if (kind === "unknownSandbox") {
     typeTooltip = t("orgTypeUnknownSandboxTooltip");
   }
-  return { colorKind: kind, typeLabel: typeLabel, typeTooltip: typeTooltip };
+  return {
+    colorKind: kind,
+    // The project group lists the major orgs closest to production first
+    majorLevel: majorLevel ?? 0,
+    typeLabel: typeLabel,
+    typeTooltip: typeTooltip,
+  };
 }
 
 const ORG_TYPE_LABEL_KEYS: Record<OrgBaseType, string> = {

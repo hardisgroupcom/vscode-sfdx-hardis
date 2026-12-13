@@ -248,10 +248,12 @@ suite("orgColorUtils org kind Test Suite", () => {
     {
       branch: "uat",
       instanceUrl: "https://mycompany--uat.sandbox.my.salesforce.com/",
+    level: 70,
     },
     {
       branch: "integration",
       instanceUrl: "https://flow-1-dev-ed.scratch.my.salesforce.com",
+    level: 50,
     },
     {
       branch: "demo",
@@ -305,7 +307,7 @@ suite("orgColorUtils org kind Test Suite", () => {
         },
         project,
       ),
-      { kind: "major", majorBranch: "uat" },
+      { kind: "major", majorBranch: "uat", majorLevel: 70 },
     );
     assert.deepStrictEqual(
       orgColorKindOf(
@@ -315,7 +317,7 @@ suite("orgColorUtils org kind Test Suite", () => {
         },
         project,
       ),
-      { kind: "major", majorBranch: "integration" },
+      { kind: "major", majorBranch: "integration", majorLevel: 50 },
     );
     assert.strictEqual(
       orgColorKindOf(

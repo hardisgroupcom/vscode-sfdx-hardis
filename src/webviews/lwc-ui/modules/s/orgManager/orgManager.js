@@ -104,6 +104,32 @@ function sortOrgsByImportance(orgs) {
     .map((entry) => entry.org);
 }
 
+// The order of the rows in the group of the opened project, where the pipeline
+// is known: production, the major orgs from the closest to production (preprod,
+// uat, integration...), the other sandboxes, Developer Edition orgs, then
+// scratch orgs. Equal rows keep the order they came in. Contract-tested by
+// src/test/suite/orgGroupsUtils.test.ts.
+function sortProjectOrgs(orgs) {
+  const kindRank = {
+    production: 0,
+    major: 1,
+    sandbox: 2,
+    unknownSandbox: 2,
+    dev: 3,
+    scratch: 4,
+  };
+  const rankOf = (org) => kindRank[org.colorKind] ?? 3;
+  return (orgs || [])
+    .map((org, index) => ({ org, index }))
+    .sort(
+      (a, b) =>
+        rankOf(a.org) - rankOf(b.org) ||
+        (b.org.majorLevel || 0) - (a.org.majorLevel || 0) ||
+        a.index - b.index,
+    )
+    .map((entry) => entry.org);
+}
+
 // The group order after dropping `dragged` on the section of `target`: the
 // dragged group lands before the target, or last when dropped on the Ungrouped
 // section ("", pinned last). Contract-tested by src/test/suite/orgGroupsUtils.test.ts.
@@ -657,8 +683,11 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     const orgOrder = this.orgGroups.orgOrder || {};
     const sections = [];
     for (const definition of definitions) {
+      const isProjectGroup =
+        definition.name !== "" && definition.name === this.projectGroup;
+      const defaultRows = rowsByGroup.get(definition.name) || [];
       const rows = applyCustomOrder(
-        rowsByGroup.get(definition.name) || [],
+        isProjectGroup ? sortProjectOrgs(defaultRows) : defaultRows,
         orgOrder[definition.name],
       );
       const hasCustomOrder = (orgOrder[definition.name] || []).length > 0;
@@ -678,8 +707,7 @@ export default class OrgManager extends SharedMixin(LightningElement) {
             : this.t("orgGroupCount", { count: rows.length }),
         canEdit: definition.canEdit,
         isUngrouped: definition.name === "",
-        isProjectGroup:
-          definition.name !== "" && definition.name === this.projectGroup,
+        isProjectGroup: isProjectGroup,
         resetOrderDisabled: !hasCustomOrder,
         sectionClass: this.sectionClassFor(definition.name),
         expanded: !collapsed,
