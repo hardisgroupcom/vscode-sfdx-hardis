@@ -155,6 +155,50 @@ export async function listMajorOrgs(
   return majorOrgsSorted;
 }
 
+// The orgs the CI/CD of the opened project deploys to, with their branch: what
+// the org colors and the Orgs Manager need. Only the instanceUrl of each branch
+// config is read: no project config (whose remote "extends" can be slow or
+// unreachable) and no git provider, so opening the Orgs Manager and changing
+// the default org never wait on them. The branch configs are the ones of the
+// DevOps Pipeline (config/branches), plus the ones some projects keep at the
+// root of the workspace. Empty when no sfdx-hardis project is open.
+export async function listMajorOrgInstanceUrls(): Promise<
+  { branch: string; instanceUrl: string }[]
+> {
+  const workspaceRoot = getWorkspaceRoot();
+  if (!workspaceRoot) {
+    return [];
+  }
+  try {
+    // Two directories only, never a walk of the working tree
+    const configFiles = await glob(
+      ["config/branches/.sfdx-hardis.*.yml", ".sfdx-hardis.*.yml"],
+      { cwd: workspaceRoot, dot: true },
+    );
+    const majorOrgs: { branch: string; instanceUrl: string }[] = [];
+    for (const configFile of configFiles.sort()) {
+      const branch = /\.sfdx-hardis\.(.*)\.yml$/i.exec(configFile)?.[1];
+      if (!branch) {
+        continue;
+      }
+      try {
+        const props = (yaml.load(
+          await fs.promises.readFile(path.join(workspaceRoot, configFile), "utf-8"),
+        ) || {}) as any;
+        if (typeof props.instanceUrl === "string" && props.instanceUrl) {
+          majorOrgs.push({ branch: branch, instanceUrl: props.instanceUrl });
+        }
+      } catch (error) {
+        Logger.log(`Could not read ${configFile}: ${String(error)}`);
+      }
+    }
+    return majorOrgs;
+  } catch (error) {
+    Logger.log(`Could not list the major orgs: ${String(error)}`);
+    return [];
+  }
+}
+
 async function processOrgSfdxHardisConfigFile(
   configFile: string,
   configFiles: string[],

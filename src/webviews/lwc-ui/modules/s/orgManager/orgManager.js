@@ -1,6 +1,7 @@
 import { LightningElement, api, track } from "lwc";
 import { SharedMixin } from "s/sharedMixin";
 import { getAvatarClass, getUsernameInitials } from "s/avatarUtils";
+import { getOrgKindPillClass } from "s/pillUtils";
 
 // Connection state of an org row, computed in ONE place so the Connected pill,
 // the row actions and the removal recommendations can never disagree.
@@ -118,6 +119,16 @@ function reorderedGroupNames(names, dragged, target) {
   return without;
 }
 
+// The groups in the order the panel shows them: the group of the opened
+// project first, until the user drags the groups into their own order.
+// Contract-tested by src/test/suite/orgGroupsUtils.test.ts.
+function displayedGroupNames(names, projectGroup, orderedByUser) {
+  if (orderedByUser || !projectGroup || !names.includes(projectGroup)) {
+    return [...names];
+  }
+  return [projectGroup, ...names.filter((name) => name !== projectGroup)];
+}
+
 // The rows of a section in the order the user dragged them into: the orgs
 // listed in `order` (lowercased usernames) first, in that order, then the
 // others in the default order they came in. Contract-tested by
@@ -172,7 +183,15 @@ export default class OrgManager extends SharedMixin(LightningElement) {
   @track validationErrors = [];
   @track loading = false;
   @track groupModal = null;
-  orgGroups = { version: 1, groups: [], assignments: {}, orgOrder: {} };
+  orgGroups = {
+    version: 1,
+    groups: [],
+    assignments: {},
+    orgOrder: {},
+    groupsOrderedByUser: false,
+  };
+  // The group of the opened sfdx-hardis project, tagged and listed first
+  projectGroup = null;
   selectionByGroup = {};
   draftsByGroup = {};
   collapsedByGroup = {};
@@ -216,6 +235,9 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     if (Object.prototype.hasOwnProperty.call(data, "orgGroups")) {
       this.acceptOrgGroups(data.orgGroups);
     }
+    if (Object.prototype.hasOwnProperty.call(data, "projectGroup")) {
+      this.projectGroup = data.projectGroup || null;
+    }
     const columns = [
       {
         label: this.t("instanceUrlLabel"),
@@ -229,9 +251,14 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       },
       {
         label: this.t("typeLabel"),
-        fieldName: "orgType",
-        type: "text",
-        initialWidth: 105,
+        fieldName: "typeLabel",
+        type: "typePill",
+        typeAttributes: {
+          label: { fieldName: "typeLabel" },
+          pillClass: { fieldName: "typePillClass" },
+          tooltip: { fieldName: "typeTooltip" },
+        },
+        initialWidth: 115,
         cellAttributes: { class: { fieldName: "rowClass" } },
       },
       {
@@ -323,6 +350,10 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       // The host without its Salesforce suffix (mycompany--uat rather than
       // mycompany--uat.sandbox.my.salesforce.com): the part that tells orgs
       // apart is the one a narrow column keeps. The link opens the full URL.
+      // Type column: the colors of the window coloring (typePill cell type)
+      typeLabel: o.typeLabel || o.orgType || "",
+      typePillClass: getOrgKindPillClass(o.colorKind),
+      typeTooltip: o.typeTooltip || "",
       instanceLabel:
         o.instanceHost ||
         (o.instanceUrl || "").replace(/^https?:\/\//, "").replace(/\/$/, ""),
@@ -516,6 +547,12 @@ export default class OrgManager extends SharedMixin(LightningElement) {
         break;
       case "orgGroupsUpdated": {
         this.acceptOrgGroups(data && data.orgGroups);
+        if (
+          data &&
+          Object.prototype.hasOwnProperty.call(data, "projectGroup")
+        ) {
+          this.projectGroup = data.projectGroup || null;
+        }
         this.restampRowGroups();
         // Rows re-bucketed: a selection kept on moved rows would arm "Forget
         // selected" with zero visible checkbox
@@ -543,6 +580,7 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       groups: groups,
       assignments: (state && state.assignments) || {},
       orgOrder: (state && state.orgOrder) || {},
+      groupsOrderedByUser: !!(state && state.groupsOrderedByUser),
     };
     // The Ungrouped section has no stored flag: its local collapse state is kept
     const ungroupedCollapsed = this.collapsedByGroup[""] === true;
@@ -599,7 +637,11 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       const name = org.groupName || "";
       rowsByGroup.set(name, [...(rowsByGroup.get(name) || []), org]);
     }
-    const definitions = (this.orgGroups.groups || [])
+    const byName = new Map(
+      (this.orgGroups.groups || []).map((group) => [group.name, group]),
+    );
+    const definitions = this.groupNames
+      .map((name) => byName.get(name))
       .filter((group) => rowsByGroup.has(group.name) || !group.domain)
       .map((group) => ({ name: group.name, canEdit: true }));
     const hasGroups = definitions.length > 0;
@@ -636,6 +678,8 @@ export default class OrgManager extends SharedMixin(LightningElement) {
             : this.t("orgGroupCount", { count: rows.length }),
         canEdit: definition.canEdit,
         isUngrouped: definition.name === "",
+        isProjectGroup:
+          definition.name !== "" && definition.name === this.projectGroup,
         resetOrderDisabled: !hasCustomOrder,
         sectionClass: this.sectionClassFor(definition.name),
         expanded: !collapsed,
@@ -675,9 +719,14 @@ export default class OrgManager extends SharedMixin(LightningElement) {
   }
 
   sectionClassFor(name) {
-    return this.dropTargetGroup === name
-      ? "org-group-section org-group-drop-target"
-      : "org-group-section";
+    let sectionClass = "org-group-section";
+    if (name !== "" && name === this.projectGroup) {
+      sectionClass += " org-group-section-project";
+    }
+    if (this.dropTargetGroup === name) {
+      sectionClass += " org-group-drop-target";
+    }
+    return sectionClass;
   }
 
   handleToggleGroup(event) {
@@ -791,6 +840,7 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     this.orgGroups = {
       ...this.orgGroups,
       groups: names.map((name) => byName.get(name)).filter(Boolean),
+      groupsOrderedByUser: true,
     };
     this.rebuildSections();
     window.sendMessageToVSCode({
@@ -889,8 +939,14 @@ export default class OrgManager extends SharedMixin(LightningElement) {
 
   // ---- Group modal (create / rename / move) ----
 
+  // The groups as the panel lists them, which is also the order a group drop
+  // records: the first drag keeps exactly what the user sees
   get groupNames() {
-    return (this.orgGroups.groups || []).map((group) => group.name);
+    return displayedGroupNames(
+      (this.orgGroups.groups || []).map((group) => group.name),
+      this.projectGroup,
+      this.orgGroups.groupsOrderedByUser === true,
+    );
   }
 
   openMoveModal(row) {

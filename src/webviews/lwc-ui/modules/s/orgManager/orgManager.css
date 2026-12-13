@@ -30,6 +30,12 @@
   transition: background-color 0.1s;
 }
 
+/* The group of the opened sfdx-hardis project: an accent bar on its left */
+.org-group-section-project {
+  box-shadow: inset 3px 0 0 0 var(--slds-g-color-accent-1, #0176d3);
+  padding-left: 0.5rem;
+}
+
 .org-group-drop-target {
   background-color: color-mix(in srgb, var(--slds-g-color-accent-1, #0176d3) 6%, transparent);
   outline: 2px dashed var(--slds-g-color-accent-1, #0176d3);
