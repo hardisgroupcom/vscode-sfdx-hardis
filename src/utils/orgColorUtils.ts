@@ -26,6 +26,20 @@ export type OrgColorKind =
 export type OrgBaseType = "production" | "sandbox" | "scratch" | "dev";
 
 /**
+ * The editions (OrganizationType) of a production org: any other edition of an
+ * org that is neither a sandbox nor a scratch org is a development org.
+ */
+export const PRODUCTION_EDITIONS = [
+  "Team Edition",
+  "Professional Edition",
+  "Enterprise Edition",
+  "Personal Edition",
+  "Unlimited Edition",
+  "Contact Manager Edition",
+  "Base Edition",
+];
+
+/**
  * What the opened sfdx-hardis project tells about orgs: the instance URLs its
  * CI/CD deploys to (with their branch), and the My Domains of the project.
  * Empty when no CI/CD project is open.

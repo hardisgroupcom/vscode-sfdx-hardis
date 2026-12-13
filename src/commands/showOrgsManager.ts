@@ -27,6 +27,7 @@ import {
   OrgBaseType,
   orgColorKindOf,
   OrgProjectContext,
+  PRODUCTION_EDITIONS,
   projectContextOf,
   shortenOrgHost,
 } from "../utils/orgColorUtils";
@@ -130,6 +131,11 @@ export function registerShowOrgsManager(commandThis: Commands) {
             knownOrgs = pendingOrgs;
             const pendingGroups = await groupStateFor(pendingOrgs);
             const projectContext = await projectContextPromise;
+            // A newer load started while the project context was read: its
+            // rows win, these ones would hide its spinner with stale rows
+            if (sequence !== loadSequence) {
+              return;
+            }
             panel.sendInitializationData({
               orgs: rowsForPanel(pendingOrgs, pendingGroups, projectContext),
               loading: false,
@@ -564,12 +570,20 @@ function rowsForPanel(
 }
 
 function orgTypeOf(org: SalesforceOrg, projectContext: OrgProjectContext) {
-  const baseType: OrgBaseType =
+  let baseType: OrgBaseType =
     org.orgType === "production" ||
     org.orgType === "sandbox" ||
     org.orgType === "scratch"
       ? org.orgType
       : "dev";
+  // The edition, when the CLI reports it, decides production or dev like the
+  // window does: the host only guesses (a Developer Edition with a custom My
+  // Domain looks like a production, a demo org host like a Developer Edition)
+  if (baseType !== "sandbox" && baseType !== "scratch" && org.orgEdition) {
+    baseType = PRODUCTION_EDITIONS.includes(org.orgEdition)
+      ? "production"
+      : "dev";
+  }
   const { kind, majorBranch } = orgColorKindOf(
     { type: baseType, instanceUrl: org.instanceUrl },
     projectContext,

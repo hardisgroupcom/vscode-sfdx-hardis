@@ -531,8 +531,10 @@ export function suggestOrgGroups(
 }
 
 // The group of the opened sfdx-hardis project: the one that remembers one of
-// its My Domains (it survives a rename), else the group holding the most orgs
-// of these My Domains. Null when no project is open or none of its orgs is grouped.
+// its My Domains (it survives a rename) and still holds orgs of the project,
+// else the group holding the most orgs of these My Domains. An automatic group
+// whose orgs were all moved out stays stored but the panel hides it, so it is
+// never the project group. Null when no project is open or none of its orgs is grouped.
 export function findProjectOrgGroup(
   state: OrgGroupsState,
   orgs: SalesforceOrg[],
@@ -540,12 +542,6 @@ export function findProjectOrgGroup(
 ): string | null {
   if (projectDomains.size === 0) {
     return null;
-  }
-  const byDomain = state.groups.find(
-    (group) => group.domain && projectDomains.has(group.domain),
-  );
-  if (byDomain) {
-    return byDomain.name;
   }
   const orgsByUsername = new Map<string, SalesforceOrg>();
   for (const org of orgs) {
@@ -563,6 +559,15 @@ export function findProjectOrgGroup(
     if (key && projectDomains.has(key)) {
       counts.set(group, (counts.get(group) || 0) + 1);
     }
+  }
+  const byDomain = state.groups.find(
+    (group) =>
+      group.domain &&
+      projectDomains.has(group.domain) &&
+      (counts.get(group.name) || 0) > 0,
+  );
+  if (byDomain) {
+    return byDomain.name;
   }
   let best: string | null = null;
   let bestCount = 0;

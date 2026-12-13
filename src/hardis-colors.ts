@@ -28,21 +28,12 @@ import {
   orgColorKindOf,
   OrgColorMode,
   OrgProjectContext,
+  PRODUCTION_EDITIONS,
   projectContextOf,
   resolveOrgHue,
   shortenOrgHost,
   ThemeVariant,
 } from "./utils/orgColorUtils";
-
-const PRODUCTION_EDITIONS = [
-  "Team Edition",
-  "Professional Edition",
-  "Enterprise Edition",
-  "Personal Edition",
-  "Unlimited Edition",
-  "Contact Manager Edition",
-  "Base Edition",
-];
 
 type ColorUpdateLocation = "Workspace" | "User";
 
