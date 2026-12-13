@@ -1,10 +1,12 @@
 /* eslint-disable */
 // @ts-nocheck
+import { api } from "lwc";
 import LightningDatatable from "lightning/datatable";
 import statusPill from "./statusPill.html";
 import avatarText from "./avatarText.html";
 import branchChip from "./branchChip.html";
 import typePill from "./typePill.html";
+import dragHandle from "./dragHandle.html";
 
 /**
  * lightning-datatable extended with SLDS-flavored cell types shared by the
@@ -21,6 +23,12 @@ import typePill from "./typePill.html";
  *   iconName (SLDS icon shown instead of the dot).
  * - branchChip: monospace chip for technical identifiers such as git branch
  *   names; the full value is available on hover. No typeAttributes.
+ * - dragHandle: a grip that drags its row. The value is the row key; dragging
+ *   it fires a "rowdragstart" event with detail { key }, and the page handles
+ *   the drop. While a row is dragged over the table, a line marks where it
+ *   would land, and a drop on a row fires "rowdrop" with detail { key, after }
+ *   (the row dropped on, and whether below its middle) before the drop event
+ *   reaches the page. typeAttributes: tooltip.
  *
  * Hovering a cell shows its full value in a tooltip (standard cell types such
  * as text, number or date truncate long values without any hover title).
@@ -48,6 +56,11 @@ export default class HardisDatatable extends LightningDatatable {
       standardCellLayout: true,
       typeAttributes: [],
     },
+    dragHandle: {
+      template: dragHandle,
+      standardCellLayout: true,
+      typeAttributes: ["tooltip"],
+    },
   };
 
   connectedCallback() {
@@ -58,6 +71,14 @@ export default class HardisDatatable extends LightningDatatable {
     this.addEventListener("contextmenu", this._onCellContextMenu);
     this._onCellMouseOver = (event) => this.handleCellMouseOver(event);
     this.addEventListener("mouseover", this._onCellMouseOver);
+    this._onRowDragStart = (event) => this.handleRowDragStart(event);
+    this.addEventListener("dragstart", this._onRowDragStart);
+    this._onRowDragOver = (event) => this.handleRowDragOver(event);
+    this.addEventListener("dragover", this._onRowDragOver);
+    this._onRowDragLeave = () => this.clearRowDropMarker();
+    this.addEventListener("dragleave", this._onRowDragLeave);
+    this._onRowDrop = (event) => this.handleRowDrop(event);
+    this.addEventListener("drop", this._onRowDrop);
     // Hide the VS Code webview context menu items over the table, ours replaces them
     this.setAttribute(
       "data-vscode-context",
@@ -71,6 +92,10 @@ export default class HardisDatatable extends LightningDatatable {
     }
     this.removeEventListener("contextmenu", this._onCellContextMenu);
     this.removeEventListener("mouseover", this._onCellMouseOver);
+    this.removeEventListener("dragstart", this._onRowDragStart);
+    this.removeEventListener("dragover", this._onRowDragOver);
+    this.removeEventListener("dragleave", this._onRowDragLeave);
+    this.removeEventListener("drop", this._onRowDrop);
     this.closeCellContextMenu();
   }
 
@@ -95,6 +120,105 @@ export default class HardisDatatable extends LightningDatatable {
     if (cell.getAttribute("title") !== text) {
       cell.setAttribute("title", text);
     }
+  }
+
+  // Drag from a dragHandle cell: the whole row is the drag image, and the page
+  // learns which row left through "rowdragstart"
+  handleRowDragStart(event) {
+    const path =
+      typeof event.composedPath === "function" ? event.composedPath() : [];
+    const handle = path.find(
+      (node) =>
+        node &&
+        node.classList &&
+        node.classList.contains("hardis-row-drag-handle"),
+    );
+    if (!handle) {
+      return;
+    }
+    const key = handle.getAttribute("data-row-key") || "";
+    if (!key) {
+      return;
+    }
+    const row = path.find((node) => node && String(node.tagName) === "TR");
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", key);
+    if (row) {
+      event.dataTransfer.setDragImage(row, 16, 16);
+    }
+    this.dispatchEvent(
+      new CustomEvent("rowdragstart", { detail: { key: key } }),
+    );
+  }
+
+  // A row dragged over a body row: a line above or below it marks where it
+  // would land. dragover fires continuously, so the marker a dragleave between
+  // two cells removed comes back at once.
+  handleRowDragOver(event) {
+    const target = this.findDropRow(event);
+    if (!target) {
+      this.clearRowDropMarker();
+      return;
+    }
+    const className = target.after
+      ? "hardis-row-drop-after"
+      : "hardis-row-drop-before";
+    if (
+      this._dropMarkerRow === target.row &&
+      target.row.classList.contains(className)
+    ) {
+      return;
+    }
+    this.clearRowDropMarker();
+    target.row.classList.add(className);
+    this._dropMarkerRow = target.row;
+  }
+
+  handleRowDrop(event) {
+    const target = this.findDropRow(event);
+    this.clearRowDropMarker();
+    if (!target) {
+      return;
+    }
+    this.dispatchEvent(
+      new CustomEvent("rowdrop", {
+        detail: { key: target.key, after: target.after },
+      }),
+    );
+  }
+
+  @api
+  clearRowDropMarker() {
+    if (this._dropMarkerRow) {
+      this._dropMarkerRow.classList.remove(
+        "hardis-row-drop-before",
+        "hardis-row-drop-after",
+      );
+      this._dropMarkerRow = null;
+    }
+  }
+
+  // The body row under a drag event: its element, its key, and whether the
+  // pointer is in its lower half. Null over the header or outside the rows.
+  findDropRow(event) {
+    const path =
+      typeof event.composedPath === "function" ? event.composedPath() : [];
+    const row = path.find(
+      (node) =>
+        node &&
+        typeof node.getAttribute === "function" &&
+        node.getAttribute("data-row-key-value") &&
+        node.getAttribute("data-row-key-value") !== "HEADER",
+    );
+    if (!row) {
+      return null;
+    }
+    const rect = row.getBoundingClientRect();
+    return {
+      row: row,
+      key: row.getAttribute("data-row-key-value"),
+      after: event.clientY > rect.top + rect.height / 2,
+    };
   }
 
   // The first TD/TH node found on the event path, else null

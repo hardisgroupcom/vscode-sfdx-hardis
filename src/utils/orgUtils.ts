@@ -30,6 +30,9 @@ export type SalesforceOrg = {
   expirationDate?: string | null;
   connectedStatus?: string;
   status?: string; // For scratch orgs: "Active" | "Expired" | "Deleted"
+  // For scratch orgs: the Dev Hub that owns them (used to group a scratch org
+  // with its project, since its own host is generated and names nothing)
+  devHubUsername?: string;
   name?: string;
   // true when the list was built without probing the orgs: connectedStatus is
   // not known yet (a second, complete list follows)
@@ -127,6 +130,7 @@ export async function listAllOrgs(
       expirationDate: org.expirationDate || org.trailExpirationDate,
       connectedStatus: org.connectedStatus,
       status: org.status, // Pass through scratch org status
+      devHubUsername: org.devHubUsername,
       name: org.name,
       // Scratch orgs already carry their final status from the Dev Hub in the
       // skip pass: only non-scratch orgs are actually waiting for a probe

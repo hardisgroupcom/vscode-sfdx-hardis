@@ -25,7 +25,15 @@ yarn lint             # Run ESLint only
 yarn compile          # Compile TypeScript only (tsc)
 
 yarn dev && yarn compile && yarn test:ui   # UI integration tests (build order matters)
+SFDX_HARDIS_UI_TEST_FILES=orgGroups yarn test:ui   # only the UI suites of the panel you changed
 ```
+
+**Run only the UI suites the change touches.** The whole UI suite takes a long time and CI runs it
+on three systems for every push anyway. While working, set `SFDX_HARDIS_UI_TEST_FILES` to the
+`src/test/ui/*.test.ts` files of the panel you changed, comma separated, without extension
+(`orgGroups`, `replacementRules,welcome`). Run the full suite only when the change is shared by
+several panels (`lwc-panel-manager.ts`, the `SharedMixin`, `uiTestUtils.ts`, the sf mock, the
+runner itself) or when the user asks for it.
 
 Tests require a VS Code instance (uses `@vscode/test-electron`). On Linux CI, tests run under Xvfb for display support.
 

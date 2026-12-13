@@ -30,7 +30,7 @@ export async function run(): Promise<void> {
                   ? "**/realCliPerf.test.js"
                   : process.env.SFDX_HARDIS_LAB_DRIVER === "true"
                     ? "**/labs.test.js"
-                    : "**/*.test.js";
+                    : ordinaryPattern();
   return runMochaSuite({
     testsRoot: __dirname,
     pattern,
@@ -38,4 +38,20 @@ export async function run(): Promise<void> {
     // 2s mocha default
     timeout: 120000,
   });
+}
+
+// The ordinary suite, or only the files SFDX_HARDIS_UI_TEST_FILES names
+// (comma separated, without extension: "orgGroups,welcome"). A change that
+// touches one panel runs the suites of that panel, not the whole UI suite.
+function ordinaryPattern(): string {
+  const names = (process.env.SFDX_HARDIS_UI_TEST_FILES || "")
+    .split(",")
+    .map((name) => name.trim().replace(/\.test(\.[jt]s)?$/, ""))
+    .filter(Boolean);
+  if (names.length === 0) {
+    return "**/*.test.js";
+  }
+  return names.length === 1
+    ? `**/${names[0]}.test.js`
+    : `**/{${names.join(",")}}.test.js`;
 }
