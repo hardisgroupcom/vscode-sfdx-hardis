@@ -22,6 +22,7 @@ yarn lint:fix             # ESLint auto-fix
 yarn compile              # TypeScript compilation (tsc, used for tests)
 yarn test                 # Run unit/extension tests (requires prior compile: yarn pretest)
 yarn test:ui              # Run UI integration tests (real VS Code + mocked sf CLI)
+SFDX_HARDIS_UI_TEST_FILES=orgGroups yarn test:ui  # Only the UI suites of the panel you changed (comma separated)
 yarn test:ui:labs         # Walk the training course labs (real VS Code + REAL sf CLI + real orgs)
 yarn screenshots          # Regenerate the documentation screenshots (no window on the desktop, on Windows)
 yarn vsix                 # Package as .vsix for distribution
