@@ -10,6 +10,7 @@ import {
   decorateOrgsWithGroups,
   deleteOrgGroup,
   emptyOrgGroupsState,
+  findProjectOrgGroup,
   normalizeUsername,
   OrgGroupsState,
   pruneOrgGroupAssignments,
@@ -22,7 +23,15 @@ import {
   writeOrgGroupsState,
 } from "../utils/orgGroupsUtils";
 import { listAllOrgs, SalesforceOrg } from "../utils/orgUtils";
-import { shortenOrgHost } from "../utils/orgColorUtils";
+import {
+  OrgBaseType,
+  orgColorKindOf,
+  OrgProjectContext,
+  PRODUCTION_EDITIONS,
+  projectContextOf,
+  shortenOrgHost,
+} from "../utils/orgColorUtils";
+import { listMajorOrgInstanceUrls } from "../utils/orgConfigUtils";
 import { buildOrgReconnectCommand } from "../utils/orgConnectionUtils";
 import { t } from "../i18n/i18n";
 
@@ -60,6 +69,12 @@ export function registerShowOrgsManager(commandThis: Commands) {
         });
         panel.updateTitle(t("orgsManager"));
 
+        // What the opened sfdx-hardis project tells about the orgs (the ones
+        // its CI/CD deploys to, its My Domains), read once per opening, in
+        // parallel with the org list so the panel still opens at once
+        const projectContextPromise: Promise<OrgProjectContext> =
+          listMajorOrgInstanceUrls().then(projectContextOf);
+
         // Track the last requested 'all' flag so it persists between operations
         let currentAllFlag = false;
 
@@ -84,6 +99,15 @@ export function registerShowOrgsManager(commandThis: Commands) {
           return state;
         };
 
+        // A loading-only update: the webview keeps its rows under the spinner,
+        // and the stored state keeps the rows and groups a webview that boots
+        // (or reloads) now must receive
+        const setLoading = (loading: boolean) => {
+          const previous = panel.getInitializationData() || {};
+          panel.sendInitializationData({ loading: loading });
+          panel.mergeInitializationData({ ...previous, loading: loading });
+        };
+
         // Two-phase load: the rows appear without probing each org's
         // connection (badge = "Checking..."), then the connection status of
         // every org is probed and the rows are refreshed in place.
@@ -92,7 +116,7 @@ export function registerShowOrgsManager(commandThis: Commands) {
           forceReload: boolean,
         ): Promise<void> => {
           const sequence = ++loadSequence;
-          panel.sendInitializationData({ loading: true });
+          setLoading(true);
           try {
             const pendingOrgs = await loadOrgsWithProgress(
               all,
@@ -106,10 +130,21 @@ export function registerShowOrgsManager(commandThis: Commands) {
             // phase-1 rows land in their section immediately
             knownOrgs = pendingOrgs;
             const pendingGroups = await groupStateFor(pendingOrgs);
+            const projectContext = await projectContextPromise;
+            // A newer load started while the project context was read: its
+            // rows win, these ones would hide its spinner with stale rows
+            if (sequence !== loadSequence) {
+              return;
+            }
             panel.sendInitializationData({
-              orgs: rowsForPanel(pendingOrgs, pendingGroups),
+              orgs: rowsForPanel(pendingOrgs, pendingGroups, projectContext),
               loading: false,
               orgGroups: pendingGroups,
+              projectGroup: findProjectOrgGroup(
+                pendingGroups,
+                pendingOrgs,
+                projectContext.projectDomains,
+              ),
             });
             const completeOrgs = await loadOrgsWithProgress(all, forceReload);
             if (sequence !== loadSequence) {
@@ -119,13 +154,18 @@ export function registerShowOrgsManager(commandThis: Commands) {
             knownOrgs = completeOrgs;
             const completeGroups = await groupStateFor(completeOrgs);
             panel.sendInitializationData({
-              orgs: rowsForPanel(orgs, completeGroups),
+              orgs: rowsForPanel(orgs, completeGroups, projectContext),
               loading: false,
               orgGroups: completeGroups,
+              projectGroup: findProjectOrgGroup(
+                completeGroups,
+                completeOrgs,
+                projectContext.projectDomains,
+              ),
             });
           } catch (error) {
             if (sequence === loadSequence) {
-              panel.sendInitializationData({ loading: false });
+              setLoading(false);
             }
             throw error;
           }
@@ -164,13 +204,20 @@ export function registerShowOrgsManager(commandThis: Commands) {
             );
             return false;
           }
+          const projectContext = await projectContextPromise;
+          const projectGroup = findProjectOrgGroup(
+            state,
+            knownOrgs,
+            projectContext.projectDomains,
+          );
           panel.mergeInitializationData({
             orgGroups: state,
-            orgs: rowsForPanel(knownOrgs, state),
+            orgs: rowsForPanel(knownOrgs, state, projectContext),
+            projectGroup: projectGroup,
           });
           panel.sendMessage({
             type: "orgGroupsUpdated",
-            data: { orgGroups: state },
+            data: { orgGroups: state, projectGroup: projectGroup },
           });
           return true;
         };
@@ -368,7 +415,10 @@ export function registerShowOrgsManager(commandThis: Commands) {
               return;
             }
             const state = readOrgGroupsState();
-            if (group !== "" && !state.groups.some((groupDef) => groupDef.name === group)) {
+            if (
+              group !== "" &&
+              !state.groups.some((groupDef) => groupDef.name === group)
+            ) {
               // A stale panel must not resurrect a deleted group
               Logger.log("Org group move refused: unknown group");
               return;
@@ -386,7 +436,10 @@ export function registerShowOrgsManager(commandThis: Commands) {
               return;
             }
             const state = readOrgGroupsState();
-            if (group !== "" && !state.groups.some((groupDef) => groupDef.name === group)) {
+            if (
+              group !== "" &&
+              !state.groups.some((groupDef) => groupDef.name === group)
+            ) {
               Logger.log("Org order refused: unknown group");
               return;
             }
@@ -405,7 +458,10 @@ export function registerShowOrgsManager(commandThis: Commands) {
             }
             // Back to what a first opening shows: the automatic groups of the
             // orgs listed now, in the default order. No org is disconnected.
-            const state = applyAutomaticOrgGroups(knownOrgs, emptyOrgGroupsState());
+            const state = applyAutomaticOrgGroups(
+              knownOrgs,
+              emptyOrgGroupsState(),
+            );
             if (await pushGroups(state)) {
               vscode.window.showInformationMessage(t("orgGroupResetAllDone"));
             }
@@ -498,14 +554,63 @@ export function registerShowOrgsManager(commandThis: Commands) {
   commandThis.disposables.push(disposable);
 }
 
-// The rows as the panel shows them: their group, and their host without its
-// Salesforce suffix (mycompany--uat), the part of the URL that tells orgs apart
-function rowsForPanel(rows: SalesforceOrg[], state: OrgGroupsState) {
+// The rows as the panel shows them: their group, their host without its
+// Salesforce suffix (mycompany--uat), the part of the URL that tells orgs
+// apart, and the color kind of their Type pill, by the same rule as the window
+function rowsForPanel(
+  rows: SalesforceOrg[],
+  state: OrgGroupsState,
+  projectContext: OrgProjectContext,
+) {
   return decorateOrgsWithGroups(rows, state).map((org) => ({
     ...org,
     instanceHost: shortenOrgHost(org.instanceUrl || ""),
+    ...orgTypeOf(org, projectContext),
   }));
 }
+
+function orgTypeOf(org: SalesforceOrg, projectContext: OrgProjectContext) {
+  let baseType: OrgBaseType =
+    org.orgType === "production" ||
+    org.orgType === "sandbox" ||
+    org.orgType === "scratch"
+      ? org.orgType
+      : "dev";
+  // The edition, when the CLI reports it, decides production or dev like the
+  // window does: the host only guesses (a Developer Edition with a custom My
+  // Domain looks like a production, a demo org host like a Developer Edition)
+  if (baseType !== "sandbox" && baseType !== "scratch" && org.orgEdition) {
+    baseType = PRODUCTION_EDITIONS.includes(org.orgEdition)
+      ? "production"
+      : "dev";
+  }
+  const { kind, majorBranch, majorLevel } = orgColorKindOf(
+    { type: baseType, instanceUrl: org.instanceUrl },
+    projectContext,
+  );
+  // A major org keeps the word of its type: orange already says it is deployed by the CI/CD
+  const typeLabel = t(ORG_TYPE_LABEL_KEYS[baseType]);
+  let typeTooltip = "";
+  if (kind === "major") {
+    typeTooltip = t("orgTypeMajorTooltip", { branch: majorBranch });
+  } else if (kind === "unknownSandbox") {
+    typeTooltip = t("orgTypeUnknownSandboxTooltip");
+  }
+  return {
+    colorKind: kind,
+    // The project group lists the major orgs closest to production first
+    majorLevel: majorLevel ?? 0,
+    typeLabel: typeLabel,
+    typeTooltip: typeTooltip,
+  };
+}
+
+const ORG_TYPE_LABEL_KEYS: Record<OrgBaseType, string> = {
+  production: "orgTypeProduction",
+  sandbox: "orgTypeSandbox",
+  scratch: "orgTypeScratch",
+  dev: "orgTypeDeveloper",
+};
 
 // Helper: forget given org usernames with a VS Code progress notification and per-org steps
 async function forgetOrgsWithProgress(usernames: string[], title: string) {

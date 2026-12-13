@@ -105,9 +105,12 @@ export async function listAllOrgs(
     ) {
       orgType = "sandbox";
     } else if (
-      !org.instanceUrl.includes("dev-ed") &&
-      !org.instanceUrl.includes("test") &&
-      !org.instanceUrl.includes("sandbox")
+      // Developer Edition, Trailhead playground and demo org hosts, the test
+      // login host: matched on the host, so a My Domain that merely contains
+      // "test" (contest, latest-corp) is still a production org
+      !/-dev-ed\.|\.(develop|trailblaze|demo)\.my\.salesforce\.com|\/\/test\.|sandbox/i.test(
+        org.instanceUrl,
+      )
     ) {
       orgType = "production";
     }

@@ -155,6 +155,100 @@ export async function listMajorOrgs(
   return majorOrgsSorted;
 }
 
+// The orgs the CI/CD of the opened project deploys to, with their branch: what
+// the org colors and the Orgs Manager need. Only the instanceUrl of each branch
+// config is read: no project config (whose remote "extends" can be slow or
+// unreachable) and no git provider, so opening the Orgs Manager and changing
+// the default org never wait on them. The branch configs are the ones of the
+// DevOps Pipeline (config/branches), plus the ones some projects keep at the
+// root of the workspace. Empty when no sfdx-hardis project is open.
+export async function listMajorOrgInstanceUrls(): Promise<
+  { branch: string; instanceUrl: string; level: number }[]
+> {
+  const workspaceRoot = getWorkspaceRoot();
+  if (!workspaceRoot) {
+    return [];
+  }
+  try {
+    // Two directories only, never a walk of the working tree
+    const configFiles = await glob(
+      ["config/branches/.sfdx-hardis.*.yml", ".sfdx-hardis.*.yml"],
+      { cwd: workspaceRoot, dot: true },
+    );
+    const majorOrgs: { branch: string; instanceUrl: string; level: number }[] = [];
+    const branchNames = branchNamesOfConfigFiles(configFiles);
+    for (const configFile of configFiles.sort()) {
+      const branch = /\.sfdx-hardis\.(.*)\.yml$/i.exec(configFile)?.[1];
+      if (!branch) {
+        continue;
+      }
+      try {
+        const props = (yaml.load(
+          await fs.promises.readFile(
+            path.join(workspaceRoot, configFile),
+            "utf-8",
+          ),
+        ) || {}) as any;
+        if (typeof props.instanceUrl === "string" && props.instanceUrl) {
+          majorOrgs.push({
+            branch: branch,
+            instanceUrl: props.instanceUrl,
+            level: majorBranchTypeAndLevel(branch, branchNames).level,
+          });
+        }
+      } catch (error) {
+        Logger.log(`Could not read ${configFile}: ${String(error)}`);
+      }
+    }
+    return majorOrgs;
+  } catch (error) {
+    Logger.log(`Could not list the major orgs: ${String(error)}`);
+    return [];
+  }
+}
+
+// The type of a major branch and its level in the pipeline (production 100,
+// preprod 90, uat run 80, uat 70, integration 50, other 40), from its name and
+// the names of the other branches: when a branch is named exactly "uat" or
+// "recette", the other uat-like branches are demoted to "other".
+export function majorBranchTypeAndLevel(
+  branchName: string,
+  allBranchNames: string[],
+): { orgType: MajorOrg["orgType"]; level: number } {
+  // The canonical uat branch is named exactly "uat" or "recette"
+  const isCanonicalUatBranch =
+    branchName.toLowerCase() === "uat" ||
+    branchName.toLowerCase() === "recette";
+  // If a canonical "uat" or "recette" branch exists, other non-uatRun branches are demoted to "other"
+  const hasCanonicalUatBranch = allBranchNames.some(
+    (b) =>
+      b !== branchName &&
+      (b.toLowerCase() === "uat" || b.toLowerCase() === "recette"),
+  );
+  if (isProduction(branchName)) {
+    return { orgType: "prod", level: 100 };
+  }
+  if (isPreprod(branchName)) {
+    return { orgType: "preprod", level: 90 };
+  }
+  if (isUatRun(branchName)) {
+    return { orgType: "uatrun", level: 80 };
+  }
+  if (isUat(branchName) && (isCanonicalUatBranch || !hasCanonicalUatBranch)) {
+    return { orgType: "uat", level: 70 };
+  }
+  if (isIntegration(branchName)) {
+    return { orgType: "integration", level: 50 };
+  }
+  return { orgType: "other", level: 40 };
+}
+
+function branchNamesOfConfigFiles(configFiles: string[]): string[] {
+  return configFiles
+    .map((file) => /\.sfdx-hardis\.(.*)\.yml$/i.exec(file)?.[1])
+    .filter((name): name is string => !!name);
+}
+
 async function processOrgSfdxHardisConfigFile(
   configFile: string,
   configFiles: string[],
@@ -179,43 +273,10 @@ async function processOrgSfdxHardisConfigFile(
   }
   const branchName = m[1];
 
-  // The canonical uat branch is named exactly "uat" or "recette"
-  const isCanonicalUatBranch =
-    branchName.toLowerCase() === "uat" ||
-    branchName.toLowerCase() === "recette";
-  // If a canonical "uat" or "recette" branch exists, other non-uatRun branches are demoted to "other"
-  const hasCanonicalUatBranch = configFiles.some((f) => {
-    const regex = /\.sfdx-hardis\.(.*)\.yml/gi;
-    const match = regex.exec(f);
-    const b = match ? match[1] : null;
-    return (
-      b !== null &&
-      b !== branchName &&
-      (b.toLowerCase() === "uat" || b.toLowerCase() === "recette")
-    );
-  });
-
-  let orgType: MajorOrg["orgType"] = "other";
-  let level = 40;
-  if (isProduction(branchName)) {
-    orgType = "prod";
-    level = 100;
-  } else if (isPreprod(branchName)) {
-    orgType = "preprod";
-    level = 90;
-  } else if (isUatRun(branchName)) {
-    orgType = "uatrun";
-    level = 80;
-  } else if (
-    isUat(branchName) &&
-    (isCanonicalUatBranch || !hasCanonicalUatBranch)
-  ) {
-    orgType = "uat";
-    level = 70;
-  } else if (isIntegration(branchName)) {
-    orgType = "integration";
-    level = 50;
-  }
+  const { orgType, level } = majorBranchTypeAndLevel(
+    branchName,
+    branchNamesOfConfigFiles(configFiles),
+  );
   const mergeTargets = Array.isArray(props.mergeTargets)
     ? props.mergeTargets
     : guessMatchingMergeTargets(
