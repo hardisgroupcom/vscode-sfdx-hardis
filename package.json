@@ -2,7 +2,7 @@
   "name": "vscode-sfdx-hardis",
   "displayName": "SFDX Hardis by Cloudity",
   "description": "Salesforce DevOps and everyday org work, free: retrieve what changed in an org, document it, move its data, and deploy through a CI/CD pipeline with clicks",
-  "version": "8.22.0",
+  "version": "8.23.0",
   "preview": false,
   "icon": "resources/sfdx-hardis-logo-square.png",
   "publisher": "NicolasVuillamy",

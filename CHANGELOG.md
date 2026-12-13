@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [8.23.0] 2026-12-13
+
 - Replacement Rules panel: the Preview tab has a button to write the fixes that are the same for every org in your local files, and commit them if you want
 - Pipeline Settings:
   - The Deployment tab has a switch, on by default, to skip the metadata deployment when a Pull Request changes no metadata: turn it off to always deploy
