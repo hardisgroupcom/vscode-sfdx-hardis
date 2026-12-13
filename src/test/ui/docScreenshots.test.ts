@@ -1563,21 +1563,23 @@ suite("Documentation screenshots", function () {
   // says "open your org" means this menu, and the table alone does not show it:
   // the actions column is a chevron, and what it holds is the whole point.
   test("orgs manager: the actions of one org", async function () {
-    await withSecondProject(() => shootPanel(panelManager, {
-      name: "orgs-manager-actions",
-      command: "vscode-sfdx-hardis.openOrgsManager",
-      lwcId: "s-org-manager",
-      settleMs: 3500,
-      // The rows are drawn again once every org is probed, which closes an open
-      // menu: the click waits for the probed rows
-      ready: (data) =>
-        Array.isArray(data.orgs) &&
-        data.orgs.length > 0 &&
-        data.orgs.every((org: any) => !org.connectionStatusPending),
-      // The chevron at the end of the first row, which is the dev org, under
-      // the header of its automatic group
-      clicks: [{ x: 1800, y: 315 }],
-    }));
+    await withSecondProject(() =>
+      shootPanel(panelManager, {
+        name: "orgs-manager-actions",
+        command: "vscode-sfdx-hardis.openOrgsManager",
+        lwcId: "s-org-manager",
+        settleMs: 3500,
+        // The rows are drawn again once every org is probed, which closes an open
+        // menu: the click waits for the probed rows
+        ready: (data) =>
+          Array.isArray(data.orgs) &&
+          data.orgs.length > 0 &&
+          data.orgs.every((org: any) => !org.connectionStatusPending),
+        // The chevron at the end of the first row, which is the dev org, under
+        // the header of its automatic group
+        clicks: [{ x: 1800, y: 315 }],
+      }),
+    );
   });
 
   test("devops pipeline", async function () {
@@ -4687,7 +4689,9 @@ suite("Documentation screenshots", function () {
           ...state,
           force: true,
         });
-      await (state.lwcId === "s-org-manager" ? withSecondProject(shoot) : shoot());
+      await (state.lwcId === "s-org-manager"
+        ? withSecondProject(shoot)
+        : shoot());
     }
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
   });

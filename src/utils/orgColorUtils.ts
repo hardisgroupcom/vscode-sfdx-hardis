@@ -20,12 +20,7 @@
  */
 
 export type OrgColorKind =
-  | "production"
-  | "major"
-  | "sandbox"
-  | "unknownSandbox"
-  | "scratch"
-  | "dev";
+  "production" | "major" | "sandbox" | "unknownSandbox" | "scratch" | "dev";
 
 /** The type of an org before the CI/CD of the opened project is considered. */
 export type OrgBaseType = "production" | "sandbox" | "scratch" | "dev";
@@ -483,7 +478,9 @@ const LEGACY_INSTANCE_HOST_REGEX =
  * `-dev-ed`. Null when the host names a Salesforce instance or a signup org
  * rather than a customer (`login`, `eu11`, `orgfarm-1a2b3c-dev-ed`).
  */
-export function myDomainKeyOfUrl(instanceUrl: string | undefined): string | null {
+export function myDomainKeyOfUrl(
+  instanceUrl: string | undefined,
+): string | null {
   const host = shortenOrgHost(instanceUrl || "");
   if (!host || host === "login" || host === "test" || host === "www") {
     return null;
@@ -553,7 +550,9 @@ export function orgColorKindOf(
   const domain = myDomainKeyOfUrl(org.instanceUrl);
   return {
     kind:
-      domain && context.projectDomains.has(domain) ? "sandbox" : "unknownSandbox",
+      domain && context.projectDomains.has(domain)
+        ? "sandbox"
+        : "unknownSandbox",
   };
 }
 

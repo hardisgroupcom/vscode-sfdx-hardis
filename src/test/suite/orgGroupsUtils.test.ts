@@ -28,7 +28,10 @@ function stateWith(
 ): OrgGroupsState {
   return {
     version: 1,
-    groups: groups.map((g) => ({ name: g.name, collapsed: g.collapsed === true })),
+    groups: groups.map((g) => ({
+      name: g.name,
+      collapsed: g.collapsed === true,
+    })),
     assignments: assignments,
     dismissedDomains: [],
     keptUngrouped: [],
@@ -39,15 +42,24 @@ function stateWith(
 
 suite("orgGroupsUtils state Test Suite", () => {
   test("normalizeOrgGroupsState yields the empty state for undefined", () => {
-    assert.deepStrictEqual(normalizeOrgGroupsState(undefined), emptyOrgGroupsState());
+    assert.deepStrictEqual(
+      normalizeOrgGroupsState(undefined),
+      emptyOrgGroupsState(),
+    );
   });
 
   test("normalizeOrgGroupsState yields the empty state for null", () => {
-    assert.deepStrictEqual(normalizeOrgGroupsState(null), emptyOrgGroupsState());
+    assert.deepStrictEqual(
+      normalizeOrgGroupsState(null),
+      emptyOrgGroupsState(),
+    );
   });
 
   test("normalizeOrgGroupsState yields the empty state for a string", () => {
-    assert.deepStrictEqual(normalizeOrgGroupsState("nope"), emptyOrgGroupsState());
+    assert.deepStrictEqual(
+      normalizeOrgGroupsState("nope"),
+      emptyOrgGroupsState(),
+    );
   });
 
   test("normalizeOrgGroupsState yields the empty state for an unknown version", () => {
@@ -121,7 +133,9 @@ suite("orgGroupsUtils state Test Suite", () => {
   });
 
   test("renameOrgGroup carries the assignments and the collapsed flag", () => {
-    const state = stateWith([{ name: "Old", collapsed: true }], { "a@x.com": "Old" });
+    const state = stateWith([{ name: "Old", collapsed: true }], {
+      "a@x.com": "Old",
+    });
     const next = renameOrgGroup(state, "Old", "New");
     assert.deepStrictEqual(
       next.groups.map((g) => `${g.name}:${g.collapsed}`),
@@ -131,7 +145,9 @@ suite("orgGroupsUtils state Test Suite", () => {
   });
 
   test("renameOrgGroup applies a case-only rename", () => {
-    const state = stateWith([{ name: "MyCompany" }], { "a@x.com": "MyCompany" });
+    const state = stateWith([{ name: "MyCompany" }], {
+      "a@x.com": "MyCompany",
+    });
     const next = renameOrgGroup(state, "MyCompany", "MYCOMPANY");
     assert.deepStrictEqual(
       next.groups.map((g) => g.name),
@@ -151,14 +167,20 @@ suite("orgGroupsUtils state Test Suite", () => {
       ["Kept"],
     );
     assert.deepStrictEqual(next.assignments, { "b@x.com": "Kept" });
-    assert.deepStrictEqual(next.keptUngrouped, ["a@x.com"], "its orgs stay ungrouped");
+    assert.deepStrictEqual(
+      next.keptUngrouped,
+      ["a@x.com"],
+      "its orgs stay ungrouped",
+    );
   });
 
   test("deleteOrgGroup dismisses the domain of the group", () => {
     const state = createOrgGroup(emptyOrgGroupsState(), "Renamed", "acme");
     const next = deleteOrgGroup(state, "Renamed");
     assert.deepStrictEqual(next.dismissedDomains, ["acme"]);
-    assert.deepStrictEqual(deleteOrgGroup(next, "Renamed").dismissedDomains, ["acme"]);
+    assert.deepStrictEqual(deleteOrgGroup(next, "Renamed").dismissedDomains, [
+      "acme",
+    ]);
   });
 
   test("assignOrgsToGroup to Ungrouped keeps the orgs there, to a group releases them", () => {
@@ -174,7 +196,10 @@ suite("orgGroupsUtils state Test Suite", () => {
   test("createOrgGroup stores a lowercased domain", () => {
     const next = createOrgGroup(emptyOrgGroupsState(), "Acme", " ACME ");
     assert.strictEqual(next.groups[0].domain, "acme");
-    assert.strictEqual(createOrgGroup(emptyOrgGroupsState(), "Mine").groups[0].domain, undefined);
+    assert.strictEqual(
+      createOrgGroup(emptyOrgGroupsState(), "Mine").groups[0].domain,
+      undefined,
+    );
   });
 
   test("normalizeOrgGroupsState repairs domains, dismissed domains and kept orgs", () => {
@@ -195,7 +220,11 @@ suite("orgGroupsUtils state Test Suite", () => {
       "one group per domain",
     );
     assert.deepStrictEqual(normalized.dismissedDomains, ["beta"]);
-    assert.deepStrictEqual(normalized.keptUngrouped, ["b@x.com"], "a grouped org is not kept ungrouped");
+    assert.deepStrictEqual(
+      normalized.keptUngrouped,
+      ["b@x.com"],
+      "a grouped org is not kept ungrouped",
+    );
   });
 
   test("normalizeOrgGroupsState reads a state saved before domains as empty lists", () => {
@@ -210,17 +239,26 @@ suite("orgGroupsUtils state Test Suite", () => {
 
   test("pruneOrgGroupAssignments also forgets a kept ungrouped org", () => {
     const state = { ...stateWith([]), keptUngrouped: ["a@x.com", "b@x.com"] };
-    assert.deepStrictEqual(pruneOrgGroupAssignments(state, ["A@x.com"]).keptUngrouped, ["b@x.com"]);
+    assert.deepStrictEqual(
+      pruneOrgGroupAssignments(state, ["A@x.com"]).keptUngrouped,
+      ["b@x.com"],
+    );
   });
 
   test("assignOrgsToGroup assigns and re-assigns usernames", () => {
     const state = stateWith([{ name: "A" }, { name: "B" }], { "a@x.com": "A" });
     const next = assignOrgsToGroup(state, ["a@x.com", "b@x.com"], "B");
-    assert.deepStrictEqual(next.assignments, { "a@x.com": "B", "b@x.com": "B" });
+    assert.deepStrictEqual(next.assignments, {
+      "a@x.com": "B",
+      "b@x.com": "B",
+    });
   });
 
   test("assignOrgsToGroup ungroups with null", () => {
-    const state = stateWith([{ name: "A" }], { "a@x.com": "A", "b@x.com": "A" });
+    const state = stateWith([{ name: "A" }], {
+      "a@x.com": "A",
+      "b@x.com": "A",
+    });
     const next = assignOrgsToGroup(state, ["a@x.com"], null);
     assert.deepStrictEqual(next.assignments, { "b@x.com": "A" });
   });
@@ -265,7 +303,10 @@ suite("orgGroupsUtils state Test Suite", () => {
   });
 
   test("pruneOrgGroupAssignments drops the removed usernames only", () => {
-    const state = stateWith([{ name: "A" }], { "a@x.com": "A", "b@x.com": "A" });
+    const state = stateWith([{ name: "A" }], {
+      "a@x.com": "A",
+      "b@x.com": "A",
+    });
     const next = pruneOrgGroupAssignments(state, ["A@X.com"]);
     assert.deepStrictEqual(next.assignments, { "b@x.com": "A" });
   });
@@ -297,7 +338,10 @@ suite("orgGroupsUtils state Test Suite", () => {
   });
 
   test("validateOrgGroupName rejects a 41-character name", () => {
-    assert.strictEqual(validateOrgGroupName("x".repeat(41), []), "orgGroupNameTooLong");
+    assert.strictEqual(
+      validateOrgGroupName("x".repeat(41), []),
+      "orgGroupNameTooLong",
+    );
   });
 
   test("validateOrgGroupName rejects a duplicate in another case", () => {
@@ -308,7 +352,10 @@ suite("orgGroupsUtils state Test Suite", () => {
   });
 
   test("validateOrgGroupName allows renaming a group to its own name", () => {
-    assert.strictEqual(validateOrgGroupName("MyCompany", ["MyCompany"], "MyCompany"), null);
+    assert.strictEqual(
+      validateOrgGroupName("MyCompany", ["MyCompany"], "MyCompany"),
+      null,
+    );
   });
 
   test("validateOrgGroupName accepts a valid name", () => {
@@ -327,7 +374,10 @@ function keyOf(org: SalesforceOrg, others: SalesforceOrg[] = []) {
 suite("orgGroupsUtils suggestion Test Suite", () => {
   test("keys a production My Domain host", () => {
     assert.deepStrictEqual(
-      keyOf({ username: "p@x.com", instanceUrl: "https://mycompany.my.salesforce.com" }),
+      keyOf({
+        username: "p@x.com",
+        instanceUrl: "https://mycompany.my.salesforce.com",
+      }),
       { key: "mycompany", reason: "mydomain" },
     );
   });
@@ -366,7 +416,8 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
     assert.deepStrictEqual(
       keyOf({
         username: "o@x.com",
-        instanceUrl: "https://orgfarm-d6b52e0a37-dev-ed.develop.my.salesforce.com",
+        instanceUrl:
+          "https://orgfarm-d6b52e0a37-dev-ed.develop.my.salesforce.com",
       }),
       { key: null, reason: null },
     );
@@ -383,7 +434,8 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
           username: "s@x.com",
           isScratch: true,
           devHubUsername: "hub@x.com",
-          instanceUrl: "https://flow-power-3821-dev-ed.scratch.my.salesforce.com",
+          instanceUrl:
+            "https://flow-power-3821-dev-ed.scratch.my.salesforce.com",
         },
         [devHub],
       ),
@@ -414,7 +466,8 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
           username: "s@x.com",
           isScratch: true,
           devHubUsername: "hub@x.com",
-          instanceUrl: "https://flow-power-3821-dev-ed.scratch.my.salesforce.com",
+          instanceUrl:
+            "https://flow-power-3821-dev-ed.scratch.my.salesforce.com",
         },
         [devHub],
       ),
@@ -486,22 +539,34 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
   test("two My Domains sharing a 40-character prefix are not bucketed together", () => {
     const prefix = "b".repeat(40);
     const orgs: SalesforceOrg[] = [
-      { username: "one@x.com", instanceUrl: `https://${prefix}-one.my.salesforce.com` },
-      { username: "two@x.com", instanceUrl: `https://${prefix}-two.my.salesforce.com` },
+      {
+        username: "one@x.com",
+        instanceUrl: `https://${prefix}-one.my.salesforce.com`,
+      },
+      {
+        username: "two@x.com",
+        instanceUrl: `https://${prefix}-two.my.salesforce.com`,
+      },
     ];
     assert.deepStrictEqual(suggestOrgGroups(orgs, emptyOrgGroupsState()), []);
   });
 
   test("suggestOrgGroups drops a singleton bucket", () => {
     const orgs: SalesforceOrg[] = [
-      { username: "solo@x.com", instanceUrl: "https://lonely.my.salesforce.com" },
+      {
+        username: "solo@x.com",
+        instanceUrl: "https://lonely.my.salesforce.com",
+      },
     ];
     assert.deepStrictEqual(suggestOrgGroups(orgs, emptyOrgGroupsState()), []);
   });
 
   test("suggestOrgGroups keeps a singleton whose target group already exists", () => {
     const orgs: SalesforceOrg[] = [
-      { username: "solo@x.com", instanceUrl: "https://mycompany.my.salesforce.com" },
+      {
+        username: "solo@x.com",
+        instanceUrl: "https://mycompany.my.salesforce.com",
+      },
     ];
     const state = createOrgGroup(emptyOrgGroupsState(), "MyCompany");
     const suggestions = suggestOrgGroups(orgs, state);
@@ -512,8 +577,14 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
 
   test("suggestOrgGroups never re-proposes an already grouped org", () => {
     const orgs: SalesforceOrg[] = [
-      { username: "p@x.com", instanceUrl: "https://mycompany.my.salesforce.com" },
-      { username: "u@x.com", instanceUrl: "https://mycompany--uat.sandbox.my.salesforce.com" },
+      {
+        username: "p@x.com",
+        instanceUrl: "https://mycompany.my.salesforce.com",
+      },
+      {
+        username: "u@x.com",
+        instanceUrl: "https://mycompany--uat.sandbox.my.salesforce.com",
+      },
     ];
     let state = createOrgGroup(emptyOrgGroupsState(), "Elsewhere");
     state = assignOrgsToGroup(state, ["p@x.com"], "Elsewhere");
@@ -524,10 +595,19 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
   test("suggestOrgGroups sorts buckets by descending count then name", () => {
     const orgs: SalesforceOrg[] = [
       { username: "b1@x.com", instanceUrl: "https://beta.my.salesforce.com" },
-      { username: "b2@x.com", instanceUrl: "https://beta--uat.sandbox.my.salesforce.com" },
+      {
+        username: "b2@x.com",
+        instanceUrl: "https://beta--uat.sandbox.my.salesforce.com",
+      },
       { username: "a1@x.com", instanceUrl: "https://acme.my.salesforce.com" },
-      { username: "a2@x.com", instanceUrl: "https://acme--uat.sandbox.my.salesforce.com" },
-      { username: "a3@x.com", instanceUrl: "https://acme--dev.sandbox.my.salesforce.com" },
+      {
+        username: "a2@x.com",
+        instanceUrl: "https://acme--uat.sandbox.my.salesforce.com",
+      },
+      {
+        username: "a3@x.com",
+        instanceUrl: "https://acme--dev.sandbox.my.salesforce.com",
+      },
     ];
     const suggestions = suggestOrgGroups(orgs, emptyOrgGroupsState());
     assert.deepStrictEqual(
@@ -542,10 +622,15 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
     // visible checkbox. The pure helper is lifted out of the component source.
     const source = readModuleFile("orgManager", "orgManager.js");
     const body = extractFunction(source, "reconcileSelection");
-    const reconcileSelection = new Function(`${body}; return reconcileSelection;`)() as (
+    const reconcileSelection = new Function(
+      `${body}; return reconcileSelection;`,
+    )() as (
       selectionByGroup: Record<string, string[]>,
       orgs: { username?: string; groupName?: string }[],
-    ) => { selectionByGroup: Record<string, string[]>; selectedRowKeys: string[] };
+    ) => {
+      selectionByGroup: Record<string, string[]>;
+      selectedRowKeys: string[];
+    };
     const result = reconcileSelection(
       { "": ["a@x.com", "b@x.com"], Kept: ["c@x.com"] },
       [
@@ -558,7 +643,10 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
       "": ["b@x.com"],
       Kept: ["c@x.com"],
     });
-    assert.deepStrictEqual(result.selectedRowKeys.sort(), ["b@x.com", "c@x.com"]);
+    assert.deepStrictEqual(result.selectedRowKeys.sort(), [
+      "b@x.com",
+      "c@x.com",
+    ]);
   });
 
   test("the LWC sorts the rows: default org, default Dev Hub, then by type", () => {
@@ -591,28 +679,52 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
       `${body}; return reorderedGroupNames;`,
     )() as (names: string[], dragged: string, target: string) => string[];
     // Drop C before A
-    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "C", "A"), ["C", "A", "B"]);
+    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "C", "A"), [
+      "C",
+      "A",
+      "B",
+    ]);
     // Drop A before C
-    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "A", "C"), ["B", "A", "C"]);
+    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "A", "C"), [
+      "B",
+      "A",
+      "C",
+    ]);
     // Drop onto the Ungrouped section (""), pinned last, puts the group last
-    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "A", ""), ["B", "C", "A"]);
+    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "A", ""), [
+      "B",
+      "C",
+      "A",
+    ]);
     // Dropping a group onto itself changes nothing
-    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "B", "B"), ["A", "B", "C"]);
+    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "B", "B"), [
+      "A",
+      "B",
+      "C",
+    ]);
   });
 
   test("the LWC puts the rows of a section in the custom order, the others after in the default order", () => {
     const source = readModuleFile("orgManager", "orgManager.js");
     const body = extractFunction(source, "applyCustomOrder");
-    const applyCustomOrder = new Function(`${body}; return applyCustomOrder;`)() as (
+    const applyCustomOrder = new Function(
+      `${body}; return applyCustomOrder;`,
+    )() as (
       rows: { username: string }[],
       order: string[] | undefined,
     ) => { username: string }[];
-    const rows = [{ username: "Prod@x.com" }, { username: "uat@x.com" }, { username: "dev@x.com" }];
+    const rows = [
+      { username: "Prod@x.com" },
+      { username: "uat@x.com" },
+      { username: "dev@x.com" },
+    ];
     // No custom order: the rows as they came
     assert.deepStrictEqual(applyCustomOrder(rows, undefined), rows);
     // The order holds lowercased usernames; an org missing from it goes after
     assert.deepStrictEqual(
-      applyCustomOrder(rows, ["dev@x.com", "prod@x.com"]).map((row) => row.username),
+      applyCustomOrder(rows, ["dev@x.com", "prod@x.com"]).map(
+        (row) => row.username,
+      ),
       ["dev@x.com", "Prod@x.com", "uat@x.com"],
     );
   });
@@ -620,23 +732,45 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
   test("the LWC row drop computation places the dragged rows before or after the target row", () => {
     const source = readModuleFile("orgManager", "orgManager.js");
     const body = extractFunction(source, "reorderedRowKeys");
-    const reorderedRowKeys = new Function(`${body}; return reorderedRowKeys;`)() as (
+    const reorderedRowKeys = new Function(
+      `${body}; return reorderedRowKeys;`,
+    )() as (
       keys: string[],
       moving: string[],
       targetKey: string | null,
       after: boolean,
     ) => string[];
     // C dropped on the upper half of A, then on the lower half of A
-    assert.deepStrictEqual(reorderedRowKeys(["A", "B", "C"], ["C"], "A", false), ["C", "A", "B"]);
-    assert.deepStrictEqual(reorderedRowKeys(["A", "B", "C"], ["C"], "A", true), ["A", "C", "B"]);
+    assert.deepStrictEqual(
+      reorderedRowKeys(["A", "B", "C"], ["C"], "A", false),
+      ["C", "A", "B"],
+    );
+    assert.deepStrictEqual(
+      reorderedRowKeys(["A", "B", "C"], ["C"], "A", true),
+      ["A", "C", "B"],
+    );
     // A selection of two keeps its order
-    assert.deepStrictEqual(reorderedRowKeys(["A", "B", "C", "D"], ["D", "A"], "C", true), ["B", "C", "A", "D"]);
+    assert.deepStrictEqual(
+      reorderedRowKeys(["A", "B", "C", "D"], ["D", "A"], "C", true),
+      ["B", "C", "A", "D"],
+    );
     // A row dropped on itself does not move
-    assert.deepStrictEqual(reorderedRowKeys(["A", "B", "C"], ["B"], "B", true), ["A", "B", "C"]);
+    assert.deepStrictEqual(
+      reorderedRowKeys(["A", "B", "C"], ["B"], "B", true),
+      ["A", "B", "C"],
+    );
     // Rows coming from another section land at the drop place
-    assert.deepStrictEqual(reorderedRowKeys(["A", "B"], ["X"], "B", false), ["A", "X", "B"]);
+    assert.deepStrictEqual(reorderedRowKeys(["A", "B"], ["X"], "B", false), [
+      "A",
+      "X",
+      "B",
+    ]);
     // No target row: at the end
-    assert.deepStrictEqual(reorderedRowKeys(["A", "B"], ["X"], null, false), ["A", "B", "X"]);
+    assert.deepStrictEqual(reorderedRowKeys(["A", "B"], ["X"], null, false), [
+      "A",
+      "B",
+      "X",
+    ]);
   });
 
   test("the LWC copy of validateOrgGroupName agrees with the extension copy", () => {
@@ -666,8 +800,14 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
 
   test("suggestOrgGroups targets an existing group by its exact name, case-insensitively", () => {
     const orgs: SalesforceOrg[] = [
-      { username: "p@x.com", instanceUrl: "https://mycompany.my.salesforce.com" },
-      { username: "u@x.com", instanceUrl: "https://mycompany--uat.sandbox.my.salesforce.com" },
+      {
+        username: "p@x.com",
+        instanceUrl: "https://mycompany.my.salesforce.com",
+      },
+      {
+        username: "u@x.com",
+        instanceUrl: "https://mycompany--uat.sandbox.my.salesforce.com",
+      },
     ];
     const state = createOrgGroup(emptyOrgGroupsState(), "MYCOMPANY");
     const suggestions = suggestOrgGroups(orgs, state);
@@ -679,7 +819,10 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
 
 const ACME_ORGS: SalesforceOrg[] = [
   { username: "p@acme.com", instanceUrl: "https://acme.my.salesforce.com" },
-  { username: "u@acme.com", instanceUrl: "https://acme--uat.sandbox.my.salesforce.com" },
+  {
+    username: "u@acme.com",
+    instanceUrl: "https://acme--uat.sandbox.my.salesforce.com",
+  },
 ];
 const ACME_DEV: SalesforceOrg = {
   username: "d@acme.com",
@@ -690,11 +833,19 @@ suite("orgGroupsUtils automatic grouping Test Suite", () => {
   test("builds a group per My Domain with two orgs or more, remembering the domain", () => {
     const orgs: SalesforceOrg[] = [
       ...ACME_ORGS,
-      { username: "solo@x.com", instanceUrl: "https://lonely.my.salesforce.com" },
+      {
+        username: "solo@x.com",
+        instanceUrl: "https://lonely.my.salesforce.com",
+      },
     ];
     const next = applyAutomaticOrgGroups(orgs, emptyOrgGroupsState());
-    assert.deepStrictEqual(next.groups, [{ name: "acme", collapsed: false, domain: "acme" }]);
-    assert.deepStrictEqual(next.assignments, { "p@acme.com": "acme", "u@acme.com": "acme" });
+    assert.deepStrictEqual(next.groups, [
+      { name: "acme", collapsed: false, domain: "acme" },
+    ]);
+    assert.deepStrictEqual(next.assignments, {
+      "p@acme.com": "acme",
+      "u@acme.com": "acme",
+    });
   });
 
   test("a second run changes nothing", () => {
@@ -706,7 +857,10 @@ suite("orgGroupsUtils automatic grouping Test Suite", () => {
     const built = applyAutomaticOrgGroups(ACME_ORGS, emptyOrgGroupsState());
     const renamed = renameOrgGroup(built, "acme", "Acme CRM");
     const next = applyAutomaticOrgGroups([...ACME_ORGS, ACME_DEV], renamed);
-    assert.deepStrictEqual(next.groups.map((g) => g.name), ["Acme CRM"]);
+    assert.deepStrictEqual(
+      next.groups.map((g) => g.name),
+      ["Acme CRM"],
+    );
     assert.strictEqual(next.assignments["d@acme.com"], "Acme CRM");
   });
 
@@ -731,14 +885,19 @@ suite("orgGroupsUtils automatic grouping Test Suite", () => {
   test("a name held by a group of another project leaves the orgs ungrouped", () => {
     const state = createOrgGroup(emptyOrgGroupsState(), "acme", "other");
     const next = applyAutomaticOrgGroups(ACME_ORGS, state);
-    assert.deepStrictEqual(next.groups.map((g) => g.name), ["acme"]);
+    assert.deepStrictEqual(
+      next.groups.map((g) => g.name),
+      ["acme"],
+    );
     assert.deepStrictEqual(next.assignments, {});
   });
 
   test("a group named after the domain, saved without it, takes it and the orgs", () => {
     const state = createOrgGroup(emptyOrgGroupsState(), "ACME");
     const next = applyAutomaticOrgGroups(ACME_ORGS, state);
-    assert.deepStrictEqual(next.groups, [{ name: "ACME", collapsed: false, domain: "acme" }]);
+    assert.deepStrictEqual(next.groups, [
+      { name: "ACME", collapsed: false, domain: "acme" },
+    ]);
     assert.strictEqual(next.assignments["u@acme.com"], "ACME");
   });
 });
@@ -777,7 +936,9 @@ suite("orgGroupsUtils org order Test Suite", () => {
     assert.deepStrictEqual(ordered.orgOrder, { A: ["b@x.com", "a@x.com"] });
     const ungrouped = setOrgGroupOrder(ordered, "", ["c@x.com"]);
     assert.deepStrictEqual(ungrouped.orgOrder[""], ["c@x.com"]);
-    assert.deepStrictEqual(setOrgGroupOrder(ungrouped, "A", []).orgOrder, { "": ["c@x.com"] });
+    assert.deepStrictEqual(setOrgGroupOrder(ungrouped, "A", []).orgOrder, {
+      "": ["c@x.com"],
+    });
   });
 
   test("setOrgGroupOrder ignores an unknown group", () => {
@@ -787,24 +948,42 @@ suite("orgGroupsUtils org order Test Suite", () => {
 
   test("assignOrgsToGroup takes the moved orgs out of the order of their old section and applies the new one", () => {
     const state = {
-      ...stateWith([{ name: "A" }, { name: "B" }], { "a@x.com": "A", "b@x.com": "A", "c@x.com": "B" }),
+      ...stateWith([{ name: "A" }, { name: "B" }], {
+        "a@x.com": "A",
+        "b@x.com": "A",
+        "c@x.com": "B",
+      }),
       orgOrder: { A: ["b@x.com", "a@x.com"], B: ["c@x.com"] },
     };
-    const moved = assignOrgsToGroup(state, ["b@x.com"], "B", ["b@x.com", "c@x.com"]);
-    assert.deepStrictEqual(moved.orgOrder, { A: ["a@x.com"], B: ["b@x.com", "c@x.com"] });
+    const moved = assignOrgsToGroup(state, ["b@x.com"], "B", [
+      "b@x.com",
+      "c@x.com",
+    ]);
+    assert.deepStrictEqual(moved.orgOrder, {
+      A: ["a@x.com"],
+      B: ["b@x.com", "c@x.com"],
+    });
     // Without an order the target section keeps its own
     const plain = assignOrgsToGroup(state, ["a@x.com"], "B");
     assert.deepStrictEqual(plain.orgOrder, { A: ["b@x.com"], B: ["c@x.com"] });
   });
 
   test("renaming a group keeps its org order, deleting it drops the order", () => {
-    const state = { ...stateWith([{ name: "A" }]), orgOrder: { A: ["a@x.com"] } };
-    assert.deepStrictEqual(renameOrgGroup(state, "A", "Z").orgOrder, { Z: ["a@x.com"] });
+    const state = {
+      ...stateWith([{ name: "A" }]),
+      orgOrder: { A: ["a@x.com"] },
+    };
+    assert.deepStrictEqual(renameOrgGroup(state, "A", "Z").orgOrder, {
+      Z: ["a@x.com"],
+    });
     assert.deepStrictEqual(deleteOrgGroup(state, "A").orgOrder, {});
   });
 
   test("a forgotten org leaves every custom order", () => {
-    const state = { ...stateWith([{ name: "A" }]), orgOrder: { A: ["a@x.com", "b@x.com"], "": ["c@x.com"] } };
+    const state = {
+      ...stateWith([{ name: "A" }]),
+      orgOrder: { A: ["a@x.com", "b@x.com"], "": ["c@x.com"] },
+    };
     const pruned = pruneOrgGroupAssignments(state, ["A@x.com", "c@x.com"]);
     assert.deepStrictEqual(pruned.orgOrder, { A: ["b@x.com"] });
   });
@@ -812,9 +991,18 @@ suite("orgGroupsUtils org order Test Suite", () => {
 
 suite("orgGroupsUtils project group Test Suite", () => {
   const orgs: SalesforceOrg[] = [
-    { username: "p@acme.com", instanceUrl: "https://mycompany.my.salesforce.com" },
-    { username: "u@acme.com", instanceUrl: "https://mycompany--uat.sandbox.my.salesforce.com" },
-    { username: "o@other.com", instanceUrl: "https://other--dev.sandbox.my.salesforce.com" },
+    {
+      username: "p@acme.com",
+      instanceUrl: "https://mycompany.my.salesforce.com",
+    },
+    {
+      username: "u@acme.com",
+      instanceUrl: "https://mycompany--uat.sandbox.my.salesforce.com",
+    },
+    {
+      username: "o@other.com",
+      instanceUrl: "https://other--dev.sandbox.my.salesforce.com",
+    },
   ];
 
   test("the group that remembers the project's My Domain is the project group, even renamed", () => {
@@ -827,29 +1015,46 @@ suite("orgGroupsUtils project group Test Suite", () => {
   });
 
   test("without a remembered domain, the group holding the most orgs of the project wins", () => {
-    let state = createOrgGroup(createOrgGroup(emptyOrgGroupsState(), "Mine"), "Theirs");
+    let state = createOrgGroup(
+      createOrgGroup(emptyOrgGroupsState(), "Mine"),
+      "Theirs",
+    );
     state = assignOrgsToGroup(state, ["p@acme.com", "u@acme.com"], "Mine");
     state = assignOrgsToGroup(state, ["o@other.com"], "Theirs");
-    assert.strictEqual(findProjectOrgGroup(state, orgs, new Set(["mycompany"])), "Mine");
+    assert.strictEqual(
+      findProjectOrgGroup(state, orgs, new Set(["mycompany"])),
+      "Mine",
+    );
   });
 
   test("no project open, or no org of the project grouped, means no project group", () => {
     const state = applyAutomaticOrgGroups(orgs, emptyOrgGroupsState());
     assert.strictEqual(findProjectOrgGroup(state, orgs, new Set()), null);
-    assert.strictEqual(findProjectOrgGroup(emptyOrgGroupsState(), orgs, new Set(["mycompany"])), null);
+    assert.strictEqual(
+      findProjectOrgGroup(emptyOrgGroupsState(), orgs, new Set(["mycompany"])),
+      null,
+    );
   });
 
   test("dragging the groups records the user's order, and a reset forgets it", () => {
-    const state = createOrgGroup(createOrgGroup(emptyOrgGroupsState(), "A"), "B");
+    const state = createOrgGroup(
+      createOrgGroup(emptyOrgGroupsState(), "A"),
+      "B",
+    );
     assert.strictEqual(state.groupsOrderedByUser, false);
-    assert.strictEqual(reorderOrgGroups(state, ["B", "A"]).groupsOrderedByUser, true);
+    assert.strictEqual(
+      reorderOrgGroups(state, ["B", "A"]).groupsOrderedByUser,
+      true,
+    );
     assert.strictEqual(emptyOrgGroupsState().groupsOrderedByUser, false);
     assert.strictEqual(
-      normalizeOrgGroupsState({ version: 1, groups: [], assignments: {} }).groupsOrderedByUser,
+      normalizeOrgGroupsState({ version: 1, groups: [], assignments: {} })
+        .groupsOrderedByUser,
       false,
     );
     assert.strictEqual(
-      normalizeOrgGroupsState({ ...reorderOrgGroups(state, ["B", "A"]) }).groupsOrderedByUser,
+      normalizeOrgGroupsState({ ...reorderOrgGroups(state, ["B", "A"]) })
+        .groupsOrderedByUser,
       true,
     );
   });
@@ -859,10 +1064,28 @@ suite("orgGroupsUtils project group Test Suite", () => {
     const body = extractFunction(source, "displayedGroupNames");
     const displayedGroupNames = new Function(
       `${body}; return displayedGroupNames;`,
-    )() as (names: string[], projectGroup: string | null, orderedByUser: boolean) => string[];
-    assert.deepStrictEqual(displayedGroupNames(["A", "B", "C"], "C", false), ["C", "A", "B"]);
-    assert.deepStrictEqual(displayedGroupNames(["A", "B", "C"], "C", true), ["A", "B", "C"]);
-    assert.deepStrictEqual(displayedGroupNames(["A", "B"], null, false), ["A", "B"]);
-    assert.deepStrictEqual(displayedGroupNames(["A", "B"], "gone", false), ["A", "B"]);
+    )() as (
+      names: string[],
+      projectGroup: string | null,
+      orderedByUser: boolean,
+    ) => string[];
+    assert.deepStrictEqual(displayedGroupNames(["A", "B", "C"], "C", false), [
+      "C",
+      "A",
+      "B",
+    ]);
+    assert.deepStrictEqual(displayedGroupNames(["A", "B", "C"], "C", true), [
+      "A",
+      "B",
+      "C",
+    ]);
+    assert.deepStrictEqual(displayedGroupNames(["A", "B"], null, false), [
+      "A",
+      "B",
+    ]);
+    assert.deepStrictEqual(displayedGroupNames(["A", "B"], "gone", false), [
+      "A",
+      "B",
+    ]);
   });
 });

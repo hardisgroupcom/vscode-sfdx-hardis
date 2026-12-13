@@ -409,7 +409,10 @@ export function registerShowOrgsManager(commandThis: Commands) {
               return;
             }
             const state = readOrgGroupsState();
-            if (group !== "" && !state.groups.some((groupDef) => groupDef.name === group)) {
+            if (
+              group !== "" &&
+              !state.groups.some((groupDef) => groupDef.name === group)
+            ) {
               // A stale panel must not resurrect a deleted group
               Logger.log("Org group move refused: unknown group");
               return;
@@ -427,7 +430,10 @@ export function registerShowOrgsManager(commandThis: Commands) {
               return;
             }
             const state = readOrgGroupsState();
-            if (group !== "" && !state.groups.some((groupDef) => groupDef.name === group)) {
+            if (
+              group !== "" &&
+              !state.groups.some((groupDef) => groupDef.name === group)
+            ) {
               Logger.log("Org order refused: unknown group");
               return;
             }
@@ -446,7 +452,10 @@ export function registerShowOrgsManager(commandThis: Commands) {
             }
             // Back to what a first opening shows: the automatic groups of the
             // orgs listed now, in the default order. No org is disconnected.
-            const state = applyAutomaticOrgGroups(knownOrgs, emptyOrgGroupsState());
+            const state = applyAutomaticOrgGroups(
+              knownOrgs,
+              emptyOrgGroupsState(),
+            );
             if (await pushGroups(state)) {
               vscode.window.showInformationMessage(t("orgGroupResetAllDone"));
             }

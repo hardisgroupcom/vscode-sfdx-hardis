@@ -387,7 +387,9 @@ export class HardisColors {
       },
     );
     if (orgRes?.result?.records?.length === 1) {
-      return PRODUCTION_EDITIONS.includes(orgRes.result.records[0].OrganizationType)
+      return PRODUCTION_EDITIONS.includes(
+        orgRes.result.records[0].OrganizationType,
+      )
         ? "production"
         : "dev";
     }

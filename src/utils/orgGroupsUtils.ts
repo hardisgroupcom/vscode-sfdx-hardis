@@ -50,7 +50,9 @@ export function readOrgGroupsState(): OrgGroupsState {
   return normalizeOrgGroupsState(CacheManager.getPreference(ORG_GROUPS_PREF));
 }
 
-export async function writeOrgGroupsState(state: OrgGroupsState): Promise<void> {
+export async function writeOrgGroupsState(
+  state: OrgGroupsState,
+): Promise<void> {
   await CacheManager.setPreference(ORG_GROUPS_PREF, state);
 }
 
@@ -86,7 +88,11 @@ export function normalizeOrgGroupsState(raw: unknown): OrgGroupsState {
   const groups: OrgGroupDefinition[] = [];
   const usedDomains = new Set<string>();
   for (const group of (raw as OrgGroupsState).groups) {
-    if (typeof group !== "object" || group === null || typeof group.name !== "string") {
+    if (
+      typeof group !== "object" ||
+      group === null ||
+      typeof group.name !== "string"
+    ) {
       continue;
     }
     const name = group.name.trim();
@@ -98,7 +104,10 @@ export function normalizeOrgGroupsState(raw: unknown): OrgGroupsState {
       continue;
     }
     exactNameByLower.set(lower, name);
-    const definition: OrgGroupDefinition = { name: name, collapsed: group.collapsed === true };
+    const definition: OrgGroupDefinition = {
+      name: name,
+      collapsed: group.collapsed === true,
+    };
     // One group per domain: a second claim on the same key is dropped
     const domain = normalizeDomain(group.domain);
     if (domain && !usedDomains.has(domain)) {
@@ -123,7 +132,9 @@ export function normalizeOrgGroupsState(raw: unknown): OrgGroupsState {
       ]
     : [];
   const assignments: Record<string, string> = {};
-  for (const [username, groupName] of Object.entries((raw as OrgGroupsState).assignments)) {
+  for (const [username, groupName] of Object.entries(
+    (raw as OrgGroupsState).assignments,
+  )) {
     if (typeof groupName !== "string") {
       continue;
     }
@@ -135,9 +146,14 @@ export function normalizeOrgGroupsState(raw: unknown): OrgGroupsState {
   // Added after version 1 shipped: a state without it reads as no custom order
   const orgOrder: Record<string, string[]> = {};
   const rawOrder = (raw as OrgGroupsState).orgOrder;
-  if (typeof rawOrder === "object" && rawOrder !== null && !Array.isArray(rawOrder)) {
+  if (
+    typeof rawOrder === "object" &&
+    rawOrder !== null &&
+    !Array.isArray(rawOrder)
+  ) {
     for (const [groupName, usernames] of Object.entries(rawOrder)) {
-      const exactName = groupName === "" ? "" : exactNameByLower.get(groupName.toLowerCase());
+      const exactName =
+        groupName === "" ? "" : exactNameByLower.get(groupName.toLowerCase());
       if (exactName === undefined || !Array.isArray(usernames)) {
         continue;
       }
@@ -170,7 +186,10 @@ export function normalizeUsername(username: string): string {
   return (username || "").trim().toLowerCase();
 }
 
-export function groupOfUsername(state: OrgGroupsState, username: string): string {
+export function groupOfUsername(
+  state: OrgGroupsState,
+  username: string,
+): string {
   return state.assignments[normalizeUsername(username)] || "";
 }
 
@@ -189,7 +208,10 @@ export function createOrgGroup(
   name: string,
   domain?: string,
 ): OrgGroupsState {
-  const definition: OrgGroupDefinition = { name: name.trim(), collapsed: false };
+  const definition: OrgGroupDefinition = {
+    name: name.trim(),
+    collapsed: false,
+  };
   const normalizedDomain = normalizeDomain(domain);
   if (normalizedDomain) {
     definition.domain = normalizedDomain;
@@ -223,14 +245,16 @@ export function renameOrgGroup(
 
 // The orgs go back to Ungrouped and stay there, and the group's domain is
 // dismissed so the automatic grouping does not build it again at the next load
-export function deleteOrgGroup(state: OrgGroupsState, name: string): OrgGroupsState {
+export function deleteOrgGroup(
+  state: OrgGroupsState,
+  name: string,
+): OrgGroupsState {
   const assignments: Record<string, string> = {};
   const released: string[] = [];
   for (const [username, groupName] of Object.entries(state.assignments)) {
     if (groupName !== name) {
       assignments[username] = groupName;
-    }
-    else {
+    } else {
       released.push(username);
     }
   }
@@ -279,8 +303,7 @@ export function assignOrgsToGroup(
     if (target === "") {
       delete assignments[key];
       kept.add(key);
-    }
-    else {
+    } else {
       assignments[key] = target;
       kept.delete(key);
     }
@@ -288,12 +311,18 @@ export function assignOrgsToGroup(
   // A moved org leaves the custom order of the section it came from
   const orgOrder: Record<string, string[]> = {};
   for (const [groupName, ordered] of Object.entries(state.orgOrder)) {
-    const remaining = groupName === target ? ordered : ordered.filter((key) => !moved.has(key));
+    const remaining =
+      groupName === target ? ordered : ordered.filter((key) => !moved.has(key));
     if (remaining.length > 0) {
       orgOrder[groupName] = remaining;
     }
   }
-  const next = { ...state, assignments: assignments, keptUngrouped: [...kept], orgOrder: orgOrder };
+  const next = {
+    ...state,
+    assignments: assignments,
+    keptUngrouped: [...kept],
+    orgOrder: orgOrder,
+  };
   return order ? setOrgGroupOrder(next, target, order) : next;
 }
 
@@ -308,12 +337,13 @@ export function setOrgGroupOrder(
   if (group !== "" && !state.groups.some((g) => g.name === group)) {
     return state;
   }
-  const ordered = [...new Set(usernames.map(normalizeUsername).filter(Boolean))];
+  const ordered = [
+    ...new Set(usernames.map(normalizeUsername).filter(Boolean)),
+  ];
   const orgOrder = { ...state.orgOrder };
   if (ordered.length > 0) {
     orgOrder[group] = ordered;
-  }
-  else {
+  } else {
     delete orgOrder[group];
   }
   return { ...state, orgOrder: orgOrder };
@@ -335,7 +365,10 @@ export function setOrgGroupCollapsed(
   };
 }
 
-export function reorderOrgGroups(state: OrgGroupsState, orderedNames: string[]): OrgGroupsState {
+export function reorderOrgGroups(
+  state: OrgGroupsState,
+  orderedNames: string[],
+): OrgGroupsState {
   const byName = new Map(state.groups.map((group) => [group.name, group]));
   const reordered: OrgGroupDefinition[] = [];
   for (const name of orderedNames) {
@@ -373,7 +406,9 @@ export function pruneOrgGroupAssignments(
   return {
     ...state,
     assignments: assignments,
-    keptUngrouped: state.keptUngrouped.filter((username) => !removed.has(username)),
+    keptUngrouped: state.keptUngrouped.filter(
+      (username) => !removed.has(username),
+    ),
     orgOrder: orgOrder,
   };
 }
@@ -417,18 +452,24 @@ export function applyAutomaticOrgGroups(
     let target = findGroupForDomain(next, suggestion.domain);
     if (!target) {
       // A group of another project already holds that name: leave the orgs alone
-      if (validateOrgGroupName(suggestion.group, next.groups.map((group) => group.name))) {
+      if (
+        validateOrgGroupName(
+          suggestion.group,
+          next.groups.map((group) => group.name),
+        )
+      ) {
         continue;
       }
       next = createOrgGroup(next, suggestion.group, suggestion.domain);
       target = next.groups[next.groups.length - 1];
-    }
-    else if (!target.domain) {
+    } else if (!target.domain) {
       const adopted = target.name;
       next = {
         ...next,
         groups: next.groups.map((group) =>
-          group.name === adopted ? { ...group, domain: suggestion.domain } : group,
+          group.name === adopted
+            ? { ...group, domain: suggestion.domain }
+            : group,
         ),
       };
     }
@@ -553,8 +594,11 @@ export function orgGroupKeyForOrg(
       : undefined;
     // Depth 1 only: a Dev Hub is never a scratch org, so its key comes from
     // its own host, never from another Dev Hub lookup.
-    const hubKey = devHub && !devHub.isScratch ? keyFromHost(devHub.instanceUrl) : null;
-    return hubKey ? { key: hubKey, reason: "devhub" } : { key: null, reason: null };
+    const hubKey =
+      devHub && !devHub.isScratch ? keyFromHost(devHub.instanceUrl) : null;
+    return hubKey
+      ? { key: hubKey, reason: "devhub" }
+      : { key: null, reason: null };
   }
   const key = keyFromHost(org.instanceUrl);
   return key ? { key: key, reason: "mydomain" } : { key: null, reason: null };
@@ -580,6 +624,8 @@ function findGroupForDomain(
 ): OrgGroupDefinition | undefined {
   return (
     state.groups.find((group) => group.domain === domain) ||
-    state.groups.find((group) => !group.domain && group.name.toLowerCase() === domain)
+    state.groups.find(
+      (group) => !group.domain && group.name.toLowerCase() === domain,
+    )
   );
 }

@@ -65,7 +65,10 @@ suite("Orgs Manager performance Test Suite", () => {
   const orgs = manyOrgs();
   const project = projectContextOf([
     { branch: "main", instanceUrl: "https://customer7.my.salesforce.com" },
-    { branch: "uat", instanceUrl: "https://customer7--sb7.sandbox.my.salesforce.com" },
+    {
+      branch: "uat",
+      instanceUrl: "https://customer7--sb7.sandbox.my.salesforce.com",
+    },
   ]);
 
   test(`groups, decorates and colors ${ORG_COUNT} orgs quickly`, () => {
@@ -73,7 +76,11 @@ suite("Orgs Manager performance Test Suite", () => {
     const groupingMs = timeIt(() => {
       state = applyAutomaticOrgGroups(orgs, emptyOrgGroupsState());
     });
-    assert.strictEqual(state.groups.length, CUSTOMERS, "one automatic group per customer");
+    assert.strictEqual(
+      state.groups.length,
+      CUSTOMERS,
+      "one automatic group per customer",
+    );
     const rowsMs = timeIt(() =>
       decorateOrgsWithGroups(orgs, state).map((org) =>
         orgColorKindOf(
@@ -88,10 +95,15 @@ suite("Orgs Manager performance Test Suite", () => {
     const projectGroupMs = timeIt(() =>
       findProjectOrgGroup(state, orgs, project.projectDomains),
     );
-    const normalizeMs = timeIt(() => normalizeOrgGroupsState(JSON.parse(JSON.stringify(state))));
+    const normalizeMs = timeIt(() =>
+      normalizeOrgGroupsState(JSON.parse(JSON.stringify(state))),
+    );
     assert.ok(groupingMs < 100, `automatic grouping took ${groupingMs}ms`);
     assert.ok(rowsMs < 50, `group and color of each row took ${rowsMs}ms`);
-    assert.ok(projectGroupMs < 50, `project group lookup took ${projectGroupMs}ms`);
+    assert.ok(
+      projectGroupMs < 50,
+      `project group lookup took ${projectGroupMs}ms`,
+    );
     assert.ok(normalizeMs < 50, `state normalization took ${normalizeMs}ms`);
   });
 
@@ -113,10 +125,14 @@ suite("Orgs Manager performance Test Suite", () => {
     const reconcileSelection = lwcFunction("reconcileSelection");
     const rows = orgs.map((org) => ({ ...org, groupName: "" }));
     const keys = rows.map((row) => row.username);
-    const order = [...keys].reverse().map((key) => (key as string).toLowerCase());
+    const order = [...keys]
+      .reverse()
+      .map((key) => (key as string).toLowerCase());
     const sortMs = timeIt(() => sortOrgsByImportance(rows));
     const customOrderMs = timeIt(() => applyCustomOrder(rows, order));
-    const dropMs = timeIt(() => reorderedRowKeys(keys, keys.slice(0, 20), keys[150], true));
+    const dropMs = timeIt(() =>
+      reorderedRowKeys(keys, keys.slice(0, 20), keys[150], true),
+    );
     const selectionMs = timeIt(() =>
       reconcileSelection({ "": keys.slice(0, 50) }, rows),
     );

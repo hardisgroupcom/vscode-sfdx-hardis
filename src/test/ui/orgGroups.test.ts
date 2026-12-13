@@ -4,10 +4,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { t } from "../../i18n/i18n";
 import { CacheManager } from "../../utils/cache-manager";
-import {
-  ORG_GROUPS_PREF,
-  OrgGroupsState,
-} from "../../utils/orgGroupsUtils";
+import { ORG_GROUPS_PREF, OrgGroupsState } from "../../utils/orgGroupsUtils";
 import { listAllOrgs } from "../../utils/orgUtils";
 import {
   activateExtension,
@@ -53,7 +50,8 @@ suite("Orgs Manager org groups UI tests", function () {
     // set, are joined by the command deduplication and would serve the single
     // org of the ordinary profile: drain them until the docs universe answers
     await waitFor(
-      async () => ((await listAllOrgs(false, false, true)).length > 3 ? true : null),
+      async () =>
+        (await listAllOrgs(false, false, true)).length > 3 ? true : null,
       30000,
       "the docs org universe to be served",
     );
@@ -135,7 +133,9 @@ suite("Orgs Manager org groups UI tests", function () {
       { type: "moveOrgsToGroup", data: { usernames: usernames, group: group } },
       `the orgs to be moved to "${group}"`,
       (groups) =>
-        usernames.every((username) => (groups.assignments[username] || "") === group),
+        usernames.every(
+          (username) => (groups.assignments[username] || "") === group,
+        ),
     );
 
   test("opening the panel groups the orgs of one My Domain automatically", async function () {
@@ -144,7 +144,11 @@ suite("Orgs Manager org groups UI tests", function () {
       assert.strictEqual(groupOfRow(state, username), "mycompany", username);
     }
     const uat = state.orgs.find((org: any) => org.username === UAT);
-    assert.strictEqual(uat.instanceHost, "mycompany--uat", "the host is shown without its Salesforce suffix");
+    assert.strictEqual(
+      uat.instanceHost,
+      "mycompany--uat",
+      "the host is shown without its Salesforce suffix",
+    );
     const stored = storedState();
     assert.deepStrictEqual(stored?.groups, [
       { name: "mycompany", collapsed: false, domain: "mycompany" },
@@ -167,7 +171,11 @@ suite("Orgs Manager org groups UI tests", function () {
       "a group change must never call the sf CLI",
     );
     const reopened = await openGrouped();
-    assert.strictEqual(groupOfRow(reopened, UAT), "Mine", "the automatic grouping leaves a moved org alone");
+    assert.strictEqual(
+      groupOfRow(reopened, UAT),
+      "Mine",
+      "the automatic grouping leaves a moved org alone",
+    );
     assert.strictEqual(groupOfRow(reopened, PREPROD), "mycompany");
   });
 
@@ -182,7 +190,10 @@ suite("Orgs Manager org groups UI tests", function () {
   test("a renamed group keeps its orgs and is not built again under its old name", async function () {
     await openGrouped();
     await groupRoundTrip(
-      { type: "renameOrgGroup", data: { name: "mycompany", newName: "MyCompany CRM" } },
+      {
+        type: "renameOrgGroup",
+        data: { name: "mycompany", newName: "MyCompany CRM" },
+      },
       "the group to be renamed",
       (groups) =>
         groups.groups.some((group) => group.name === "MyCompany CRM") &&
@@ -213,11 +224,20 @@ suite("Orgs Manager org groups UI tests", function () {
     assert.deepStrictEqual(storedState()?.assignments, {});
     assert.strictEqual(panel.getInitializationData().orgs.length, orgCount);
     const logouts = readMockLog().filter(
-      (entry: any) => entry.args && entry.args[0] === "org" && entry.args[1] === "logout",
+      (entry: any) =>
+        entry.args && entry.args[0] === "org" && entry.args[1] === "logout",
     );
-    assert.strictEqual(logouts.length, 0, "deleting a group must never log an org out");
+    assert.strictEqual(
+      logouts.length,
+      0,
+      "deleting a group must never log an org out",
+    );
     const reopened = await openGrouped();
-    assert.deepStrictEqual(storedState()?.groups, [], "a deleted group is not built again");
+    assert.deepStrictEqual(
+      storedState()?.groups,
+      [],
+      "a deleted group is not built again",
+    );
     assert.strictEqual(groupOfRow(reopened, PRODUCTION), "");
   });
 
@@ -262,19 +282,30 @@ suite("Orgs Manager org groups UI tests", function () {
       data: { name: "MYCOMPANY" },
     });
     await new Promise((resolve) => setTimeout(resolve, 1000));
-    assert.strictEqual(JSON.stringify(storedState()), before, "the state is unchanged");
+    assert.strictEqual(
+      JSON.stringify(storedState()),
+      before,
+      "the state is unchanged",
+    );
   });
 
   test("an org dragged inside its group keeps its place, and the reset brings the default order back", async function () {
     await openGrouped();
     const order = [UAT, PRODUCTION, PREPROD, SCRATCH];
     await groupRoundTrip(
-      { type: "setOrgGroupOrder", data: { group: "mycompany", usernames: order } },
+      {
+        type: "setOrgGroupOrder",
+        data: { group: "mycompany", usernames: order },
+      },
       "the custom order to be saved",
       (groups) => (groups.orgOrder?.mycompany || []).length === 4,
     );
     const reopened = await openGrouped();
-    assert.deepStrictEqual(reopened.orgGroups.orgOrder.mycompany, order, "the order survives a reopen");
+    assert.deepStrictEqual(
+      reopened.orgGroups.orgOrder.mycompany,
+      order,
+      "the order survives a reopen",
+    );
     await groupRoundTrip(
       { type: "setOrgGroupOrder", data: { group: "mycompany", usernames: [] } },
       "the custom order to be reset",
@@ -303,7 +334,10 @@ suite("Orgs Manager org groups UI tests", function () {
     await createGroup("Mine");
     await moveOrgs([UAT], "Mine");
     await groupRoundTrip(
-      { type: "renameOrgGroup", data: { name: "mycompany", newName: "Renamed" } },
+      {
+        type: "renameOrgGroup",
+        data: { name: "mycompany", newName: "Renamed" },
+      },
       "the group to be renamed",
       (groups) => groups.groups.some((group) => group.name === "Renamed"),
     );
@@ -315,7 +349,8 @@ suite("Orgs Manager org groups UI tests", function () {
       await groupRoundTrip(
         { type: "resetOrgGroups", data: {} },
         "the groups to be reset",
-        (groups) => groups.groups.length === 1 && groups.groups[0].name === "mycompany",
+        (groups) =>
+          groups.groups.length === 1 && groups.groups[0].name === "mycompany",
       );
     } finally {
       (vscode.window as any).showWarningMessage = original;
@@ -326,7 +361,11 @@ suite("Orgs Manager org groups UI tests", function () {
     }
     assert.deepStrictEqual(stored?.keptUngrouped, []);
     assert.deepStrictEqual(stored?.orgOrder, {});
-    assert.strictEqual(readMockLog().length, logBefore, "a reset must never call the sf CLI, a logout least of all");
+    assert.strictEqual(
+      readMockLog().length,
+      logBefore,
+      "a reset must never call the sf CLI, a logout least of all",
+    );
   });
 
   test("the collapse state survives a close and reopen", async function () {
@@ -376,7 +415,9 @@ suite("Orgs Manager project context UI tests", function () {
     for (const skipConnectionStatus of [true, false]) {
       await waitFor(
         async () =>
-          (await listAllOrgs(false, false, skipConnectionStatus)).length > 10 ? true : null,
+          (await listAllOrgs(false, false, skipConnectionStatus)).length > 10
+            ? true
+            : null,
         30000,
         "the docs org universe with the second customer to be served",
       );
@@ -387,7 +428,10 @@ suite("Orgs Manager project context UI tests", function () {
     delete process.env.SF_MOCK_PROFILE;
     delete process.env.SF_MOCK_EXTRA_PROJECT;
     if (branchConfigFile) {
-      fs.rmSync(path.dirname(branchConfigFile), { recursive: true, force: true });
+      fs.rmSync(path.dirname(branchConfigFile), {
+        recursive: true,
+        force: true,
+      });
     }
     await CacheManager.setPreference(ORG_GROUPS_PREF, undefined);
     panelManager?.disposePanel(LWC_ID);
@@ -404,7 +448,9 @@ suite("Orgs Manager project context UI tests", function () {
       "the orgs of both customers",
       (state) =>
         Array.isArray(state.orgs) &&
-        state.orgs.some((org: any) => org.username === "admin@acme-corp.com.dev"),
+        state.orgs.some(
+          (org: any) => org.username === "admin@acme-corp.com.dev",
+        ),
     );
   }
 
@@ -419,20 +465,40 @@ suite("Orgs Manager project context UI tests", function () {
     assert.strictEqual(row(state, PRODUCTION).colorKind, "production");
     const uat = row(state, UAT);
     assert.strictEqual(uat.colorKind, "major", "a branch config deploys to it");
-    assert.strictEqual(uat.typeLabel, t("orgTypeSandbox"), "a major org keeps the word of its type");
-    assert.strictEqual(uat.typeTooltip, t("orgTypeMajorTooltip", { branch: "uat" }));
-    assert.strictEqual(row(state, PREPROD).colorKind, "sandbox", "a sandbox of the project");
+    assert.strictEqual(
+      uat.typeLabel,
+      t("orgTypeSandbox"),
+      "a major org keeps the word of its type",
+    );
+    assert.strictEqual(
+      uat.typeTooltip,
+      t("orgTypeMajorTooltip", { branch: "uat" }),
+    );
+    assert.strictEqual(
+      row(state, PREPROD).colorKind,
+      "sandbox",
+      "a sandbox of the project",
+    );
     assert.strictEqual(row(state, SCRATCH).colorKind, "scratch");
     const acmeDev = row(state, "admin@acme-corp.com.dev");
-    assert.strictEqual(acmeDev.colorKind, "unknownSandbox", "a sandbox of another customer");
+    assert.strictEqual(
+      acmeDev.colorKind,
+      "unknownSandbox",
+      "a sandbox of another customer",
+    );
     assert.strictEqual(acmeDev.typeTooltip, t("orgTypeUnknownSandboxTooltip"));
-    assert.strictEqual(row(state, "admin@acme-corp.com").colorKind, "production");
+    assert.strictEqual(
+      row(state, "admin@acme-corp.com").colorKind,
+      "production",
+    );
   });
 
   test("the group of the opened project is named to the panel, the other one is not", async function () {
     const state = await openLoaded();
     assert.strictEqual(state.projectGroup, "mycompany");
-    const groups = (state.orgGroups.groups || []).map((group: any) => group.name);
+    const groups = (state.orgGroups.groups || []).map(
+      (group: any) => group.name,
+    );
     assert.ok(groups.includes("acme"), "the second customer has its own group");
     assert.strictEqual(state.orgGroups.groupsOrderedByUser, false);
   });
@@ -442,8 +508,10 @@ suite("Orgs Manager project context UI tests", function () {
     // the work of the extension around it (groups, Type kinds, project group)
     let start = Date.now();
     panel = await openFreshPanel(panelManager, LWC_ID, SHOW_COMMAND);
-    await waitForPanelLoaded(panel, "the first rows", (state) =>
-      Array.isArray(state.orgs) && state.orgs.length > 10,
+    await waitForPanelLoaded(
+      panel,
+      "the first rows",
+      (state) => Array.isArray(state.orgs) && state.orgs.length > 10,
     );
     const firstRowsMs = Date.now() - start;
     start = Date.now();
@@ -453,8 +521,9 @@ suite("Orgs Manager project context UI tests", function () {
     });
     await waitFor(
       () =>
-        panel.getInitializationData().orgGroups?.assignments?.["admin@acme-corp.com.dev"] ===
-        "mycompany"
+        panel.getInitializationData().orgGroups?.assignments?.[
+          "admin@acme-corp.com.dev"
+        ] === "mycompany"
           ? true
           : null,
       8000,
@@ -464,7 +533,10 @@ suite("Orgs Manager project context UI tests", function () {
     console.log(
       `    panel first rows ${firstRowsMs}ms, group move ${moveMs}ms`,
     );
-    assert.ok(firstRowsMs < 2000, `the panel took ${firstRowsMs}ms to show its rows`);
+    assert.ok(
+      firstRowsMs < 2000,
+      `the panel took ${firstRowsMs}ms to show its rows`,
+    );
     assert.ok(moveMs < 1000, `a group move took ${moveMs}ms`);
   });
 });

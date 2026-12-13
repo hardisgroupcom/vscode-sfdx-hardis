@@ -547,7 +547,10 @@ export default class OrgManager extends SharedMixin(LightningElement) {
         break;
       case "orgGroupsUpdated": {
         this.acceptOrgGroups(data && data.orgGroups);
-        if (data && Object.prototype.hasOwnProperty.call(data, "projectGroup")) {
+        if (
+          data &&
+          Object.prototype.hasOwnProperty.call(data, "projectGroup")
+        ) {
           this.projectGroup = data.projectGroup || null;
         }
         this.restampRowGroups();

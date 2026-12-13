@@ -267,9 +267,27 @@ function acmeOrgs() {
     isScratch: false,
   });
   return [
-    org("admin@acme-corp.com", "ACME_PROD", "https://acme.my.salesforce.com", false, "00D8d000004AcMeEAK"),
-    org("admin@acme-corp.com.uat", "ACME_UAT", "https://acme--uat.sandbox.my.salesforce.com", true, "00D8d000004AcUaEAK"),
-    org("admin@acme-corp.com.dev", "ACME_DEV", "https://acme--dev.sandbox.my.salesforce.com", true, "00D8d000004AcDvEAK"),
+    org(
+      "admin@acme-corp.com",
+      "ACME_PROD",
+      "https://acme.my.salesforce.com",
+      false,
+      "00D8d000004AcMeEAK",
+    ),
+    org(
+      "admin@acme-corp.com.uat",
+      "ACME_UAT",
+      "https://acme--uat.sandbox.my.salesforce.com",
+      true,
+      "00D8d000004AcUaEAK",
+    ),
+    org(
+      "admin@acme-corp.com.dev",
+      "ACME_DEV",
+      "https://acme--dev.sandbox.my.salesforce.com",
+      true,
+      "00D8d000004AcDvEAK",
+    ),
   ];
 }
 
