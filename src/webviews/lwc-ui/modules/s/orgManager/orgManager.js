@@ -118,7 +118,6 @@ function reorderedGroupNames(names, dragged, target) {
   return without;
 }
 
-
 export default class OrgManager extends SharedMixin(LightningElement) {
   @track orgs = [];
   @track columns = [];
@@ -496,8 +495,7 @@ export default class OrgManager extends SharedMixin(LightningElement) {
 
   // Keeps the group state and seeds the collapse map from the stored flags
   acceptOrgGroups(state) {
-    const groups =
-      state && Array.isArray(state.groups) ? state.groups : [];
+    const groups = state && Array.isArray(state.groups) ? state.groups : [];
     this.orgGroups = {
       version: 1,
       groups: groups,
@@ -526,7 +524,9 @@ export default class OrgManager extends SharedMixin(LightningElement) {
   }
 
   withMoveAction(rowActions, canMove) {
-    const actions = rowActions.filter((action) => action.name !== "moveToGroup");
+    const actions = rowActions.filter(
+      (action) => action.name !== "moveToGroup",
+    );
     if (!canMove) {
       return actions;
     }
@@ -675,8 +675,12 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     if (this.draggedUsername) {
       // An org dropped on its own section goes nowhere: no highlight there
       const target = event.currentTarget.dataset.group || "";
-      const row = (this.orgs || []).find((org) => org.username === this.draggedUsername);
-      this.setDropTarget(row && (row.groupName || "") === target ? null : target);
+      const row = (this.orgs || []).find(
+        (org) => org.username === this.draggedUsername,
+      );
+      this.setDropTarget(
+        row && (row.groupName || "") === target ? null : target,
+      );
     }
   }
 
@@ -715,7 +719,9 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     }
     // Optimistic local reorder for snappiness; the extension persists and
     // pushes the confirmed state right after
-    const byName = new Map(this.orgGroups.groups.map((group) => [group.name, group]));
+    const byName = new Map(
+      this.orgGroups.groups.map((group) => [group.name, group]),
+    );
     this.orgGroups = {
       ...this.orgGroups,
       groups: names.map((name) => byName.get(name)).filter(Boolean),
@@ -864,7 +870,10 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     const name = (modal.nameValue || "").trim();
     window.sendMessageToVSCode(
       modal.currentName
-        ? { type: "renameOrgGroup", data: { name: modal.currentName, newName: name } }
+        ? {
+            type: "renameOrgGroup",
+            data: { name: modal.currentName, newName: name },
+          }
         : { type: "createOrgGroup", data: { name: name } },
     );
     this.groupModal = null;

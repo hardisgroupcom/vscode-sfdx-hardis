@@ -116,7 +116,9 @@ export default class HardisDatatable extends LightningDatatable {
       typeof event.composedPath === "function" ? event.composedPath() : [];
     const handle = path.find(
       (node) =>
-        node && node.classList && node.classList.contains("hardis-row-drag-handle"),
+        node &&
+        node.classList &&
+        node.classList.contains("hardis-row-drag-handle"),
     );
     if (!handle) {
       return;
@@ -131,7 +133,9 @@ export default class HardisDatatable extends LightningDatatable {
     if (row) {
       event.dataTransfer.setDragImage(row, 16, 16);
     }
-    this.dispatchEvent(new CustomEvent("rowdragstart", { detail: { key: key } }));
+    this.dispatchEvent(
+      new CustomEvent("rowdragstart", { detail: { key: key } }),
+    );
   }
 
   // The first TD/TH node found on the event path, else null
