@@ -175,7 +175,8 @@ export async function listMajorOrgInstanceUrls(): Promise<
       ["config/branches/.sfdx-hardis.*.yml", ".sfdx-hardis.*.yml"],
       { cwd: workspaceRoot, dot: true },
     );
-    const majorOrgs: { branch: string; instanceUrl: string; level: number }[] = [];
+    const majorOrgs: { branch: string; instanceUrl: string; level: number }[] =
+      [];
     const branchNames = branchNamesOfConfigFiles(configFiles);
     for (const configFile of configFiles.sort()) {
       const branch = /\.sfdx-hardis\.(.*)\.yml$/i.exec(configFile)?.[1];

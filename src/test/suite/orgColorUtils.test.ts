@@ -248,12 +248,12 @@ suite("orgColorUtils org kind Test Suite", () => {
     {
       branch: "uat",
       instanceUrl: "https://mycompany--uat.sandbox.my.salesforce.com/",
-    level: 70,
+      level: 70,
     },
     {
       branch: "integration",
       instanceUrl: "https://flow-1-dev-ed.scratch.my.salesforce.com",
-    level: 50,
+      level: 50,
     },
     {
       branch: "demo",
