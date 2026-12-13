@@ -1521,15 +1521,17 @@ suite("Documentation screenshots", function () {
   });
 
   // The org groups of the Orgs Manager: the automatic group of the mycompany
-  // My Domain renamed "MyCompany CRM", a group made by hand, and Ungrouped. The
-  // groups are seeded in globalState, then removed so every other orgs-manager
-  // capture shows the automatic grouping alone.
+  // My Domain renamed "MyCompany CRM", a group made by hand, the second customer
+  // folded, and Ungrouped. The groups are seeded in globalState, then removed so
+  // every other orgs-manager capture shows the automatic grouping alone.
   test("orgs manager: org groups", async function () {
     await CacheManager.setPreference("orgGroups", {
       version: 1,
       groups: [
         { name: "MyCompany CRM", collapsed: false, domain: "mycompany" },
         { name: "Integrations", collapsed: false },
+        // The second customer, folded: the Ungrouped section stays in sight
+        { name: "acme", collapsed: true, domain: "acme" },
       ],
       assignments: {
         "deploy.user@mycompany.com": "MyCompany CRM",
@@ -1537,6 +1539,9 @@ suite("Documentation screenshots", function () {
         "deploy.user@mycompany.com.uat": "MyCompany CRM",
         "deploy.user@mycompany.com.integ": "MyCompany CRM",
         "integration.bot@mycompany.com": "Integrations",
+        "admin@acme-corp.com": "acme",
+        "admin@acme-corp.com.uat": "acme",
+        "admin@acme-corp.com.dev": "acme",
       },
     });
     try {
