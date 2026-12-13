@@ -40,6 +40,48 @@ After any change to the repo (new feature, bug fix, UI change, command added, et
 - Only add a new bullet when the change is genuinely separate from anything already listed (different feature, unrelated bug fix, etc.).
 - When merging, preserve any sub-bullets that still describe distinct user-visible aspects; drop sub-bullets that have become redundant with the parent summary.
 
+### Organize the Unreleased section by theme
+The Unreleased section is read as a whole at release time: adding a bullet means leaving the whole section organized, not appending a line.
+
+- **Order the bullets by theme**, in this order. A bullet that fits two themes goes under the first one.
+
+  | # | Theme                 | What goes there                                                                                                                                          |
+  |---|--------------------------|---------------------------------------------------------------------------------------------------------------------------------------|
+  | 0 | Headlines             | The one to three major features of the coming release, in bold: `- **Org groups** in the Orgs Manager: <what the user gets>`                             |
+  | 1 | CI/CD pipeline        | DevOps Pipeline, Pull Requests window, Pipeline Settings, deployment actions, Replacement Rules, Backpromote, Org Initialization, DORA, scratch org pool |
+  | 2 | Orgs                  | Orgs Manager, window org coloring, Org Monitoring panel, installed packages                                                                              |
+  | 3 | Workbenches           | Metadata Retriever, Data Workbench, Documentation Workbench, Files Workbench, metadata dependencies, package.xml editor                                  |
+  | 4 | Commands and menus    | Welcome page, sidebar menus, custom commands, the command execution panel                                                                                |
+  | 5 | Setup and connections | Setup and Dependencies panel, extension settings, git provider and ticketing connections (`Azure DevOps:`, `GitHub:`...)                                 |
+  | 6 | Others                | README and Marketplace page, look and feel across panels, security fixes                                                                                 |
+
+- **12 or fewer top-level bullets** (headlines left out): the themes are only an order. Never write a theme name: the section stays a flat list.
+- **More than 12**: put the section under `### <Theme>` headers, with the names of the table (`### CI/CD pipeline`, `### Orgs`, `### Workbenches`, `### Commands and menus`, `### Setup and connections`, `### Others`). Do it in the edit that crosses the limit, without being asked.
+- The headlines stay first, right under `## Unreleased`, with no header of their own. A theme with no bullet gets no header. Under each header, the merging rules above still apply: one bullet per feature or panel.
+- Once the section has theme headers, it keeps them until the release, even if merging bullets brings it back under the limit.
+- Never reorganize a released version section: it keeps the shape it had when it was released.
+
+Example of a big Unreleased section:
+```
+## Unreleased
+
+- **Org groups** in the Orgs Manager: your orgs grouped by project, groups you can rename, reorder and fill by drag and drop
+
+### CI/CD pipeline
+
+- Pipeline Settings:
+  - The Deployment tab has a switch to skip the metadata deployment when a Pull Request changes no metadata
+- Replacement Rules panel: the Preview tab writes the fixes that are the same for every org
+
+### Workbenches
+
+- Metadata Retriever: Recent Changes shows as Deleted the components created then deleted before source tracking synced
+
+### Others
+
+- Security: bump dompurify and ws to fix security advisories
+```
+
 ### Style rules
 - **Concise** — one short sentence per bullet.
 - **Use sub-bullets for multi-aspect features** — when a single feature has multiple distinct user-visible aspects (e.g. new UI control + new behavior + bug fix), write a short parent bullet describing the feature and indent sub-bullets (two spaces) for each aspect. NEVER pack several aspects into one long run-on sentence under a single bullet.

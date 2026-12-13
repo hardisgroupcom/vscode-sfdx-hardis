@@ -2,13 +2,14 @@
 
 ## Unreleased
 
-- Orgs Manager: your orgs are grouped by project automatically (sandboxes with their production, scratch orgs with their Dev Hub), and you can rename, reorder or delete the groups, create your own, drag orgs between them or to another place in their group, and reset the order of a group or all your group changes
-- Orgs Manager: the Type column shows each org in the color of the window coloring, and the group of the opened project is tagged, listed first and ordered like the pipeline (production, then preprod, uat, integration...). Scratch orgs are now teal, and a sandbox outside the opened project is grey
 - Replacement Rules panel: the Preview tab has a button to write the fixes that are the same for every org in your local files, and commit them if you want
-- Metadata Retriever: Recent Changes shows as Deleted the components created and then deleted before source tracking synced, instead of Created
 - Pipeline Settings:
   - The Deployment tab has a switch, on by default, to skip the metadata deployment when a Pull Request changes no metadata: turn it off to always deploy
   - The Danger Zone tab links to a page that explains why and when to use each of its settings, and lets you set the Pull Request comments, deployment actions and split deployment jobs switches
+- Orgs Manager:
+  - Your orgs are grouped by project automatically (sandboxes with their production, scratch orgs with their Dev Hub), and you can rename, reorder or delete the groups, create your own, drag orgs between them or to another place in their group, and reset the order of a group or all your group changes
+  - The Type column shows each org in the color of the window coloring, and the group of the opened project is tagged, listed first and ordered like the pipeline (production, then preprod, uat, integration...). Scratch orgs are now teal, and a sandbox outside the opened project is grey
+- Metadata Retriever: Recent Changes shows as Deleted the components created and then deleted before source tracking synced, instead of Created
 - New README and Marketplace description: the productivity workbenches and the CI/CD pipeline side by side, the free course and its badges, and Cloudity services
 - Security: bump dompurify, ws, cross-spawn, glob and minimatch to fix security advisories
 
