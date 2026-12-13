@@ -107,7 +107,9 @@ export async function listAllOrgs(
     } else if (
       !org.instanceUrl.includes("dev-ed") &&
       !org.instanceUrl.includes("test") &&
-      !org.instanceUrl.includes("sandbox")
+      !org.instanceUrl.includes("sandbox") &&
+      // Developer Edition, Trailhead playground and demo org hosts
+      !/\.(develop|trailblaze|demo)\.my\.salesforce\.com/i.test(org.instanceUrl)
     ) {
       orgType = "production";
     }

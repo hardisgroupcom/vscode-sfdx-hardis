@@ -1,5 +1,5 @@
 import { CacheManager } from "./cache-manager";
-import { shortenOrgHost } from "./orgColorUtils";
+import { myDomainKeyOfUrl } from "./orgColorUtils";
 import { SalesforceOrg } from "./orgUtils";
 
 // Org groups: named, user-level groups of authenticated orgs shown as sections
@@ -33,6 +33,9 @@ export type OrgGroupsState = {
   // Ungrouped) -> lowercased usernames. A section with no entry, and the orgs
   // missing from its entry, keep the default order of the panel.
   orgOrder: Record<string, string[]>;
+  // The user dragged the groups into their own order: the group of the opened
+  // project is no longer moved to the top
+  groupsOrderedByUser: boolean;
 };
 
 export type OrgGroupSuggestion = {
@@ -59,6 +62,7 @@ export function emptyOrgGroupsState(): OrgGroupsState {
     dismissedDomains: [],
     keptUngrouped: [],
     orgOrder: {},
+    groupsOrderedByUser: false,
   };
 }
 
@@ -158,6 +162,7 @@ export function normalizeOrgGroupsState(raw: unknown): OrgGroupsState {
     // An org cannot be both in a group and kept ungrouped: the group wins
     keptUngrouped: keptUngrouped.filter((username) => !assignments[username]),
     orgOrder: orgOrder,
+    groupsOrderedByUser: (raw as OrgGroupsState).groupsOrderedByUser === true,
   };
 }
 
@@ -346,7 +351,7 @@ export function reorderOrgGroups(state: OrgGroupsState, orderedNames: string[]):
       reordered.push(group);
     }
   }
-  return { ...state, groups: reordered };
+  return { ...state, groups: reordered, groupsOrderedByUser: true };
 }
 
 export function pruneOrgGroupAssignments(
@@ -484,6 +489,53 @@ export function suggestOrgGroups(
   return suggestions;
 }
 
+// The group of the opened sfdx-hardis project: the one that remembers one of
+// its My Domains (it survives a rename), else the group holding the most orgs
+// of these My Domains. Null when no project is open or none of its orgs is grouped.
+export function findProjectOrgGroup(
+  state: OrgGroupsState,
+  orgs: SalesforceOrg[],
+  projectDomains: Set<string>,
+): string | null {
+  if (projectDomains.size === 0) {
+    return null;
+  }
+  const byDomain = state.groups.find(
+    (group) => group.domain && projectDomains.has(group.domain),
+  );
+  if (byDomain) {
+    return byDomain.name;
+  }
+  const orgsByUsername = new Map<string, SalesforceOrg>();
+  for (const org of orgs) {
+    if (org.username) {
+      orgsByUsername.set(normalizeUsername(org.username), org);
+    }
+  }
+  const counts = new Map<string, number>();
+  for (const org of orgs) {
+    const group = org.username ? groupOfUsername(state, org.username) : "";
+    if (!group) {
+      continue;
+    }
+    const { key } = orgGroupKeyForOrg(org, orgsByUsername);
+    if (key && projectDomains.has(key)) {
+      counts.set(group, (counts.get(group) || 0) + 1);
+    }
+  }
+  let best: string | null = null;
+  let bestCount = 0;
+  // Ties go to the group listed first
+  for (const group of state.groups) {
+    const count = counts.get(group.name) || 0;
+    if (count > bestCount) {
+      best = group.name;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
 // What group would this org naturally belong to? Sandboxes share their
 // production's My Domain prefix; scratch orgs inherit their Dev Hub's key
 // (their own host is generated and names nothing); hosts that name a
@@ -508,33 +560,11 @@ export function orgGroupKeyForOrg(
   return key ? { key: key, reason: "mydomain" } : { key: null, reason: null };
 }
 
-// Hosts that name a Salesforce instance, not a customer (eu11, cs42, ap5...)
-const LEGACY_INSTANCE_HOST_REGEX =
-  /^(cs|na|eu|ap|um|usa|jp|in|ca|au|uk|de|sg|br|il|gs|r)\d+$/;
-
+// The My Domain of an org host, as a group key. A key too long to be a group
+// name is skipped rather than cut: a cut key would bucket two different My
+// Domains together under the same prefix
 function keyFromHost(instanceUrl: string | undefined): string | null {
-  const host = shortenOrgHost(instanceUrl || "");
-  if (!host || host === "login" || host === "test" || host === "www") {
-    return null;
-  }
-  let key = host;
-  const doubleDashIndex = key.indexOf("--");
-  if (doubleDashIndex > 0) {
-    // Sandbox: the part before the first "--" is the production's My Domain
-    key = key.slice(0, doubleDashIndex);
-  }
-  else if (key.endsWith("-dev-ed")) {
-    key = key.slice(0, -"-dev-ed".length);
-    if (/^orgfarm-[0-9a-f]+$/.test(key)) {
-      // A signup org with no custom My Domain names nothing
-      return null;
-    }
-  }
-  if (LEGACY_INSTANCE_HOST_REGEX.test(key)) {
-    return null;
-  }
-  // A key too long to be a group name is skipped rather than cut: a cut key
-  // would bucket two different My Domains together under the same prefix
+  const key = myDomainKeyOfUrl(instanceUrl);
   return key && key.length <= ORG_GROUP_NAME_MAX_LENGTH ? key : null;
 }
 

@@ -6,6 +6,7 @@ import {
   decorateOrgsWithGroups,
   deleteOrgGroup,
   emptyOrgGroupsState,
+  findProjectOrgGroup,
   groupOfUsername,
   normalizeOrgGroupsState,
   orgGroupKeyForOrg,
@@ -32,6 +33,7 @@ function stateWith(
     dismissedDomains: [],
     keptUngrouped: [],
     orgOrder: {},
+    groupsOrderedByUser: false,
   };
 }
 
@@ -805,5 +807,62 @@ suite("orgGroupsUtils org order Test Suite", () => {
     const state = { ...stateWith([{ name: "A" }]), orgOrder: { A: ["a@x.com", "b@x.com"], "": ["c@x.com"] } };
     const pruned = pruneOrgGroupAssignments(state, ["A@x.com", "c@x.com"]);
     assert.deepStrictEqual(pruned.orgOrder, { A: ["b@x.com"] });
+  });
+});
+
+suite("orgGroupsUtils project group Test Suite", () => {
+  const orgs: SalesforceOrg[] = [
+    { username: "p@acme.com", instanceUrl: "https://mycompany.my.salesforce.com" },
+    { username: "u@acme.com", instanceUrl: "https://mycompany--uat.sandbox.my.salesforce.com" },
+    { username: "o@other.com", instanceUrl: "https://other--dev.sandbox.my.salesforce.com" },
+  ];
+
+  test("the group that remembers the project's My Domain is the project group, even renamed", () => {
+    let state = applyAutomaticOrgGroups(orgs, emptyOrgGroupsState());
+    state = renameOrgGroup(state, "mycompany", "My company CRM");
+    assert.strictEqual(
+      findProjectOrgGroup(state, orgs, new Set(["mycompany"])),
+      "My company CRM",
+    );
+  });
+
+  test("without a remembered domain, the group holding the most orgs of the project wins", () => {
+    let state = createOrgGroup(createOrgGroup(emptyOrgGroupsState(), "Mine"), "Theirs");
+    state = assignOrgsToGroup(state, ["p@acme.com", "u@acme.com"], "Mine");
+    state = assignOrgsToGroup(state, ["o@other.com"], "Theirs");
+    assert.strictEqual(findProjectOrgGroup(state, orgs, new Set(["mycompany"])), "Mine");
+  });
+
+  test("no project open, or no org of the project grouped, means no project group", () => {
+    const state = applyAutomaticOrgGroups(orgs, emptyOrgGroupsState());
+    assert.strictEqual(findProjectOrgGroup(state, orgs, new Set()), null);
+    assert.strictEqual(findProjectOrgGroup(emptyOrgGroupsState(), orgs, new Set(["mycompany"])), null);
+  });
+
+  test("dragging the groups records the user's order, and a reset forgets it", () => {
+    const state = createOrgGroup(createOrgGroup(emptyOrgGroupsState(), "A"), "B");
+    assert.strictEqual(state.groupsOrderedByUser, false);
+    assert.strictEqual(reorderOrgGroups(state, ["B", "A"]).groupsOrderedByUser, true);
+    assert.strictEqual(emptyOrgGroupsState().groupsOrderedByUser, false);
+    assert.strictEqual(
+      normalizeOrgGroupsState({ version: 1, groups: [], assignments: {} }).groupsOrderedByUser,
+      false,
+    );
+    assert.strictEqual(
+      normalizeOrgGroupsState({ ...reorderOrgGroups(state, ["B", "A"]) }).groupsOrderedByUser,
+      true,
+    );
+  });
+
+  test("the LWC lists the project group first until the user ordered the groups", () => {
+    const source = readModuleFile("orgManager", "orgManager.js");
+    const body = extractFunction(source, "displayedGroupNames");
+    const displayedGroupNames = new Function(
+      `${body}; return displayedGroupNames;`,
+    )() as (names: string[], projectGroup: string | null, orderedByUser: boolean) => string[];
+    assert.deepStrictEqual(displayedGroupNames(["A", "B", "C"], "C", false), ["C", "A", "B"]);
+    assert.deepStrictEqual(displayedGroupNames(["A", "B", "C"], "C", true), ["A", "B", "C"]);
+    assert.deepStrictEqual(displayedGroupNames(["A", "B"], null, false), ["A", "B"]);
+    assert.deepStrictEqual(displayedGroupNames(["A", "B"], "gone", false), ["A", "B"]);
   });
 });

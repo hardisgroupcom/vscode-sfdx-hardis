@@ -1495,14 +1495,29 @@ suite("Documentation screenshots", function () {
     });
   });
 
+  // The Orgs Manager captures list a second customer (acme) next to the
+  // opened MyCompany project, so they show the difference: the project group
+  // tagged and first, orange major orgs and green sandboxes in it, grey
+  // sandboxes in the other one. The sf mock adds it while this is set.
+  async function withSecondProject<T>(run: () => Promise<T>): Promise<T> {
+    process.env.SF_MOCK_EXTRA_PROJECT = "acme";
+    try {
+      return await run();
+    } finally {
+      delete process.env.SF_MOCK_EXTRA_PROJECT;
+    }
+  }
+
   test("orgs manager", async function () {
-    await shootPanel(panelManager, {
-      name: "orgs-manager",
-      command: "vscode-sfdx-hardis.openOrgsManager",
-      lwcId: "s-org-manager",
-      settleMs: 3500,
-      ready: (data) => Array.isArray(data.orgs) && data.orgs.length > 0,
-    });
+    await withSecondProject(() =>
+      shootPanel(panelManager, {
+        name: "orgs-manager",
+        command: "vscode-sfdx-hardis.openOrgsManager",
+        lwcId: "s-org-manager",
+        settleMs: 3500,
+        ready: (data) => Array.isArray(data.orgs) && data.orgs.length > 0,
+      }),
+    );
   });
 
   // The org groups of the Orgs Manager: the automatic group of the mycompany
@@ -1525,13 +1540,15 @@ suite("Documentation screenshots", function () {
       },
     });
     try {
-      await shootPanel(panelManager, {
-        name: "orgs-manager-groups",
-        command: "vscode-sfdx-hardis.openOrgsManager",
-        lwcId: "s-org-manager",
-        settleMs: 3500,
-        ready: (data) => Array.isArray(data.orgs) && data.orgs.length > 0,
-      });
+      await withSecondProject(() =>
+        shootPanel(panelManager, {
+          name: "orgs-manager-groups",
+          command: "vscode-sfdx-hardis.openOrgsManager",
+          lwcId: "s-org-manager",
+          settleMs: 3500,
+          ready: (data) => Array.isArray(data.orgs) && data.orgs.length > 0,
+        }),
+      );
     } finally {
       await CacheManager.setPreference("orgGroups", undefined);
     }
@@ -1541,7 +1558,7 @@ suite("Documentation screenshots", function () {
   // says "open your org" means this menu, and the table alone does not show it:
   // the actions column is a chevron, and what it holds is the whole point.
   test("orgs manager: the actions of one org", async function () {
-    await shootPanel(panelManager, {
+    await withSecondProject(() => shootPanel(panelManager, {
       name: "orgs-manager-actions",
       command: "vscode-sfdx-hardis.openOrgsManager",
       lwcId: "s-org-manager",
@@ -1555,7 +1572,7 @@ suite("Documentation screenshots", function () {
       // The chevron at the end of the first row, which is the dev org, under
       // the header of its automatic group
       clicks: [{ x: 1800, y: 315 }],
-    });
+    }));
   });
 
   test("devops pipeline", async function () {
@@ -4659,11 +4676,13 @@ suite("Documentation screenshots", function () {
       force: true,
     });
     for (const state of states) {
-      await shootPanel(panelManager, {
-        settleMs: 4000,
-        ...state,
-        force: true,
-      });
+      const shoot = () =>
+        shootPanel(panelManager, {
+          settleMs: 4000,
+          ...state,
+          force: true,
+        });
+      await (state.lwcId === "s-org-manager" ? withSecondProject(shoot) : shoot());
     }
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
   });
@@ -5237,21 +5256,23 @@ suite("Documentation screenshots", function () {
     if (!shouldTake("rec-orgs-manager")) {
       this.skip();
     }
-    await shootPanel(panelManager, {
-      name: "orgs-manager-for-recording",
-      force: true,
-      command: "vscode-sfdx-hardis.openOrgsManager",
-      lwcId: "s-org-manager",
-      settleMs: 2500,
-      ready: (data) => Array.isArray(data.orgs) && data.orgs.length > 0,
-    });
-    await record("orgs-manager", 15, async () => {
-      await click(1268, 107); // "View all orgs" toggle
-      await sleep(2500);
-      await click(1800, 315); // row actions of the default org, under its group header
-      await sleep(2500);
-      await click(1268, 107); // back to the recommended orgs
-      await sleep(2000);
+    await withSecondProject(async () => {
+      await shootPanel(panelManager, {
+        name: "orgs-manager-for-recording",
+        force: true,
+        command: "vscode-sfdx-hardis.openOrgsManager",
+        lwcId: "s-org-manager",
+        settleMs: 2500,
+        ready: (data) => Array.isArray(data.orgs) && data.orgs.length > 0,
+      });
+      await record("orgs-manager", 15, async () => {
+        await click(1268, 107); // "View all orgs" toggle
+        await sleep(2500);
+        await click(1800, 315); // row actions of the default org, under its group header
+        await sleep(2500);
+        await click(1268, 107); // back to the recommended orgs
+        await sleep(2000);
+      });
     });
   });
 

@@ -155,6 +155,26 @@ export async function listMajorOrgs(
   return majorOrgsSorted;
 }
 
+// The orgs the CI/CD of the opened project deploys to, with their branch: what
+// the org colors and the Orgs Manager need, read from the same branch configs
+// as the DevOps Pipeline. Empty when no sfdx-hardis project is open.
+export async function listMajorOrgInstanceUrls(): Promise<
+  { branch: string; instanceUrl: string }[]
+> {
+  try {
+    const majorOrgs = await listMajorOrgs({ browseGitProvider: false });
+    return majorOrgs
+      .filter((majorOrg) => !!majorOrg.instanceUrl)
+      .map((majorOrg) => ({
+        branch: majorOrg.branchName,
+        instanceUrl: majorOrg.instanceUrl,
+      }));
+  } catch (error) {
+    Logger.log(`Could not list the major orgs: ${String(error)}`);
+    return [];
+  }
+}
+
 async function processOrgSfdxHardisConfigFile(
   configFile: string,
   configFiles: string[],
