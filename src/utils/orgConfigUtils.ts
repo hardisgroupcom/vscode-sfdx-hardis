@@ -183,7 +183,10 @@ export async function listMajorOrgInstanceUrls(): Promise<
       }
       try {
         const props = (yaml.load(
-          await fs.promises.readFile(path.join(workspaceRoot, configFile), "utf-8"),
+          await fs.promises.readFile(
+            path.join(workspaceRoot, configFile),
+            "utf-8",
+          ),
         ) || {}) as any;
         if (typeof props.instanceUrl === "string" && props.instanceUrl) {
           majorOrgs.push({ branch: branch, instanceUrl: props.instanceUrl });

@@ -1031,7 +1031,10 @@ suite("orgGroupsUtils project group Test Suite", () => {
     let state = applyAutomaticOrgGroups(orgs, emptyOrgGroupsState());
     state = createOrgGroup(state, "Mine");
     state = assignOrgsToGroup(state, ["p@acme.com", "u@acme.com"], "Mine");
-    assert.strictEqual(findProjectOrgGroup(state, orgs, new Set(["mycompany"])), "Mine");
+    assert.strictEqual(
+      findProjectOrgGroup(state, orgs, new Set(["mycompany"])),
+      "Mine",
+    );
   });
 
   test("no project open, or no org of the project grouped, means no project group", () => {
