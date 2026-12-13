@@ -9,6 +9,7 @@ import {
   createOrgGroup,
   decorateOrgsWithGroups,
   deleteOrgGroup,
+  emptyOrgGroupsState,
   normalizeUsername,
   OrgGroupsState,
   pruneOrgGroupAssignments,
@@ -16,6 +17,7 @@ import {
   renameOrgGroup,
   reorderOrgGroups,
   setOrgGroupCollapsed,
+  setOrgGroupOrder,
   validateOrgGroupName,
   writeOrgGroupsState,
 } from "../utils/orgGroupsUtils";
@@ -371,7 +373,42 @@ export function registerShowOrgsManager(commandThis: Commands) {
               Logger.log("Org group move refused: unknown group");
               return;
             }
-            await pushGroups(assignOrgsToGroup(state, usernames, group));
+            // Dropped on a row: the new order of the target section comes along
+            const order = Array.isArray(data?.order)
+              ? knownUsernamesOf(data.order)
+              : undefined;
+            await pushGroups(assignOrgsToGroup(state, usernames, group, order));
+          } else if (type === "setOrgGroupOrder") {
+            // An org dragged inside its section, or [] to reset the section to
+            // the default order
+            const group = typeof data?.group === "string" ? data.group : null;
+            if (group === null || !Array.isArray(data?.usernames)) {
+              return;
+            }
+            const state = readOrgGroupsState();
+            if (group !== "" && !state.groups.some((groupDef) => groupDef.name === group)) {
+              Logger.log("Org order refused: unknown group");
+              return;
+            }
+            await pushGroups(
+              setOrgGroupOrder(state, group, knownUsernamesOf(data.usernames)),
+            );
+          } else if (type === "resetOrgGroups") {
+            const confirm = await vscode.window.showWarningMessage(
+              t("orgGroupResetAllConfirm"),
+              {},
+              t("yesLabel"),
+              t("noLabel"),
+            );
+            if (confirm !== t("yesLabel")) {
+              return;
+            }
+            // Back to what a first opening shows: the automatic groups of the
+            // orgs listed now, in the default order. No org is disconnected.
+            const state = applyAutomaticOrgGroups(knownOrgs, emptyOrgGroupsState());
+            if (await pushGroups(state)) {
+              vscode.window.showInformationMessage(t("orgGroupResetAllDone"));
+            }
           } else if (type === "renameOrgGroup") {
             const name = typeof data?.name === "string" ? data.name : "";
             const newName =

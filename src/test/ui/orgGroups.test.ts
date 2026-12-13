@@ -263,6 +263,70 @@ suite("Orgs Manager org groups UI tests", function () {
     assert.strictEqual(JSON.stringify(storedState()), before, "the state is unchanged");
   });
 
+  test("an org dragged inside its group keeps its place, and the reset brings the default order back", async function () {
+    await openGrouped();
+    const order = [UAT, PRODUCTION, PREPROD, SCRATCH];
+    await groupRoundTrip(
+      { type: "setOrgGroupOrder", data: { group: "mycompany", usernames: order } },
+      "the custom order to be saved",
+      (groups) => (groups.orgOrder?.mycompany || []).length === 4,
+    );
+    const reopened = await openGrouped();
+    assert.deepStrictEqual(reopened.orgGroups.orgOrder.mycompany, order, "the order survives a reopen");
+    await groupRoundTrip(
+      { type: "setOrgGroupOrder", data: { group: "mycompany", usernames: [] } },
+      "the custom order to be reset",
+      (groups) => !groups.orgOrder?.mycompany,
+    );
+    assert.deepStrictEqual(storedState()?.orgOrder, {});
+  });
+
+  test("an org dropped on a row of another group lands at that place", async function () {
+    await openGrouped();
+    await createGroup("Mine");
+    await moveOrgs([PRODUCTION], "Mine");
+    await groupRoundTrip(
+      {
+        type: "moveOrgsToGroup",
+        data: { usernames: [UAT], group: "Mine", order: [UAT, PRODUCTION] },
+      },
+      "the org to be moved before the production org",
+      (groups) => groups.assignments[UAT] === "Mine",
+    );
+    assert.deepStrictEqual(storedState()?.orgOrder?.Mine, [UAT, PRODUCTION]);
+  });
+
+  test("resetting all groups brings back the automatic groups and logs nobody out", async function () {
+    await openGrouped();
+    await createGroup("Mine");
+    await moveOrgs([UAT], "Mine");
+    await groupRoundTrip(
+      { type: "renameOrgGroup", data: { name: "mycompany", newName: "Renamed" } },
+      "the group to be renamed",
+      (groups) => groups.groups.some((group) => group.name === "Renamed"),
+    );
+    // The mock log holds the whole suite: only what the reset ran counts
+    const logBefore = readMockLog().length;
+    const original = vscode.window.showWarningMessage;
+    try {
+      (vscode.window as any).showWarningMessage = async () => t("yesLabel");
+      await groupRoundTrip(
+        { type: "resetOrgGroups", data: {} },
+        "the groups to be reset",
+        (groups) => groups.groups.length === 1 && groups.groups[0].name === "mycompany",
+      );
+    } finally {
+      (vscode.window as any).showWarningMessage = original;
+    }
+    const stored = storedState();
+    for (const username of MYCOMPANY_ORGS) {
+      assert.strictEqual(stored?.assignments[username], "mycompany", username);
+    }
+    assert.deepStrictEqual(stored?.keptUngrouped, []);
+    assert.deepStrictEqual(stored?.orgOrder, {});
+    assert.strictEqual(readMockLog().length, logBefore, "a reset must never call the sf CLI, a logout least of all");
+  });
+
   test("the collapse state survives a close and reopen", async function () {
     await openGrouped();
     panel.simulateWebviewMessage({

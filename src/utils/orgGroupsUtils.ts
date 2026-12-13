@@ -29,6 +29,10 @@ export type OrgGroupsState = {
   dismissedDomains: string[];
   // Lowercased usernames the user put in Ungrouped: the automatic grouping leaves them there
   keptUngrouped: string[];
+  // The order the user dragged the orgs of a section into: group name ("" for
+  // Ungrouped) -> lowercased usernames. A section with no entry, and the orgs
+  // missing from its entry, keep the default order of the panel.
+  orgOrder: Record<string, string[]>;
 };
 
 export type OrgGroupSuggestion = {
@@ -54,6 +58,7 @@ export function emptyOrgGroupsState(): OrgGroupsState {
     assignments: {},
     dismissedDomains: [],
     keptUngrouped: [],
+    orgOrder: {},
   };
 }
 
@@ -123,6 +128,28 @@ export function normalizeOrgGroupsState(raw: unknown): OrgGroupsState {
       assignments[normalizeUsername(username)] = exactName;
     }
   }
+  // Added after version 1 shipped: a state without it reads as no custom order
+  const orgOrder: Record<string, string[]> = {};
+  const rawOrder = (raw as OrgGroupsState).orgOrder;
+  if (typeof rawOrder === "object" && rawOrder !== null && !Array.isArray(rawOrder)) {
+    for (const [groupName, usernames] of Object.entries(rawOrder)) {
+      const exactName = groupName === "" ? "" : exactNameByLower.get(groupName.toLowerCase());
+      if (exactName === undefined || !Array.isArray(usernames)) {
+        continue;
+      }
+      const ordered = [
+        ...new Set(
+          usernames
+            .filter((username) => typeof username === "string")
+            .map(normalizeUsername)
+            .filter(Boolean),
+        ),
+      ];
+      if (ordered.length > 0) {
+        orgOrder[exactName] = ordered;
+      }
+    }
+  }
   return {
     version: ORG_GROUPS_STATE_VERSION,
     groups: groups,
@@ -130,6 +157,7 @@ export function normalizeOrgGroupsState(raw: unknown): OrgGroupsState {
     dismissedDomains: dismissedDomains,
     // An org cannot be both in a group and kept ungrouped: the group wins
     keptUngrouped: keptUngrouped.filter((username) => !assignments[username]),
+    orgOrder: orgOrder,
   };
 }
 
@@ -174,12 +202,17 @@ export function renameOrgGroup(
   for (const [username, groupName] of Object.entries(state.assignments)) {
     assignments[username] = groupName === name ? trimmed : groupName;
   }
+  const orgOrder: Record<string, string[]> = {};
+  for (const [groupName, usernames] of Object.entries(state.orgOrder)) {
+    orgOrder[groupName === name ? trimmed : groupName] = usernames;
+  }
   return {
     ...state,
     groups: state.groups.map((group) =>
       group.name === name ? { ...group, name: trimmed } : group,
     ),
     assignments: assignments,
+    orgOrder: orgOrder,
   };
 }
 
@@ -201,12 +234,15 @@ export function deleteOrgGroup(state: OrgGroupsState, name: string): OrgGroupsSt
     deleted?.domain && !state.dismissedDomains.includes(deleted.domain)
       ? [...state.dismissedDomains, deleted.domain]
       : state.dismissedDomains;
+  const orgOrder = { ...state.orgOrder };
+  delete orgOrder[name];
   return {
     ...state,
     groups: state.groups.filter((group) => group.name !== name),
     assignments: assignments,
     dismissedDomains: dismissedDomains,
     keptUngrouped: [...new Set([...state.keptUngrouped, ...released])],
+    orgOrder: orgOrder,
   };
 }
 
@@ -214,11 +250,13 @@ export function deleteOrgGroup(state: OrgGroupsState, name: string): OrgGroupsSt
 // no longer moves them. An unknown target group leaves the state unchanged:
 // groups are only ever created through createOrgGroup / applyOrgGroupSuggestions,
 // never as a side effect of an assignment (a stale panel in another window must
-// not resurrect a deleted group).
+// not resurrect a deleted group). `order`, when given, is the new order of the
+// target section (the orgs were dropped at a precise place in it).
 export function assignOrgsToGroup(
   state: OrgGroupsState,
   usernames: string[],
   group: string | null,
+  order?: string[],
 ): OrgGroupsState {
   const target = group || "";
   if (target !== "" && !state.groups.some((g) => g.name === target)) {
@@ -226,11 +264,13 @@ export function assignOrgsToGroup(
   }
   const assignments = { ...state.assignments };
   const kept = new Set(state.keptUngrouped);
+  const moved = new Set<string>();
   for (const username of usernames) {
     const key = normalizeUsername(username);
     if (!key) {
       continue;
     }
+    moved.add(key);
     if (target === "") {
       delete assignments[key];
       kept.add(key);
@@ -240,7 +280,38 @@ export function assignOrgsToGroup(
       kept.delete(key);
     }
   }
-  return { ...state, assignments: assignments, keptUngrouped: [...kept] };
+  // A moved org leaves the custom order of the section it came from
+  const orgOrder: Record<string, string[]> = {};
+  for (const [groupName, ordered] of Object.entries(state.orgOrder)) {
+    const remaining = groupName === target ? ordered : ordered.filter((key) => !moved.has(key));
+    if (remaining.length > 0) {
+      orgOrder[groupName] = remaining;
+    }
+  }
+  const next = { ...state, assignments: assignments, keptUngrouped: [...kept], orgOrder: orgOrder };
+  return order ? setOrgGroupOrder(next, target, order) : next;
+}
+
+// The order the user dragged the orgs of a section into ("" is Ungrouped). An
+// empty list resets the section to the default order of the panel. An unknown
+// group leaves the state unchanged.
+export function setOrgGroupOrder(
+  state: OrgGroupsState,
+  group: string,
+  usernames: string[],
+): OrgGroupsState {
+  if (group !== "" && !state.groups.some((g) => g.name === group)) {
+    return state;
+  }
+  const ordered = [...new Set(usernames.map(normalizeUsername).filter(Boolean))];
+  const orgOrder = { ...state.orgOrder };
+  if (ordered.length > 0) {
+    orgOrder[group] = ordered;
+  }
+  else {
+    delete orgOrder[group];
+  }
+  return { ...state, orgOrder: orgOrder };
 }
 
 export function setOrgGroupCollapsed(
@@ -287,10 +358,18 @@ export function pruneOrgGroupAssignments(
   for (const username of removed) {
     delete assignments[username];
   }
+  const orgOrder: Record<string, string[]> = {};
+  for (const [groupName, ordered] of Object.entries(state.orgOrder)) {
+    const remaining = ordered.filter((username) => !removed.has(username));
+    if (remaining.length > 0) {
+      orgOrder[groupName] = remaining;
+    }
+  }
   return {
     ...state,
     assignments: assignments,
     keptUngrouped: state.keptUngrouped.filter((username) => !removed.has(username)),
+    orgOrder: orgOrder,
   };
 }
 

@@ -14,6 +14,7 @@ import {
   renameOrgGroup,
   reorderOrgGroups,
   setOrgGroupCollapsed,
+  setOrgGroupOrder,
   suggestOrgGroups,
   validateOrgGroupName,
 } from "../../utils/orgGroupsUtils";
@@ -30,6 +31,7 @@ function stateWith(
     assignments: assignments,
     dismissedDomains: [],
     keptUngrouped: [],
+    orgOrder: {},
   };
 }
 
@@ -596,6 +598,45 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
     assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "B", "B"), ["A", "B", "C"]);
   });
 
+  test("the LWC puts the rows of a section in the custom order, the others after in the default order", () => {
+    const source = readModuleFile("orgManager", "orgManager.js");
+    const body = extractFunction(source, "applyCustomOrder");
+    const applyCustomOrder = new Function(`${body}; return applyCustomOrder;`)() as (
+      rows: { username: string }[],
+      order: string[] | undefined,
+    ) => { username: string }[];
+    const rows = [{ username: "Prod@x.com" }, { username: "uat@x.com" }, { username: "dev@x.com" }];
+    // No custom order: the rows as they came
+    assert.deepStrictEqual(applyCustomOrder(rows, undefined), rows);
+    // The order holds lowercased usernames; an org missing from it goes after
+    assert.deepStrictEqual(
+      applyCustomOrder(rows, ["dev@x.com", "prod@x.com"]).map((row) => row.username),
+      ["dev@x.com", "Prod@x.com", "uat@x.com"],
+    );
+  });
+
+  test("the LWC row drop computation places the dragged rows before or after the target row", () => {
+    const source = readModuleFile("orgManager", "orgManager.js");
+    const body = extractFunction(source, "reorderedRowKeys");
+    const reorderedRowKeys = new Function(`${body}; return reorderedRowKeys;`)() as (
+      keys: string[],
+      moving: string[],
+      targetKey: string | null,
+      after: boolean,
+    ) => string[];
+    // C dropped on the upper half of A, then on the lower half of A
+    assert.deepStrictEqual(reorderedRowKeys(["A", "B", "C"], ["C"], "A", false), ["C", "A", "B"]);
+    assert.deepStrictEqual(reorderedRowKeys(["A", "B", "C"], ["C"], "A", true), ["A", "C", "B"]);
+    // A selection of two keeps its order
+    assert.deepStrictEqual(reorderedRowKeys(["A", "B", "C", "D"], ["D", "A"], "C", true), ["B", "C", "A", "D"]);
+    // A row dropped on itself does not move
+    assert.deepStrictEqual(reorderedRowKeys(["A", "B", "C"], ["B"], "B", true), ["A", "B", "C"]);
+    // Rows coming from another section land at the drop place
+    assert.deepStrictEqual(reorderedRowKeys(["A", "B"], ["X"], "B", false), ["A", "X", "B"]);
+    // No target row: at the end
+    assert.deepStrictEqual(reorderedRowKeys(["A", "B"], ["X"], null, false), ["A", "B", "X"]);
+  });
+
   test("the LWC copy of validateOrgGroupName agrees with the extension copy", () => {
     // The LWC bundle cannot run in the extension test host: the synced copy is
     // lifted out of the component source, like orgConnectionState
@@ -697,5 +738,72 @@ suite("orgGroupsUtils automatic grouping Test Suite", () => {
     const next = applyAutomaticOrgGroups(ACME_ORGS, state);
     assert.deepStrictEqual(next.groups, [{ name: "ACME", collapsed: false, domain: "acme" }]);
     assert.strictEqual(next.assignments["u@acme.com"], "ACME");
+  });
+});
+
+suite("orgGroupsUtils org order Test Suite", () => {
+  test("normalizeOrgGroupsState reads a state saved before the org order existed", () => {
+    const normalized = normalizeOrgGroupsState({
+      version: 1,
+      groups: [{ name: "A", collapsed: false }],
+      assignments: {},
+    });
+    assert.deepStrictEqual(normalized.orgOrder, {});
+  });
+
+  test("normalizeOrgGroupsState keeps the order of known sections only, lowercased and without duplicates", () => {
+    const normalized = normalizeOrgGroupsState({
+      version: 1,
+      groups: [{ name: "MyCompany", collapsed: false }],
+      assignments: {},
+      orgOrder: {
+        mycompany: ["B@x.com", "a@x.com", "b@x.com", 7],
+        "": ["c@x.com"],
+        Gone: ["d@x.com"],
+        Empty: [],
+      },
+    });
+    assert.deepStrictEqual(normalized.orgOrder, {
+      MyCompany: ["b@x.com", "a@x.com"],
+      "": ["c@x.com"],
+    });
+  });
+
+  test("setOrgGroupOrder stores the order of a section, and an empty list resets it", () => {
+    const state = stateWith([{ name: "A" }]);
+    const ordered = setOrgGroupOrder(state, "A", ["B@x.com", "a@x.com"]);
+    assert.deepStrictEqual(ordered.orgOrder, { A: ["b@x.com", "a@x.com"] });
+    const ungrouped = setOrgGroupOrder(ordered, "", ["c@x.com"]);
+    assert.deepStrictEqual(ungrouped.orgOrder[""], ["c@x.com"]);
+    assert.deepStrictEqual(setOrgGroupOrder(ungrouped, "A", []).orgOrder, { "": ["c@x.com"] });
+  });
+
+  test("setOrgGroupOrder ignores an unknown group", () => {
+    const state = stateWith([{ name: "A" }]);
+    assert.strictEqual(setOrgGroupOrder(state, "Gone", ["a@x.com"]), state);
+  });
+
+  test("assignOrgsToGroup takes the moved orgs out of the order of their old section and applies the new one", () => {
+    const state = {
+      ...stateWith([{ name: "A" }, { name: "B" }], { "a@x.com": "A", "b@x.com": "A", "c@x.com": "B" }),
+      orgOrder: { A: ["b@x.com", "a@x.com"], B: ["c@x.com"] },
+    };
+    const moved = assignOrgsToGroup(state, ["b@x.com"], "B", ["b@x.com", "c@x.com"]);
+    assert.deepStrictEqual(moved.orgOrder, { A: ["a@x.com"], B: ["b@x.com", "c@x.com"] });
+    // Without an order the target section keeps its own
+    const plain = assignOrgsToGroup(state, ["a@x.com"], "B");
+    assert.deepStrictEqual(plain.orgOrder, { A: ["b@x.com"], B: ["c@x.com"] });
+  });
+
+  test("renaming a group keeps its org order, deleting it drops the order", () => {
+    const state = { ...stateWith([{ name: "A" }]), orgOrder: { A: ["a@x.com"] } };
+    assert.deepStrictEqual(renameOrgGroup(state, "A", "Z").orgOrder, { Z: ["a@x.com"] });
+    assert.deepStrictEqual(deleteOrgGroup(state, "A").orgOrder, {});
+  });
+
+  test("a forgotten org leaves every custom order", () => {
+    const state = { ...stateWith([{ name: "A" }]), orgOrder: { A: ["a@x.com", "b@x.com"], "": ["c@x.com"] } };
+    const pruned = pruneOrgGroupAssignments(state, ["A@x.com", "c@x.com"]);
+    assert.deepStrictEqual(pruned.orgOrder, { A: ["b@x.com"] });
   });
 });

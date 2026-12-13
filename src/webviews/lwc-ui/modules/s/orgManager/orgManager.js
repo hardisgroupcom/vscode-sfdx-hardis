@@ -118,6 +118,48 @@ function reorderedGroupNames(names, dragged, target) {
   return without;
 }
 
+// The rows of a section in the order the user dragged them into: the orgs
+// listed in `order` (lowercased usernames) first, in that order, then the
+// others in the default order they came in. Contract-tested by
+// src/test/suite/orgGroupsUtils.test.ts.
+function applyCustomOrder(rows, order) {
+  if (!Array.isArray(order) || order.length === 0) {
+    return rows;
+  }
+  const rank = new Map(order.map((username, index) => [username, index]));
+  const rankOf = (row) => {
+    const key = (row.username || "").trim().toLowerCase();
+    return rank.has(key) ? rank.get(key) : order.length;
+  };
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => rankOf(a.row) - rankOf(b.row) || a.index - b.index)
+    .map((entry) => entry.row);
+}
+
+// The keys of a section after dropping the `moving` rows on the row
+// `targetKey`: before it, or after it when `after` is set. A null target
+// drops them at the end. Contract-tested by src/test/suite/orgGroupsUtils.test.ts.
+function reorderedRowKeys(keys, moving, targetKey, after) {
+  const movingSet = new Set(moving);
+  const without = keys.filter((key) => !movingSet.has(key));
+  const ordered = [...keys.filter((key) => movingSet.has(key))];
+  for (const key of moving) {
+    if (!ordered.includes(key)) {
+      ordered.push(key);
+    }
+  }
+  let at = without.length;
+  if (targetKey !== null && without.includes(targetKey)) {
+    at = without.indexOf(targetKey) + (after ? 1 : 0);
+  } else if (targetKey !== null && movingSet.has(targetKey)) {
+    // Dropped on one of the rows being moved: they stay where they were
+    return [...keys];
+  }
+  without.splice(at, 0, ...ordered);
+  return without;
+}
+
 export default class OrgManager extends SharedMixin(LightningElement) {
   @track orgs = [];
   @track columns = [];
@@ -130,7 +172,7 @@ export default class OrgManager extends SharedMixin(LightningElement) {
   @track validationErrors = [];
   @track loading = false;
   @track groupModal = null;
-  orgGroups = { version: 1, groups: [], assignments: {} };
+  orgGroups = { version: 1, groups: [], assignments: {}, orgOrder: {} };
   selectionByGroup = {};
   draftsByGroup = {};
   collapsedByGroup = {};
@@ -500,6 +542,7 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       version: 1,
       groups: groups,
       assignments: (state && state.assignments) || {},
+      orgOrder: (state && state.orgOrder) || {},
     };
     // The Ungrouped section has no stored flag: its local collapse state is kept
     const ungroupedCollapsed = this.collapsedByGroup[""] === true;
@@ -561,13 +604,22 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       .map((group) => ({ name: group.name, canEdit: true }));
     const hasGroups = definitions.length > 0;
     definitions.push({ name: "", canEdit: false });
-    if (hasGroups !== this.tableColumnsHaveGrip) {
-      this.tableColumnsHaveGrip = hasGroups;
+    // The grip as soon as a row can go somewhere: another section, or another
+    // place in its own section
+    const canDrag =
+      hasGroups || [...rowsByGroup.values()].some((rows) => rows.length > 1);
+    if (canDrag !== this.tableColumnsHaveGrip) {
+      this.tableColumnsHaveGrip = canDrag;
       this.refreshTableColumns();
     }
+    const orgOrder = this.orgGroups.orgOrder || {};
     const sections = [];
     for (const definition of definitions) {
-      const rows = rowsByGroup.get(definition.name) || [];
+      const rows = applyCustomOrder(
+        rowsByGroup.get(definition.name) || [],
+        orgOrder[definition.name],
+      );
+      const hasCustomOrder = (orgOrder[definition.name] || []).length > 0;
       const collapsed = this.collapsedByGroup[definition.name] === true;
       const drafts = this.draftsByGroup[definition.name] || [];
       sections.push({
@@ -584,6 +636,7 @@ export default class OrgManager extends SharedMixin(LightningElement) {
             : this.t("orgGroupCount", { count: rows.length }),
         canEdit: definition.canEdit,
         isUngrouped: definition.name === "",
+        resetOrderDisabled: !hasCustomOrder,
         sectionClass: this.sectionClassFor(definition.name),
         expanded: !collapsed,
         chevronIcon: collapsed ? "utility:chevronright" : "utility:chevrondown",
@@ -655,6 +708,9 @@ export default class OrgManager extends SharedMixin(LightningElement) {
   draggedGroupName = null;
   draggedUsername = null;
   dropTargetGroup = null;
+  // The row an org was dropped on, from the table's "rowdrop" event, which
+  // fires just before the drop reaches the section
+  pendingRowDrop = null;
 
   handleGroupDragStart(event) {
     this.draggedGroupName = event.currentTarget.dataset.group || "";
@@ -666,6 +722,10 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     this.draggedUsername = (event.detail && event.detail.key) || null;
   }
 
+  handleRowDrop(event) {
+    this.pendingRowDrop = event.detail || null;
+  }
+
   handleGroupDragOver(event) {
     if (!this.draggedGroupName && !this.draggedUsername) {
       return;
@@ -673,7 +733,8 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     if (this.draggedUsername) {
-      // An org dropped on its own section goes nowhere: no highlight there
+      // An org dragged inside its own section is reordered, which its row
+      // marker shows: the section highlight is for a move to another group
       const target = event.currentTarget.dataset.group || "";
       const row = (this.orgs || []).find(
         (org) => org.username === this.draggedUsername,
@@ -698,16 +759,21 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     this.draggedGroupName = null;
     this.draggedUsername = null;
     this.setDropTarget(null);
+    for (const table of this.template.querySelectorAll("s-hardis-datatable")) {
+      table.clearRowDropMarker();
+    }
   }
 
   handleGroupDrop(event) {
     event.preventDefault();
     const draggedGroup = this.draggedGroupName;
     const draggedUsername = this.draggedUsername;
+    const rowDrop = this.pendingRowDrop;
+    this.pendingRowDrop = null;
     this.handleGroupDragEnd();
     const target = event.currentTarget.dataset.group || "";
     if (draggedUsername) {
-      this.moveOrgsToGroup(draggedUsername, target);
+      this.dropOrgs(draggedUsername, target, rowDrop);
       return;
     }
     if (!draggedGroup) {
@@ -733,15 +799,37 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     });
   }
 
-  // A dragged row that is part of the selection takes the whole selection along
-  moveOrgsToGroup(draggedUsername, target) {
+  // A dragged row that is part of the selection takes the whole selection
+  // along. Dropped on a row, the orgs land just before or after it: in their
+  // own section that reorders it, in another one it also moves them there.
+  dropOrgs(draggedUsername, target, rowDrop) {
     const usernames = (this.selectedRowKeys || []).includes(draggedUsername)
       ? [...this.selectedRowKeys]
       : [draggedUsername];
-    this.moveRowsToGroup(usernames, target);
+    const moving = new Set(usernames);
+    const sameSection = (this.orgs || []).every(
+      (org) => !moving.has(org.username) || (org.groupName || "") === target,
+    );
+    if (!rowDrop) {
+      if (!sameSection) {
+        this.moveRowsToGroup(usernames, target);
+      }
+      return;
+    }
+    const section = this.sections.find((entry) => entry.name === target);
+    const keys = (section ? section.rows : []).map((row) => row.username);
+    const order = reorderedRowKeys(keys, usernames, rowDrop.key, rowDrop.after);
+    if (!sameSection) {
+      this.moveRowsToGroup(usernames, target, order);
+      return;
+    }
+    if (JSON.stringify(order) === JSON.stringify(keys)) {
+      return;
+    }
+    this.setSectionOrder(target, order);
   }
 
-  moveRowsToGroup(usernames, target) {
+  moveRowsToGroup(usernames, target, order) {
     const moving = new Set(usernames);
     const changed = (this.orgs || []).some(
       (org) => moving.has(org.username) && (org.groupName || "") !== target,
@@ -753,14 +841,50 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     this.orgs = (this.orgs || []).map((org) =>
       moving.has(org.username) ? { ...org, groupName: target } : org,
     );
+    if (order) {
+      this.orgGroups = {
+        ...this.orgGroups,
+        orgOrder: {
+          ...(this.orgGroups.orgOrder || {}),
+          [target]: order.map(normalizeOrgUsername),
+        },
+      };
+    }
     const reconciled = reconcileSelection(this.selectionByGroup, this.orgs);
     this.selectionByGroup = reconciled.selectionByGroup;
     this.selectedRowKeys = reconciled.selectedRowKeys;
     this.rebuildSections();
+    const data = { usernames: usernames, group: target };
+    if (order) {
+      data.order = order;
+    }
+    window.sendMessageToVSCode({ type: "moveOrgsToGroup", data: data });
+  }
+
+  // The rows of a section in the given order, or [] for the default order
+  setSectionOrder(group, usernames) {
+    const orgOrder = { ...(this.orgGroups.orgOrder || {}) };
+    if (usernames.length > 0) {
+      orgOrder[group] = usernames.map(normalizeOrgUsername);
+    } else {
+      delete orgOrder[group];
+    }
+    // Optimistic local reorder; the extension persists and pushes the confirmed state
+    this.orgGroups = { ...this.orgGroups, orgOrder: orgOrder };
+    this.rebuildSections();
     window.sendMessageToVSCode({
-      type: "moveOrgsToGroup",
-      data: { usernames: usernames, group: target },
+      type: "setOrgGroupOrder",
+      data: { group: group, usernames: usernames },
     });
+  }
+
+  handleResetOrderClick(event) {
+    this.setSectionOrder(event.currentTarget.dataset.group || "", []);
+  }
+
+  handleResetAllGroupsClick() {
+    // The confirmation is owned by the extension (native dialog)
+    window.sendMessageToVSCode({ type: "resetOrgGroups", data: {} });
   }
 
   // ---- Group modal (create / rename / move) ----

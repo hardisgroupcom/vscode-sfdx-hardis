@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Orgs Manager: your orgs are grouped by project automatically (sandboxes with their production, scratch orgs with their Dev Hub), and you can rename, reorder or delete the groups, create your own and drag orgs between them
+- Orgs Manager: your orgs are grouped by project automatically (sandboxes with their production, scratch orgs with their Dev Hub), and you can rename, reorder or delete the groups, create your own, drag orgs between them or to another place in their group, and reset the order of a group or all your group changes
 - Replacement Rules panel: the Preview tab has a button to write the fixes that are the same for every org in your local files, and commit them if you want
 - Metadata Retriever: Recent Changes shows as Deleted the components created and then deleted before source tracking synced, instead of Created
 - Pipeline Settings:

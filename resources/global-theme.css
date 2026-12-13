@@ -624,6 +624,15 @@ lightning-helptext::part(icon) {
 .slds-scope[data-theme] .hardis-row-drag-handle:hover {
   opacity: 1;
 }
+/* Where a dragged row would land: a line above or below the row under it */
+.slds-scope[data-theme] .hardis-row-drop-before > td,
+.slds-scope[data-theme] .hardis-row-drop-before > th {
+  box-shadow: inset 0 2px 0 0 var(--slds-g-color-brand-base-50, #0176d3);
+}
+.slds-scope[data-theme] .hardis-row-drop-after > td,
+.slds-scope[data-theme] .hardis-row-drop-after > th {
+  box-shadow: inset 0 -2px 0 0 var(--slds-g-color-brand-base-50, #0176d3);
+}
 
 /* ------------------------------------------------------------------ */
 /* Branch chips (s-hardis-datatable branchChip cell type + modals)    */
