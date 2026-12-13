@@ -8,10 +8,10 @@ import {
   listLocalSfConfigFiles,
 } from "./utils";
 import { HardisStatusProvider } from "./hardis-status-provider";
+import { listMajorOrgInstanceUrls } from "./utils/orgConfigUtils";
 import { t } from "./i18n/i18n";
 import { Logger } from "./logger";
 import {
-  loadFromLocalConfigFile,
   readSfdxHardisConfig,
   writeSfdxHardisConfig,
 } from "./utils/sfdx-hardis-config-utils";
@@ -23,22 +23,17 @@ import {
   MANAGED_COLOR_KEYS,
   matchCustomOrgColor,
   ORG_HUES,
+  OrgBaseType,
   OrgColorKind,
+  orgColorKindOf,
   OrgColorMode,
+  OrgProjectContext,
+  PRODUCTION_EDITIONS,
+  projectContextOf,
   resolveOrgHue,
   shortenOrgHost,
   ThemeVariant,
 } from "./utils/orgColorUtils";
-
-const PRODUCTION_EDITIONS = [
-  "Team Edition",
-  "Professional Edition",
-  "Enterprise Edition",
-  "Personal Edition",
-  "Unlimited Edition",
-  "Contact Manager Edition",
-  "Base Edition",
-];
 
 type ColorUpdateLocation = "Workspace" | "User";
 
@@ -70,6 +65,8 @@ const ORG_BADGES: Record<
   },
   major: { icon: "law", labelKey: "orgBadgeMajor", severity: "warning" },
   sandbox: { icon: "beaker", labelKey: "orgBadgeSandbox" },
+  // Same words as a sandbox: only the color says the project does not know it
+  unknownSandbox: { icon: "beaker", labelKey: "orgBadgeSandbox" },
   scratch: { icon: "rocket", labelKey: "orgBadgeScratch" },
   dev: { icon: "cloud", labelKey: "orgBadgeDev" },
 };
@@ -77,7 +74,8 @@ const ORG_BADGES: Record<
 export class HardisColors {
   context: vscode.ExtensionContext;
   disposables: vscode.Disposable[] = [];
-  majorOrgInstanceUrls: any[] = [];
+  // What the opened project tells about orgs, read once per initialization
+  projectContext: OrgProjectContext | null = null;
   currentDefaultOrg: string | undefined = undefined;
   currentDefaultOrgDomain: string | undefined | null = undefined;
   currentOrgColorKind: OrgColorKind | null = null;
@@ -209,7 +207,7 @@ export class HardisColors {
       { label: t("orgColorNameRed"), value: ORG_HUES.production.strong },
       { label: t("orgColorNameOrange"), value: ORG_HUES.major.strong },
       { label: t("orgColorNameGreen"), value: ORG_HUES.sandbox.strong },
-      { label: t("orgColorNameCyan"), value: ORG_HUES.scratch.strong },
+      { label: t("orgColorNameTeal"), value: ORG_HUES.scratch.strong },
       { label: t("orgColorNameBlue"), value: ORG_HUES.dev.strong },
     ].map((item) => {
       return { ...item, description: item.value };
@@ -341,24 +339,31 @@ export class HardisColors {
 
   /** Identify what kind of org the current default org is. */
   async computeOrgColorKind(): Promise<OrgColorKind | null> {
+    this.majorOrgBranch = undefined;
     if (!this.currentDefaultOrgDomain) {
       return null;
     }
-    const isSandboxOrScratch =
-      this.currentDefaultOrgDomain.includes(".sandbox.") ||
-      this.currentDefaultOrgDomain.includes(".scratch.");
-    if (isSandboxOrScratch) {
-      // A sandbox deployed by the CI/CD server (UAT, integration...) is a major org
-      if (await this.isMajorOrg(this.currentDefaultOrgDomain)) {
-        return "major";
-      }
-      if (this.currentDefaultOrgDomain.includes(".scratch.")) {
-        return "scratch";
-      }
+    const baseType = await this.computeOrgBaseType();
+    if (!baseType) {
+      return null;
+    }
+    const { kind, majorBranch } = orgColorKindOf(
+      { type: baseType, instanceUrl: this.currentDefaultOrgDomain },
+      await this.getProjectContext(),
+    );
+    this.majorOrgBranch = majorBranch;
+    return kind;
+  }
+
+  /** Sandbox or scratch from the host, production or dev from the org edition. */
+  async computeOrgBaseType(): Promise<OrgBaseType | null> {
+    const domain = this.currentDefaultOrgDomain || "";
+    if (domain.includes(".scratch.")) {
+      return "scratch";
+    }
+    if (domain.includes(".sandbox.")) {
       return "sandbox";
     }
-    // Production or dev org: production always wins, even when the org is also
-    // declared in a .sfdx-hardis config file as a CI/CD deployment target
     const orgRes = await execSfdxJson(
       `sf data query --query "SELECT OrganizationType FROM Organization LIMIT 1" --target-org "${this.currentDefaultOrg}"`,
       {
@@ -373,17 +378,27 @@ export class HardisColors {
       },
     );
     if (orgRes?.result?.records?.length === 1) {
-      const org = orgRes.result.records[0];
-      if (PRODUCTION_EDITIONS.includes(org.OrganizationType)) {
-        return "production";
-      }
-      // A developer org can still be a CI/CD deployment target
-      if (await this.isMajorOrg(this.currentDefaultOrgDomain)) {
-        return "major";
-      }
-      return "dev";
+      return PRODUCTION_EDITIONS.includes(
+        orgRes.result.records[0].OrganizationType,
+      )
+        ? "production"
+        : "dev";
     }
     return null;
+  }
+
+  // The orgs the CI/CD deploys to, from the branch configs of the opened project
+  async getProjectContext(): Promise<OrgProjectContext> {
+    if (this.projectContext) {
+      return this.projectContext;
+    }
+    const context = projectContextOf(await listMajorOrgInstanceUrls());
+    // Kept only once found: a project whose branches are not configured yet is
+    // read again at the next org change
+    if (context.majorBranchByUrl.size > 0) {
+      this.projectContext = context;
+    }
+    return context;
   }
 
   /** Warn once per org and per session, not on every config file change. */
@@ -727,65 +742,12 @@ export class HardisColors {
     return shortenOrgHost(this.currentDefaultOrgDomain || "");
   }
 
-  async isMajorOrg(orgInstanceUrl: string) {
-    this.majorOrgBranch = undefined;
-    const majorOrgInstanceUrls = await this.listMajorOrgsInstanceUrls();
-    const matchOrgs = majorOrgInstanceUrls.filter(
-      (org) => org.instanceUrl === orgInstanceUrl,
-    );
-    if (matchOrgs.length > 0) {
-      this.majorOrgBranch = matchOrgs[0].branch;
-      return true;
-    }
-    return false;
-  }
-
-  // Use instanceUrl list where deployments are made by CI server, not manually (their auth config is in .sfdx-hardis config)
-  async listMajorOrgsInstanceUrls() {
-    // Use cache
-    if (this.majorOrgInstanceUrls.length > 0) {
-      return this.majorOrgInstanceUrls;
-    }
-    // Read config files
-    if (vscode.workspace.workspaceFolders) {
-      // sfdx-hardis config files live at the root of the project, and the
-      // branch ones in config/branches/. Anchoring the pattern there reads two
-      // directories instead of walking the whole working tree (node_modules,
-      // .git, force-app...) on every org change.
-      const sfdxHardisConfigFilesPattern = new vscode.RelativePattern(
-        vscode.workspace.workspaceFolders[0],
-        `{.sfdx-hardis*.yml,config/branches/.sfdx-hardis*.yml}`,
-      );
-      const fileUris = await vscode.workspace.findFiles(
-        sfdxHardisConfigFilesPattern,
-      );
-      const orgInstanceUrls = [];
-      for (const fileUri of fileUris) {
-        const sfdxHardisConfig = await loadFromLocalConfigFile(fileUri.fsPath);
-        if (sfdxHardisConfig.instanceUrl) {
-          let branch = "";
-          const m = /.*\.sfdx-hardis\.(.*)\.yml/gm.exec(fileUri.fsPath);
-          if (m && m[1]) {
-            branch = m[1];
-          }
-          orgInstanceUrls.push({
-            branch: branch,
-            instanceUrl: sfdxHardisConfig.instanceUrl.replace(/\/$/, ""),
-          }); // remove trailing slash if here
-        }
-      }
-      this.majorOrgInstanceUrls = orgInstanceUrls;
-      return this.majorOrgInstanceUrls;
-    }
-    return [];
-  }
-
   async reset() {
     this.currentDefaultOrg = undefined;
     this.currentDefaultOrgDomain = undefined;
     this.currentOrgColorKind = null;
     this.currentCustomColor = null;
-    this.majorOrgInstanceUrls = [];
+    this.projectContext = null;
     this.disposables.map((disposable) => disposable.dispose());
     this.disposables = [];
     this.statusBarItem = undefined;

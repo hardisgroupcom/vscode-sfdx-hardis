@@ -8,8 +8,11 @@ import {
   MANAGED_COLOR_KEYS,
   matchCustomOrgColor,
   mixColors,
+  myDomainKeyOfUrl,
   ORG_HUES,
   OrgColorKind,
+  orgColorKindOf,
+  projectContextOf,
   readableForegroundFor,
   resolveOrgHue,
   shortenOrgHost,
@@ -20,6 +23,7 @@ const ORG_KINDS: OrgColorKind[] = [
   "production",
   "major",
   "sandbox",
+  "unknownSandbox",
   "scratch",
   "dev",
 ];
@@ -234,6 +238,136 @@ suite("orgColorUtils Test Suite", () => {
         "https://myorg.my.salesforce.com": "#111111",
       }).hasInvalidPattern,
       false,
+    );
+  });
+});
+
+suite("orgColorUtils org kind Test Suite", () => {
+  const project = projectContextOf([
+    { branch: "main", instanceUrl: "https://mycompany.my.salesforce.com" },
+    {
+      branch: "uat",
+      instanceUrl: "https://mycompany--uat.sandbox.my.salesforce.com/",
+      level: 70,
+    },
+    {
+      branch: "integration",
+      instanceUrl: "https://flow-1-dev-ed.scratch.my.salesforce.com",
+      level: 50,
+    },
+    {
+      branch: "demo",
+      instanceUrl: "https://mycompany-demo-dev-ed.develop.my.salesforce.com",
+    },
+  ]);
+  const noProject = projectContextOf([]);
+
+  test("reads the My Domain of an org from its host", () => {
+    assert.strictEqual(
+      myDomainKeyOfUrl("https://acme--uat.sandbox.my.salesforce.com"),
+      "acme",
+    );
+    assert.strictEqual(
+      myDomainKeyOfUrl("https://acme.my.salesforce.com"),
+      "acme",
+    );
+    assert.strictEqual(
+      myDomainKeyOfUrl("https://acme-dev-ed.develop.my.salesforce.com"),
+      "acme",
+    );
+    assert.strictEqual(
+      myDomainKeyOfUrl(
+        "https://orgfarm-1a2b3c4d5e-dev-ed.develop.my.salesforce.com",
+      ),
+      null,
+    );
+    assert.strictEqual(myDomainKeyOfUrl("https://login.salesforce.com"), null);
+    assert.strictEqual(myDomainKeyOfUrl("https://eu11.salesforce.com"), null);
+  });
+
+  test("production always wins, even when a branch deploys to it", () => {
+    assert.deepStrictEqual(
+      orgColorKindOf(
+        {
+          type: "production",
+          instanceUrl: "https://mycompany.my.salesforce.com",
+        },
+        project,
+      ),
+      { kind: "production" },
+    );
+  });
+
+  test("an org the CI/CD deploys to is major, with its branch, trailing slash or not", () => {
+    assert.deepStrictEqual(
+      orgColorKindOf(
+        {
+          type: "sandbox",
+          instanceUrl: "https://MyCompany--uat.sandbox.my.salesforce.com",
+        },
+        project,
+      ),
+      { kind: "major", majorBranch: "uat", majorLevel: 70 },
+    );
+    assert.deepStrictEqual(
+      orgColorKindOf(
+        {
+          type: "scratch",
+          instanceUrl: "https://flow-1-dev-ed.scratch.my.salesforce.com/",
+        },
+        project,
+      ),
+      { kind: "major", majorBranch: "integration", majorLevel: 50 },
+    );
+    assert.strictEqual(
+      orgColorKindOf(
+        {
+          type: "dev",
+          instanceUrl:
+            "https://mycompany-demo-dev-ed.develop.my.salesforce.com",
+        },
+        project,
+      ).kind,
+      "major",
+    );
+  });
+
+  test("a sandbox is green in its project and grey anywhere else", () => {
+    const dev = {
+      type: "sandbox" as const,
+      instanceUrl: "https://mycompany--dev.sandbox.my.salesforce.com",
+    };
+    assert.strictEqual(orgColorKindOf(dev, project).kind, "sandbox");
+    assert.strictEqual(orgColorKindOf(dev, noProject).kind, "unknownSandbox");
+    assert.strictEqual(
+      orgColorKindOf(
+        {
+          type: "sandbox",
+          instanceUrl: "https://other--uat.sandbox.my.salesforce.com",
+        },
+        project,
+      ).kind,
+      "unknownSandbox",
+    );
+  });
+
+  test("scratch and Developer Edition orgs keep their color without a project", () => {
+    assert.strictEqual(
+      orgColorKindOf(
+        { type: "scratch", instanceUrl: "https://x.scratch.my.salesforce.com" },
+        noProject,
+      ).kind,
+      "scratch",
+    );
+    assert.strictEqual(
+      orgColorKindOf(
+        {
+          type: "dev",
+          instanceUrl: "https://x-dev-ed.develop.my.salesforce.com",
+        },
+        noProject,
+      ).kind,
+      "dev",
     );
   });
 });

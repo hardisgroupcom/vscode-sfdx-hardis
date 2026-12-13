@@ -20,7 +20,36 @@
  */
 
 export type OrgColorKind =
-  "production" | "major" | "sandbox" | "scratch" | "dev";
+  "production" | "major" | "sandbox" | "unknownSandbox" | "scratch" | "dev";
+
+/** The type of an org before the CI/CD of the opened project is considered. */
+export type OrgBaseType = "production" | "sandbox" | "scratch" | "dev";
+
+/**
+ * The editions (OrganizationType) of a production org: any other edition of an
+ * org that is neither a sandbox nor a scratch org is a development org.
+ */
+export const PRODUCTION_EDITIONS = [
+  "Team Edition",
+  "Professional Edition",
+  "Enterprise Edition",
+  "Personal Edition",
+  "Unlimited Edition",
+  "Contact Manager Edition",
+  "Base Edition",
+];
+
+/**
+ * What the opened sfdx-hardis project tells about orgs: the instance URLs its
+ * CI/CD deploys to (with their branch), and the My Domains of the project.
+ * Empty when no CI/CD project is open.
+ */
+export interface OrgProjectContext {
+  majorBranchByUrl: Map<string, string>;
+  // Level of each major org in the pipeline: production 100 ... integration 50
+  majorLevelByUrl: Map<string, number>;
+  projectDomains: Set<string>;
+}
 
 export type OrgColorMode = "off" | "accent" | "tinted" | "full";
 
@@ -70,12 +99,20 @@ export const ORG_HUES: Record<OrgColorKind, OrgHue> = {
     accent: { light: "#396547", dark: "#3ba755" },
     strong: "#396547",
   },
-  // cloud-blue-90 / cloud-blue-30 / cloud-blue-40
+  // neutral-90 / neutral-30 / neutral-40: a sandbox outside the opened
+  // project, of which nobody can tell whether the CI/CD deploys to it
+  unknownSandbox: {
+    container: { light: "#e5e5e5", dark: "#181818" },
+    text: { light: "#444444", dark: "#aeaeae" },
+    accent: { light: "#5c5c5c", dark: "#939393" },
+    strong: "#5c5c5c",
+  },
+  // teal-90 / teal-30 / teal-40: the second green, next to the sandboxes
   scratch: {
-    container: { light: "#cfe9fe", dark: "#001a28" },
-    text: { light: "#084968", dark: "#1ab9ff" },
-    accent: { light: "#05628a", dark: "#0d9dda" },
-    strong: "#05628a",
+    container: { light: "#acf3e4", dark: "#071b12" },
+    text: { light: "#024d4c", dark: "#01c3b3" },
+    accent: { light: "#056764", dark: "#06a59a" },
+    strong: "#056764",
   },
   // blue-90 / blue-30 / blue-40
   dev: {
@@ -445,4 +482,101 @@ export function shortenOrgHost(instanceUrl: string): string {
     }
   }
   return host;
+}
+
+// Hosts that name a Salesforce instance, not a customer (eu11, cs42, ap5...)
+const LEGACY_INSTANCE_HOST_REGEX =
+  /^(cs|na|eu|ap|um|usa|jp|in|ca|au|uk|de|sg|br|il|gs|r)\d+$/;
+
+/**
+ * The My Domain an org belongs to, read from its host: a sandbox shares its
+ * production's (`acme--uat` -> `acme`), a Developer Edition drops its
+ * `-dev-ed`. Null when the host names a Salesforce instance or a signup org
+ * rather than a customer (`login`, `eu11`, `orgfarm-1a2b3c-dev-ed`).
+ */
+export function myDomainKeyOfUrl(
+  instanceUrl: string | undefined,
+): string | null {
+  const host = shortenOrgHost(instanceUrl || "");
+  if (!host || host === "login" || host === "test" || host === "www") {
+    return null;
+  }
+  let key = host;
+  const doubleDashIndex = key.indexOf("--");
+  if (doubleDashIndex > 0) {
+    // Sandbox: the part before the first "--" is the production's My Domain
+    key = key.slice(0, doubleDashIndex);
+  } else if (key.endsWith("-dev-ed")) {
+    key = key.slice(0, -"-dev-ed".length);
+    if (/^orgfarm-[0-9a-f]+$/.test(key)) {
+      // A signup org with no custom My Domain names nothing
+      return null;
+    }
+  }
+  if (LEGACY_INSTANCE_HOST_REGEX.test(key)) {
+    return null;
+  }
+  return key || null;
+}
+
+/** The context of the opened project, from the orgs its branch configs declare. */
+export function projectContextOf(
+  majorOrgs: { branch: string; instanceUrl: string; level?: number }[],
+): OrgProjectContext {
+  const majorBranchByUrl = new Map<string, string>();
+  const majorLevelByUrl = new Map<string, number>();
+  const projectDomains = new Set<string>();
+  for (const majorOrg of majorOrgs) {
+    const url = normalizeInstanceUrl(majorOrg.instanceUrl);
+    if (!url) {
+      continue;
+    }
+    if (!majorBranchByUrl.has(url)) {
+      majorBranchByUrl.set(url, majorOrg.branch);
+      majorLevelByUrl.set(url, majorOrg.level ?? 0);
+    }
+    const domain = myDomainKeyOfUrl(url);
+    if (domain) {
+      projectDomains.add(domain);
+    }
+  }
+  return { majorBranchByUrl, majorLevelByUrl, projectDomains };
+}
+
+/**
+ * The color kind of an org, the same rule for the window and the Orgs Manager:
+ * production always wins; an org the CI/CD of the opened project deploys to is
+ * major; a sandbox is green only when it belongs to the opened project, since
+ * nobody can tell otherwise whether it is a UAT or a development sandbox.
+ */
+export function orgColorKindOf(
+  org: { type: OrgBaseType; instanceUrl?: string },
+  context: OrgProjectContext,
+): { kind: OrgColorKind; majorBranch?: string; majorLevel?: number } {
+  if (org.type === "production") {
+    return { kind: "production" };
+  }
+  const url = normalizeInstanceUrl(org.instanceUrl);
+  const majorBranch = context.majorBranchByUrl.get(url);
+  if (majorBranch !== undefined) {
+    return {
+      kind: "major",
+      majorBranch: majorBranch,
+      majorLevel: context.majorLevelByUrl.get(url),
+    };
+  }
+  if (org.type === "scratch" || org.type === "dev") {
+    return { kind: org.type };
+  }
+  const domain = myDomainKeyOfUrl(org.instanceUrl);
+  return {
+    kind:
+      domain && context.projectDomains.has(domain)
+        ? "sandbox"
+        : "unknownSandbox",
+  };
+}
+
+function normalizeInstanceUrl(instanceUrl: string | undefined): string {
+  return (instanceUrl || "").trim().toLowerCase().replace(/\/+$/, "");
 }
