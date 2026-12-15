@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Orgs Manager: drag a group below another one, collapsed or not, with a single line showing where it will land
+
 ## [8.23.0] 2026-12-13
 
 - Replacement Rules panel: the Preview tab has a button to write the fixes that are the same for every org in your local files, and commit them if you want

@@ -34,6 +34,14 @@ import dragHandle from "./dragHandle.html";
  * as text, number or date truncate long values without any hover title).
  * A right click on a cell opens a small menu to copy its value to the clipboard.
  */
+// Set on a drag that started on a row drag handle of this table
+const ROW_DRAG_TYPE = "application/x-hardis-row";
+
+function isRowDrag(event) {
+  const types = event.dataTransfer && event.dataTransfer.types;
+  return types ? Array.from(types).includes(ROW_DRAG_TYPE) : false;
+}
+
 export default class HardisDatatable extends LightningDatatable {
   static customTypes = {
     statusPill: {
@@ -143,6 +151,10 @@ export default class HardisDatatable extends LightningDatatable {
     const row = path.find((node) => node && String(node.tagName) === "TR");
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", key);
+    // Marks the drag as one of our rows: anything else dragged over the table
+    // (a group section of the Orgs Manager) must not draw a row marker. Only
+    // the TYPES of a dataTransfer can be read during dragover, not its values.
+    event.dataTransfer.setData(ROW_DRAG_TYPE, key);
     if (row) {
       event.dataTransfer.setDragImage(row, 16, 16);
     }
@@ -155,6 +167,9 @@ export default class HardisDatatable extends LightningDatatable {
   // would land. dragover fires continuously, so the marker a dragleave between
   // two cells removed comes back at once.
   handleRowDragOver(event) {
+    if (!isRowDrag(event)) {
+      return;
+    }
     const target = this.findDropRow(event);
     if (!target) {
       this.clearRowDropMarker();
@@ -175,6 +190,9 @@ export default class HardisDatatable extends LightningDatatable {
   }
 
   handleRowDrop(event) {
+    if (!isRowDrag(event)) {
+      return;
+    }
     const target = this.findDropRow(event);
     this.clearRowDropMarker();
     if (!target) {

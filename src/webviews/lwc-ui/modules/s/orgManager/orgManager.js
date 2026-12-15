@@ -131,9 +131,13 @@ function sortProjectOrgs(orgs) {
 }
 
 // The group order after dropping `dragged` on the section of `target`: the
-// dragged group lands before the target, or last when dropped on the Ungrouped
-// section ("", pinned last). Contract-tested by src/test/suite/orgGroupsUtils.test.ts.
-function reorderedGroupNames(names, dragged, target) {
+// dragged group lands before the target, or just under it when `after` is set,
+// and last when dropped on the Ungrouped section ("", pinned last). The caller
+// reads `after` from the half of the section the pointer is over, the way a row
+// drop does: without it, putting a group under another meant aiming at the NEXT
+// section, which is out of reach when that section is collapsed to its header.
+// Contract-tested by src/test/suite/orgGroupsUtils.test.ts.
+function reorderedGroupNames(names, dragged, target, after) {
   if (dragged === target || !names.includes(dragged)) {
     return [...names];
   }
@@ -141,7 +145,7 @@ function reorderedGroupNames(names, dragged, target) {
   if (target === "" || !without.includes(target)) {
     return [...without, dragged];
   }
-  without.splice(without.indexOf(target), 0, dragged);
+  without.splice(without.indexOf(target) + (after ? 1 : 0), 0, dragged);
   return without;
 }
 
@@ -754,6 +758,9 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     if (this.dropTargetGroup === name) {
       sectionClass += " org-group-drop-target";
     }
+    if (this.groupDropTarget === name) {
+      sectionClass += " org-group-drop-slot";
+    }
     return sectionClass;
   }
 
@@ -785,6 +792,11 @@ export default class OrgManager extends SharedMixin(LightningElement) {
   draggedGroupName = null;
   draggedUsername = null;
   dropTargetGroup = null;
+  // Where a dragged group section would land: the section it goes next to, and
+  // whether it goes under it. Separate from dropTargetGroup, which highlights
+  // the whole section an org row would move into.
+  groupDropTarget = null;
+  groupDropAfter = false;
   // The row an org was dropped on, from the table's "rowdrop" event, which
   // fires just before the drop reaches the section
   pendingRowDrop = null;
@@ -809,6 +821,34 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     }
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
+    if (this.draggedGroupName) {
+      const over = event.currentTarget.dataset.group || "";
+      if (over === this.draggedGroupName) {
+        this.setGroupDropTarget(null, false);
+        return;
+      }
+      const others = this.groupNames.filter(
+        (name) => name !== this.draggedGroupName,
+      );
+      if (others.length === 0) {
+        this.setGroupDropTarget(null, false);
+        return;
+      }
+      // The slot the group would take, 0 to others.length
+      const rect = event.currentTarget.getBoundingClientRect();
+      const lowerHalf = event.clientY > rect.top + rect.height / 2;
+      const index = others.indexOf(over);
+      const slot =
+        over === "" || index < 0 ? others.length : index + (lowerHalf ? 1 : 0);
+      // Always the line UNDER a section, except for the very first slot: one
+      // line, always in the same place for a given slot
+      if (slot === 0) {
+        this.setGroupDropTarget(others[0], false);
+      } else {
+        this.setGroupDropTarget(others[slot - 1], true);
+      }
+      return;
+    }
     if (this.draggedUsername) {
       // An org dragged inside its own section is reordered, which its row
       // marker shows: the section highlight is for a move to another group
@@ -822,19 +862,41 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     }
   }
 
+  setGroupDropTarget(name, after) {
+    if (this.groupDropTarget === name && this.groupDropAfter === after) {
+      return;
+    }
+    this.groupDropTarget = name;
+    this.groupDropAfter = after;
+    this.refreshSectionClasses();
+  }
+
+  // Rebuilds the array rather than mutating sectionClass on its items: an
+  // in-place mutation left the section the pointer had just left showing its
+  // old marker, so two drop lines appeared at once.
+  refreshSectionClasses() {
+    this.sections = this.sections.map((section) => ({
+      ...section,
+      sectionClass: this.sectionClassFor(section.name),
+      dropLineAbove:
+        this.groupDropTarget === section.name && !this.groupDropAfter,
+      dropLineBelow:
+        this.groupDropTarget === section.name && this.groupDropAfter,
+    }));
+  }
+
   setDropTarget(name) {
     if (this.dropTargetGroup === name) {
       return;
     }
     this.dropTargetGroup = name;
-    for (const section of this.sections) {
-      section.sectionClass = this.sectionClassFor(section.name);
-    }
+    this.refreshSectionClasses();
   }
 
   handleGroupDragEnd() {
     this.draggedGroupName = null;
     this.draggedUsername = null;
+    this.setGroupDropTarget(null, false);
     this.setDropTarget(null);
     for (const table of this.template.querySelectorAll("s-hardis-datatable")) {
       table.clearRowDropMarker();
@@ -846,6 +908,8 @@ export default class OrgManager extends SharedMixin(LightningElement) {
     const draggedGroup = this.draggedGroupName;
     const draggedUsername = this.draggedUsername;
     const rowDrop = this.pendingRowDrop;
+    const dropAfter = this.groupDropAfter;
+    const dropTarget = this.groupDropTarget;
     this.pendingRowDrop = null;
     this.handleGroupDragEnd();
     const target = event.currentTarget.dataset.group || "";
@@ -853,10 +917,16 @@ export default class OrgManager extends SharedMixin(LightningElement) {
       this.dropOrgs(draggedUsername, target, rowDrop);
       return;
     }
-    if (!draggedGroup) {
+    if (!draggedGroup || !dropTarget) {
       return;
     }
-    const names = reorderedGroupNames(this.groupNames, draggedGroup, target);
+    // The slot the line showed, not the section the pointer happened to be on
+    const names = reorderedGroupNames(
+      this.groupNames,
+      draggedGroup,
+      dropTarget,
+      dropAfter,
+    );
     if (JSON.stringify(names) === JSON.stringify(this.groupNames)) {
       return;
     }

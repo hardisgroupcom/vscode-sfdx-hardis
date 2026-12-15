@@ -671,13 +671,18 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
     );
   });
 
-  test("the LWC drop-order computation inserts the dragged group before the target", () => {
+  test("the LWC drop-order computation places the dragged group before or after the target", () => {
     // Lifted out of orgManager.js like the other webview contract helpers
     const source = readModuleFile("orgManager", "orgManager.js");
     const body = extractFunction(source, "reorderedGroupNames");
     const reorderedGroupNames = new Function(
       `${body}; return reorderedGroupNames;`,
-    )() as (names: string[], dragged: string, target: string) => string[];
+    )() as (
+      names: string[],
+      dragged: string,
+      target: string,
+      after?: boolean,
+    ) => string[];
     // Drop C before A
     assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "C", "A"), [
       "C",
@@ -692,6 +697,20 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
     ]);
     // Drop onto the Ungrouped section (""), pinned last, puts the group last
     assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "A", ""), [
+      "B",
+      "C",
+      "A",
+    ]);
+    // Dropped on the lower half of A: C lands just below it. Without this the
+    // only way to put a group under another was to aim at the NEXT section,
+    // which is unreachable when that section is collapsed to its header.
+    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "C", "A", true), [
+      "A",
+      "C",
+      "B",
+    ]);
+    // After the last group, through its own section rather than Ungrouped
+    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "A", "C", true), [
       "B",
       "C",
       "A",

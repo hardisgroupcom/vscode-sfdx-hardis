@@ -36,6 +36,31 @@
   padding-left: 0.5rem;
 }
 
+/* Where a dragged group section will land: one line, drawn under the section
+   the group will follow. A line rather than the full outline of
+   .org-group-drop-target, which marks the section an org row moves into.
+   Absolutely positioned so showing it never moves the sections. */
+.org-group-drop-slot {
+  position: relative;
+}
+
+.org-group-drop-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 2px;
+  background-color: var(--slds-g-color-accent-1, #0176d3);
+}
+
+.org-group-drop-line.above {
+  top: -0.25rem;
+}
+
+.org-group-drop-line.below {
+  bottom: -0.25rem;
+}
+
 .org-group-drop-target {
   background-color: color-mix(in srgb, var(--slds-g-color-accent-1, #0176d3) 6%, transparent);
   outline: 2px dashed var(--slds-g-color-accent-1, #0176d3);
