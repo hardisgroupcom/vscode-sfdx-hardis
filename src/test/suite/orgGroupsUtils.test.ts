@@ -704,17 +704,15 @@ suite("orgGroupsUtils suggestion Test Suite", () => {
     // Dropped on the lower half of A: C lands just below it. Without this the
     // only way to put a group under another was to aim at the NEXT section,
     // which is unreachable when that section is collapsed to its header.
-    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "C", "A", true), [
-      "A",
-      "C",
-      "B",
-    ]);
+    assert.deepStrictEqual(
+      reorderedGroupNames(["A", "B", "C"], "C", "A", true),
+      ["A", "C", "B"],
+    );
     // After the last group, through its own section rather than Ungrouped
-    assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "A", "C", true), [
-      "B",
-      "C",
-      "A",
-    ]);
+    assert.deepStrictEqual(
+      reorderedGroupNames(["A", "B", "C"], "A", "C", true),
+      ["B", "C", "A"],
+    );
     // Dropping a group onto itself changes nothing
     assert.deepStrictEqual(reorderedGroupNames(["A", "B", "C"], "B", "B"), [
       "A",
