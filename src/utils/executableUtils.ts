@@ -46,11 +46,12 @@ function stripSurroundingQuotes(dir: string): string {
 // synchronous stat calls (PATH entries x PATHEXT on Windows) and executables
 // do not move during a VS Code session.
 const FOUND_EXECUTABLES: Map<string, string> = new Map();
-const FOUND_ALL_EXECUTABLES: Map<string, string[]> = new Map();
 
 export async function findExecutable(name: string): Promise<string> {
   const memoized = FOUND_EXECUTABLES.get(name);
-  if (memoized) {
+  // One stat to drop an install removed since (the several Salesforce CLI
+  // installs warning tells the user to uninstall the extra ones)
+  if (memoized && isExecutableFile(memoized)) {
     return memoized;
   }
   const [first] = listExecutablesSync(name, true);
@@ -66,16 +67,22 @@ export async function findExecutable(name: string): Promise<string> {
  * that lead to the same file once links are followed count once (macOS:
  * /usr/local/bin/sf links to /usr/local/sf/bin/sf, and both folders can be in
  * the PATH). Empty when there is none.
+ *
+ * Not memoized: the user is told to uninstall the extra installs, and the next
+ * check must see that they are gone without restarting VS Code.
  */
 export async function findAllExecutables(name: string): Promise<string[]> {
-  const memoized = FOUND_ALL_EXECUTABLES.get(name);
-  if (memoized) {
-    return memoized;
-  }
   const seenRealPaths = new Set<string>();
   const result: string[] = [];
   for (const candidate of listExecutablesSync(name, false)) {
-    const realPath = resolveRealPath(candidate);
+    // The native call also expands Windows 8.3 short names (C:\PROGRA~1), so a
+    // folder in the PATH under both of its names counts once
+    let realPath: string;
+    try {
+      realPath = fs.realpathSync.native(candidate);
+    } catch {
+      realPath = resolveRealPath(candidate);
+    }
     const key =
       process.platform === "win32" ? realPath.toLowerCase() : realPath;
     if (!seenRealPaths.has(key)) {
@@ -83,7 +90,6 @@ export async function findAllExecutables(name: string): Promise<string[]> {
       result.push(candidate);
     }
   }
-  FOUND_ALL_EXECUTABLES.set(name, result);
   return result;
 }
 

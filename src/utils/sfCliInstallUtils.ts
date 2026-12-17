@@ -24,7 +24,12 @@ const SF_CLI_UPGRADE_COMMAND =
 
 // Session state of the upgrade check
 let lastKnownSfCliVersion: string | null = null;
-let pendingSfCliUpgrade: { fromVersion: string; command: string } | null = null;
+// finished: the upgrade ended, so a read of the same version means it did nothing
+let pendingSfCliUpgrade: {
+  fromVersion: string;
+  command: string;
+  finished: boolean;
+} | null = null;
 
 /**
  * Returns true when the `sf` binary looks like a native installer (Windows MSI,
@@ -146,7 +151,28 @@ export function rememberSfCliUpgrade(command: string): void {
   if (!isSfCliUpgradeCommand(command) || !lastKnownSfCliVersion) {
     return;
   }
-  pendingSfCliUpgrade = { fromVersion: lastKnownSfCliVersion, command };
+  pendingSfCliUpgrade = {
+    fromVersion: lastKnownSfCliVersion,
+    command,
+    finished: false,
+  };
+}
+
+/**
+ * Called when a Salesforce CLI upgrade started by the extension ends. A failed
+ * one is forgotten: its error is already shown, and the command of the other
+ * kind of install would not fix it. A successful one arms the check of the next
+ * version read.
+ */
+export function finishSfCliUpgrade(succeeded: boolean): void {
+  if (!pendingSfCliUpgrade) {
+    return;
+  }
+  if (succeeded) {
+    pendingSfCliUpgrade.finished = true;
+  } else {
+    pendingSfCliUpgrade = null;
+  }
 }
 
 /**
@@ -164,10 +190,16 @@ export async function checkSfCliUpgradeResult(
   if (!pending || !version) {
     return;
   }
-  pendingSfCliUpgrade = null;
   if (version !== pending.fromVersion) {
+    pendingSfCliUpgrade = null;
     return;
   }
+  // A read taken while the upgrade still runs shows the old version: keep
+  // waiting for the read that follows its end
+  if (!pending.finished) {
+    return;
+  }
+  pendingSfCliUpgrade = null;
   const sfPath = await resolveSfCliPath();
   const command = buildSfCliAlternativeUpgradeCommand(sfPath, recommended);
   Logger.log(

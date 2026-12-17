@@ -32,6 +32,7 @@ import {
 import {
   buildSfCliUpgradeCommand,
   checkSfCliUpgradeResult,
+  finishSfCliUpgrade,
   getSeveralSfCliInstallsMessage,
   isNativeSfCliInstall,
   parseSfCliVersion,
@@ -910,13 +911,16 @@ export class HardisPluginsProvider implements vscode.TreeDataProvider<StatusTree
             { fail: false, output: true },
             t("autoUpgradingDependencies", { command: upgradeCommand }),
           )
-            .then(() => {
+            .then((result: any) => {
+              // fail: false resolves a failed command with a non-zero status
+              finishSfCliUpgrade(!result?.status);
               setupHelper.setUpdateInProgress(false, upgradeCommand);
               vscode.commands.executeCommand(
                 "vscode-sfdx-hardis.refreshPluginsView",
               );
             })
             .catch(() => {
+              finishSfCliUpgrade(false);
               setupHelper.setUpdateInProgress(false, upgradeCommand);
               vscode.commands.executeCommand(
                 "vscode-sfdx-hardis.refreshPluginsView",

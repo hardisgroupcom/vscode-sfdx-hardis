@@ -2,6 +2,7 @@ import * as assert from "assert";
 import * as vscode from "vscode";
 import {
   checkSfCliUpgradeResult,
+  finishSfCliUpgrade,
   isSfCliUpgradeCommand,
   recordSfCliVersion,
   rememberSfCliUpgrade,
@@ -52,12 +53,32 @@ suite("Salesforce CLI upgrade check", () => {
   test("warns once when the version did not change", async () => {
     recordSfCliVersion("2.161.16");
     rememberSfCliUpgrade("sf update --version 2.162.7");
+    finishSfCliUpgrade(true);
     await checkSfCliUpgradeResult("2.161.16", "2.162.7");
     assert.strictEqual(warnings.length, 1);
     assert.ok(warnings[0].includes("2.161.16"), warnings[0]);
     // Cleared after the first check
     await checkSfCliUpgradeResult("2.161.16", "2.162.7");
     assert.strictEqual(warnings.length, 1);
+  });
+
+  test("waits for the end of the upgrade before comparing", async () => {
+    recordSfCliVersion("2.161.16");
+    rememberSfCliUpgrade("sf update --version 2.162.7");
+    // Read while the upgrade still runs: the old version, no warning
+    await checkSfCliUpgradeResult("2.161.16", "2.162.7");
+    assert.strictEqual(warnings.length, 0);
+    finishSfCliUpgrade(true);
+    await checkSfCliUpgradeResult("2.161.16", "2.162.7");
+    assert.strictEqual(warnings.length, 1);
+  });
+
+  test("forgets an upgrade that failed", async () => {
+    recordSfCliVersion("2.161.16");
+    rememberSfCliUpgrade("npm install @salesforce/cli@2.162.7 -g");
+    finishSfCliUpgrade(false);
+    await checkSfCliUpgradeResult("2.161.16", "2.162.7");
+    assert.strictEqual(warnings.length, 0);
   });
 
   test("stays silent when the version changed", async () => {
@@ -69,6 +90,7 @@ suite("Salesforce CLI upgrade check", () => {
 
   test("stays silent when no version was known before the upgrade", async () => {
     rememberSfCliUpgrade("sf update");
+    finishSfCliUpgrade(true);
     await checkSfCliUpgradeResult("2.161.16", "2.162.7");
     assert.strictEqual(warnings.length, 0);
   });
@@ -76,6 +98,7 @@ suite("Salesforce CLI upgrade check", () => {
   test("ignores commands that upgrade no Salesforce CLI", async () => {
     recordSfCliVersion("2.161.16");
     rememberSfCliUpgrade("echo y|sf plugins:install sfdx-hardis@latest");
+    finishSfCliUpgrade(true);
     await checkSfCliUpgradeResult("2.161.16", "2.162.7");
     assert.strictEqual(warnings.length, 0);
   });

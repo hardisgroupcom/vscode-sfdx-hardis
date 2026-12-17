@@ -21,6 +21,7 @@ import {
 import {
   buildSfCliUpgradeCommand,
   checkSfCliUpgradeResult,
+  finishSfCliUpgrade,
   getSeveralSfCliInstallsMessage,
   isNativeSfCliInstall,
   parseSfCliVersion,
@@ -972,11 +973,17 @@ export class SetupHelper {
       async () => {
         // The next read of `sf --version` tells the user when nothing changed
         rememberSfCliUpgrade(command);
-        await execCommandWithProgress(
-          command,
-          { fail: true, output: true },
-          t("installingSalesforceCli"),
-        );
+        try {
+          await execCommandWithProgress(
+            command,
+            { fail: true, output: true },
+            t("installingSalesforceCli"),
+          );
+        } catch (err) {
+          finishSfCliUpgrade(false);
+          throw err;
+        }
+        finishSfCliUpgrade(true);
       },
       command,
     );
