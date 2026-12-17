@@ -262,3 +262,25 @@ export function resolveRecommendedSfCliVersion(
   }
   return comparePluginVersions(latest, pinned) >= 0 ? latest : pinned;
 }
+
+/**
+ * Tells if the installed Salesforce CLI must be upgraded to the version
+ * returned by {@link resolveRecommendedSfCliVersion}. Only an older version
+ * is: when npm latest is not known yet (offline, or just after a hard refresh
+ * emptied the cache), the recommended version is the pinned floor, and a CLI
+ * above it must not be shown as outdated nor offered a downgrade. A legacy
+ * `sfdx-cli` install always is, whatever its version number.
+ */
+export function isSfCliOutdated(
+  installed: string | null | undefined,
+  recommended: string | null | undefined,
+  legacy = false,
+): boolean {
+  if (!installed || !recommended) {
+    return false;
+  }
+  if (legacy) {
+    return true;
+  }
+  return comparePluginVersions(installed, recommended) < 0;
+}

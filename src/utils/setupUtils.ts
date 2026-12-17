@@ -15,6 +15,7 @@ import {
 } from "../utils";
 import {
   isOutdatedPreviewPlugin,
+  isSfCliOutdated,
   mustUpgradeSfdxHardisPlugin,
   resolveRecommendedSfCliVersion,
 } from "./pluginsVersionUtils";
@@ -613,8 +614,8 @@ export class SetupHelper {
         severalInstallsResult ??
         (nativeInstall ? t("depSfCliNativeInstallNote") : undefined);
 
-      // If installed but not the recommended version
-      if (ok && recommended && version !== recommended) {
+      // If installed but older than the recommended version
+      if (ok && isSfCliOutdated(version, recommended)) {
         return {
           id: "sf",
           label: "Salesforce CLI (sf)",

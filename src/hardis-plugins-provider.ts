@@ -18,6 +18,7 @@ import {
 import {
   getPluginInstallKindFromText,
   isOutdatedPreviewPlugin,
+  isSfCliOutdated,
   mustUpgradeSfdxHardisPlugin,
   resolveRecommendedSfCliVersion,
 } from "./utils/pluginsVersionUtils";
@@ -606,10 +607,14 @@ export class HardisPluginsProvider implements vscode.TreeDataProvider<StatusTree
       // Genuinely missing sf CLI (findExecutable could not locate it), independent
       // of whatever the (possibly stale/empty) `sf --version` cache says
       sfCliMissingForAggregate = sfdxPath === "missing";
-      // Only compare versions when we have a known target; skip if latest is unknown
+      // Only compare versions when we have a known target, and never offer a downgrade
       if (
         recommendedSfdxCliVersion !== null &&
-        sfdxCliVersionDetail !== recommendedSfdxCliVersion
+        isSfCliOutdated(
+          sfdxCliVersionDetail,
+          recommendedSfdxCliVersion,
+          legacySfdxDetail,
+        )
       ) {
         if (legacySfdxDetail) {
           sfdxCliItem.label = t("upgradeToSalesforceCli");
