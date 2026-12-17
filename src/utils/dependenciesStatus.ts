@@ -9,10 +9,8 @@ import {
   stripAnsi,
 } from "../utils";
 import { findExecutable } from "./executableUtils";
-import {
-  getSalesforceExtensionPackStatus,
-  resolveSfCliPath,
-} from "./setupUtils";
+import { getSalesforceExtensionPackStatus } from "./setupUtils";
+import { resolveSfCliPath } from "./sfCliInstallUtils";
 import { LwcPanelManager } from "../lwc-panel-manager";
 import {
   EXTENSION_MARKETPLACE_ITEM_URL,

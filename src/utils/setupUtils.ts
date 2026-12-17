@@ -18,7 +18,16 @@ import {
   mustUpgradeSfdxHardisPlugin,
   resolveRecommendedSfCliVersion,
 } from "./pluginsVersionUtils";
-import { findExecutable } from "./executableUtils";
+import {
+  buildSfCliUpgradeCommand,
+  checkSfCliUpgradeResult,
+  getSeveralSfCliInstallsMessage,
+  isNativeSfCliInstall,
+  parseSfCliVersion,
+  recordSfCliVersion,
+  rememberSfCliUpgrade,
+  resolveSfCliPath,
+} from "./sfCliInstallUtils";
 import { isMergeDriverEnabled } from "./gitMergeDriverUtils";
 import { t } from "../i18n/i18n";
 import {
@@ -31,52 +40,6 @@ import {
   resolveExtensionUpdateStatus,
 } from "./extensionVersionUtils";
 import { listPluginsProvidingHardisCommands } from "./sfdx-hardis-config-utils";
-
-/**
- * Returns true when the `sf` binary path looks like a native installer (Windows
- * MSI, macOS pkg, Linux apt/rpm). Returns false when it lives in an npm/node/nvm/fnm
- * tree, or when the binary cannot be located at all.
- */
-export function isNativeSfCliInstall(
-  sfdxPath: string | null | undefined,
-): boolean {
-  if (!sfdxPath || sfdxPath === "missing") {
-    return false;
-  }
-  if (
-    sfdxPath.includes("npm") ||
-    sfdxPath.includes("node") ||
-    sfdxPath.includes("nvm") ||
-    sfdxPath.includes("fnm") ||
-    sfdxPath.includes("/home/codebuilder/") ||
-    // macOS: /usr/local/bin is the typical npm global install location, not a
-    // native Salesforce installer.
-    (process.platform === "darwin" && sfdxPath.includes("/usr/local/bin"))
-  ) {
-    return false;
-  }
-  return true;
-}
-
-/**
- * Builds the shell command that upgrades the Salesforce CLI to {@link recommended}.
- * - Native installer (Windows MSI / macOS pkg / Linux apt/rpm): `sf update`
- * - npm/node/nvm/fnm install: `npm install @salesforce/cli@<recommended> -g`
- *
- * When a recommended version is known, it is pinned on BOTH paths: the version
- * check compares the installed version against it, so letting either path
- * resolve a different version keeps the CLI flagged as outdated forever (and
- * makes the auto-update loop, see runPluginsDetailPass).
- */
-export function buildSfCliUpgradeCommand(
-  sfdxPath: string | null | undefined,
-  recommended?: string | null,
-): string {
-  if (isNativeSfCliInstall(sfdxPath)) {
-    return recommended ? `sf update --version ${recommended}` : "sf update";
-  }
-  return `npm install @salesforce/cli@${recommended || "latest"} -g`;
-}
 
 // Installed last: the heaviest plugin, so a failure of its download comes after the others
 const PLUGINS_INSTALLED_LAST = ["sfdx-browserforce-plugin"];
@@ -107,18 +70,6 @@ export function buildPluginsInstallCommand(
       );
     })
     .join(" && ");
-}
-
-/**
- * Resolves the `sf` binary path via `which`, swallowing the error and returning
- * the sentinel `"missing"` if it cannot be located.
- */
-export async function resolveSfCliPath(): Promise<string> {
-  try {
-    return await findExecutable("sf");
-  } catch {
-    return "missing";
-  }
 }
 
 export type SalesforceExtensionPackStatus = {
@@ -621,33 +572,29 @@ export class SetupHelper {
       });
       const out = (res && res.stdout && res.stdout.toString().trim()) || null;
       // try to detect @salesforce/cli or sfdx-cli
-      const match = out
-        ? /@salesforce\/cli\/(\S+)|sfdx-cli\/(\S+)/.exec(out)
-        : null;
-      const version = match ? match[1] || match[2] : null;
+      const { version, legacy } = parseSfCliVersion(out);
       const ok = version !== null;
 
-      // Run npm version lookup and path detection in parallel (both independent of each other)
-      const [latestResult, sfdxPathResult] = await Promise.allSettled([
-        getNpmLatestVersion("@salesforce/cli"),
-        findExecutable("sf"),
-      ]);
-      const latest: string | null =
-        latestResult.status === "fulfilled" ? latestResult.value : null;
-      const sfdxPath: string =
-        sfdxPathResult.status === "fulfilled"
-          ? sfdxPathResult.value
-          : "missing";
-      const recommended = resolveRecommendedSfCliVersion(latest);
+      // Run npm version lookup, path detection and the several installs check in
+      // parallel (all independent of each other)
+      const [latestResult, sfdxPath, severalInstallsResult] = await Promise.all(
+        [
+          getNpmLatestVersion("@salesforce/cli").catch(() => null),
+          resolveSfCliPath(),
+          getSeveralSfCliInstallsMessage().catch(() => null),
+        ],
+      );
+      const recommended = resolveRecommendedSfCliVersion(latestResult);
+      // Not awaited: the warning waits for the user, the panel must not
+      void checkSfCliUpgradeResult(version, recommended);
 
       // Handle legacy sfdx-cli detection
-      const legacyMatch = out ? /sfdx-cli\/(\S+)/.exec(out) : null;
-      if (legacyMatch) {
+      if (legacy) {
         return {
           id: "sf",
           label: "Salesforce CLI (sf)",
           installed: true,
-          version: legacyMatch[1],
+          version,
           recommended,
           status: "error",
           message: t("depSfCliLegacyMessage"),
@@ -660,9 +607,10 @@ export class SetupHelper {
 
       const nativeInstall = isNativeSfCliInstall(sfdxPath);
       const upgradeCommand = buildSfCliUpgradeCommand(sfdxPath, recommended);
-      const nativeInstallNote = nativeInstall
-        ? t("depSfCliNativeInstallNote")
-        : undefined;
+      // Several installs in the PATH matter more than how the first one was installed
+      const sfCliNote =
+        severalInstallsResult ??
+        (nativeInstall ? t("depSfCliNativeInstallNote") : undefined);
 
       // If installed but not the recommended version
       if (ok && recommended && version !== recommended) {
@@ -681,7 +629,7 @@ export class SetupHelper {
           }),
           installCommand: upgradeCommand,
           upgradeAvailable: true,
-          note: nativeInstallNote,
+          note: sfCliNote,
         };
       }
 
@@ -694,7 +642,7 @@ export class SetupHelper {
         status: ok ? "ok" : "missing",
         helpUrl:
           "https://developer.salesforce.com/docs/atlas.en-us.sfdx_cli_reference.meta/sfdx_cli_reference/cli_reference_unified.htm",
-        note: nativeInstallNote,
+        note: sfCliNote,
       };
     } catch {
       return {
@@ -1014,15 +962,16 @@ export class SetupHelper {
       output: false,
       spinner: false,
     });
-    const isLegacySfdxCli = /sfdx-cli\//.test(
-      (versionRes?.stdout || "").toString(),
-    );
-    const command = isLegacySfdxCli
+    const installed = parseSfCliVersion((versionRes?.stdout || "").toString());
+    const command = installed.legacy
       ? "npm uninstall sfdx-cli --global && npm install @salesforce/cli --global"
       : buildSfCliUpgradeCommand(sfdxPath, recommended);
+    recordSfCliVersion(installed.version);
     return this.runUpdateOperation(
       "sf",
       async () => {
+        // The next read of `sf --version` tells the user when nothing changed
+        rememberSfCliUpgrade(command);
         await execCommandWithProgress(
           command,
           { fail: true, output: true },

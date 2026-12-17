@@ -46,18 +46,62 @@ function stripSurroundingQuotes(dir: string): string {
 // synchronous stat calls (PATH entries x PATHEXT on Windows) and executables
 // do not move during a VS Code session.
 const FOUND_EXECUTABLES: Map<string, string> = new Map();
+const FOUND_ALL_EXECUTABLES: Map<string, string[]> = new Map();
 
 export async function findExecutable(name: string): Promise<string> {
   const memoized = FOUND_EXECUTABLES.get(name);
   if (memoized) {
     return memoized;
   }
-  const result = findExecutableSync(name);
-  FOUND_EXECUTABLES.set(name, result);
+  const [first] = listExecutablesSync(name, true);
+  if (!first) {
+    throw new Error(`not found: ${name}`);
+  }
+  FOUND_EXECUTABLES.set(name, first);
+  return first;
+}
+
+/**
+ * Every install of an executable found in the PATH, in PATH order. Entries
+ * that lead to the same file once links are followed count once (macOS:
+ * /usr/local/bin/sf links to /usr/local/sf/bin/sf, and both folders can be in
+ * the PATH). Empty when there is none.
+ */
+export async function findAllExecutables(name: string): Promise<string[]> {
+  const memoized = FOUND_ALL_EXECUTABLES.get(name);
+  if (memoized) {
+    return memoized;
+  }
+  const seenRealPaths = new Set<string>();
+  const result: string[] = [];
+  for (const candidate of listExecutablesSync(name, false)) {
+    const realPath = resolveRealPath(candidate);
+    const key =
+      process.platform === "win32" ? realPath.toLowerCase() : realPath;
+    if (!seenRealPaths.has(key)) {
+      seenRealPaths.add(key);
+      result.push(candidate);
+    }
+  }
+  FOUND_ALL_EXECUTABLES.set(name, result);
   return result;
 }
 
-function findExecutableSync(name: string): string {
+/**
+ * The path a file really is at, links followed, or the path itself when it
+ * cannot be resolved (missing file, broken link, no permission).
+ */
+export function resolveRealPath(filePath: string): string {
+  try {
+    return fs.realpathSync(filePath);
+  } catch {
+    return filePath;
+  }
+}
+
+// Scans the PATH for the executable: one match per folder (on Windows, the first
+// PATHEXT extension that exists), stopping at the first one when firstOnly is set
+function listExecutablesSync(name: string, firstOnly: boolean): string[] {
   const pathDirs = (process.env.PATH || process.env.Path || "")
     .split(path.delimiter)
     .map(stripSurroundingQuotes);
@@ -69,26 +113,27 @@ function findExecutableSync(name: string): string {
         .split(path.delimiter)
         .filter((ext) => ext.length > 0)
     : [""];
+  const found: string[] = [];
 
   for (const dir of pathDirs) {
     if (!dir) {
       continue;
     }
-    if (isWindows && path.extname(name) !== "") {
-      const candidatePath = path.join(dir, name);
-      if (isExecutableFile(candidatePath)) {
-        return candidatePath;
-      }
-      continue;
-    }
-    for (const ext of extensions) {
-      const candidatePath = path.join(dir, `${name}${ext}`);
-      if (isExecutableFile(candidatePath)) {
-        return candidatePath;
+    const candidates =
+      isWindows && path.extname(name) !== ""
+        ? [path.join(dir, name)]
+        : extensions.map((ext) => path.join(dir, `${name}${ext}`));
+    const match = candidates.find((candidatePath) =>
+      isExecutableFile(candidatePath),
+    );
+    if (match) {
+      found.push(match);
+      if (firstOnly) {
+        break;
       }
     }
   }
-  throw new Error(`not found: ${name}`);
+  return found;
 }
 
 /**
@@ -102,13 +147,7 @@ export function findUpwardsFromExecutable(
   candidatesForDir: (dir: string) => string[],
   accept: (candidate: string) => boolean,
 ): string | null {
-  let start: string;
-  try {
-    start = fs.realpathSync(executablePath);
-  } catch {
-    start = executablePath;
-  }
-  let dir = path.dirname(start);
+  let dir = path.dirname(resolveRealPath(executablePath));
   const visited = new Set<string>();
   while (!visited.has(dir)) {
     visited.add(dir);
