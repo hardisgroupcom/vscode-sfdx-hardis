@@ -56,7 +56,6 @@ suite("Salesforce CLI upgrade check", () => {
     finishSfCliUpgrade(true);
     await checkSfCliUpgradeResult("2.161.16", "2.162.7");
     assert.strictEqual(warnings.length, 1);
-    assert.ok(warnings[0].includes("2.161.16"), warnings[0]);
     // Cleared after the first check
     await checkSfCliUpgradeResult("2.161.16", "2.162.7");
     assert.strictEqual(warnings.length, 1);

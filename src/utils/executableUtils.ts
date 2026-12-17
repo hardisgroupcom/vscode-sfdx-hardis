@@ -75,8 +75,8 @@ export async function findAllExecutables(name: string): Promise<string[]> {
   const seenRealPaths = new Set<string>();
   const result: string[] = [];
   for (const candidate of listExecutablesSync(name, false)) {
-    // The native call also expands Windows 8.3 short names (C:\PROGRA~1), so a
-    // folder in the PATH under both of its names counts once
+    // The native call also expands Windows 8.3 short names, so a folder in the
+    // PATH under both its long and its short name counts once
     let realPath: string;
     try {
       realPath = fs.realpathSync.native(candidate);
