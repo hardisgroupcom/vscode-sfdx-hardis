@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [8.24.0] 2026-12-18
+
 - Orgs Manager: drag a group below another one, collapsed or not, with a single line showing where it will land
 - Dependencies: the Salesforce CLI upgrade uses the right command when the CLI was installed with npm under Homebrew or a Node version manager, or with the macOS installer, and warns you when the upgrade did not change the version or when several Salesforce CLI installs are in your PATH
 - Dependencies: the Salesforce CLI is no longer shown as to upgrade right after its upgrade, and a refresh no longer hides the plugins that have a newer version
