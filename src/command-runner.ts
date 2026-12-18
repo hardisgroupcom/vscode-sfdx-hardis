@@ -42,6 +42,7 @@ import {
   SECRET_ENV_KEYS,
 } from "./utils/providerCredentials";
 import { disableProviderCliAuth } from "./utils/providerCliAuthEnv";
+import { rememberSfCliUpgrade } from "./utils/sfCliInstallUtils";
 import {
   extractCommandId,
   extractTargetOrgUsername,
@@ -296,6 +297,9 @@ export class CommandRunner {
     // terminal bypasses the background-mode "registered commands only" gate and
     // lets the user watch install progress.
     if (this.isInternalMaintenanceCommand(trimmedCommand)) {
+      // The next read of `sf --version` tells the user when a Salesforce CLI
+      // upgrade changed nothing (no-op when the command upgrades no CLI)
+      rememberSfCliUpgrade(trimmedCommand);
       this.executeCommandTerminal(sfdxHardisCommand, extraEnv);
       return;
     }

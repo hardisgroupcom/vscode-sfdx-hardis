@@ -15,6 +15,7 @@ import { LwcPanelManager } from "./lwc-panel-manager";
 import { HardisStatusProvider } from "./hardis-status-provider";
 import { refreshDataWorkbenchPanel } from "./commands/showDataWorkbench";
 import { emitCommandCompleted } from "./utils/commandCompletionEvents";
+import { finishSfCliUpgrade } from "./utils/sfCliInstallUtils";
 import {
   extractTargetOrgUsername,
   peekSinglePendingCommandPanel,
@@ -597,6 +598,9 @@ export class LocalWebSocketServer {
     }
     // Request to refresh commands box
     else if (data.event === "refreshPlugins") {
+      // Last step of the terminal upgrade commands, reached only when the steps
+      // chained before it with && succeeded
+      finishSfCliUpgrade(true);
       vscode.commands.executeCommand("vscode-sfdx-hardis.refreshPluginsView");
     }
     // Request to refresh pipeline info

@@ -5,6 +5,7 @@ import {
   getPluginInstallKindFromInfo,
   getPluginInstallKindFromText,
   isOutdatedPreviewPlugin,
+  isSfCliOutdated,
   mustUpgradeSfdxHardisPlugin,
   parsePluginsData,
   parsePluginsJson,
@@ -638,6 +639,36 @@ suite("resolveRecommendedSfCliVersion", () => {
       resolveRecommendedSfCliVersion("3.0.0", "2.151.6"),
       "3.0.0",
     );
+  });
+});
+
+suite("isSfCliOutdated", () => {
+  test("an older version is outdated", () => {
+    assert.strictEqual(isSfCliOutdated("2.150.6", "2.162.7"), true);
+  });
+
+  test("the recommended version is not outdated", () => {
+    assert.strictEqual(isSfCliOutdated("2.162.7", "2.162.7"), false);
+  });
+
+  test("a version above the pinned floor is not outdated while npm latest is unknown", () => {
+    // Just after a hard refresh, the recommended version is the pin: never offer a downgrade
+    assert.strictEqual(
+      isSfCliOutdated(
+        "2.162.7",
+        resolveRecommendedSfCliVersion(null, "2.151.6"),
+      ),
+      false,
+    );
+  });
+
+  test("nothing is outdated when a version is unknown", () => {
+    assert.strictEqual(isSfCliOutdated(null, "2.162.7"), false);
+    assert.strictEqual(isSfCliOutdated("2.162.7", null), false);
+  });
+
+  test("a legacy sfdx-cli install is always outdated", () => {
+    assert.strictEqual(isSfCliOutdated("7.209.6", "2.162.7", true), true);
   });
 });
 

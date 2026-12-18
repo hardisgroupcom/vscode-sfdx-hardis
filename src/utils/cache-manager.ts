@@ -308,7 +308,27 @@ export class CacheManager {
       // delete specific
       toDelete = [this.makeKey(section, key)];
     }
+    await this.deleteKeys(toDelete);
+  }
 
+  /**
+   * Deletes every key of a section except the ones `keep` accepts. `keep`
+   * receives the key as given to set(), without the section prefix.
+   */
+  static async deleteSectionExcept(
+    section: CacheSection,
+    keep: (key: string) => boolean,
+  ): Promise<void> {
+    const prefix = section + ":";
+    const keys = this.read<string[]>(this.KEYS_INDEX) || [];
+    await this.deleteKeys(
+      keys.filter(
+        (k) => k.startsWith(prefix) && !keep(k.substring(prefix.length)),
+      ),
+    );
+  }
+
+  private static async deleteKeys(toDelete: string[]): Promise<void> {
     for (const k of toDelete) {
       const entry = this.read<CacheEntry<unknown>>(k);
       if (entry?.largeValueFile) {

@@ -3,6 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { CacheManager } from "../../utils/cache-manager";
+import { resetCache } from "../../utils";
 
 // Minimal vscode.Memento stand-in backed by a Map
 class FakeMemento {
@@ -104,6 +105,64 @@ suite("CacheManager large value offload", () => {
     await CacheManager.delete("app", "big");
     assert.strictEqual(listLargeCacheFiles().length, 0);
     assert.strictEqual(CacheManager.get("app", "big"), undefined);
+  });
+
+  test("deleteSectionExcept keeps the accepted keys and the other sections", async () => {
+    await CacheManager.set("app", "npmLatest:sfdx-hardis", "6.1.0", 60_000);
+    await CacheManager.set("app", "npmLatestFresh:sfdx-hardis", true, 60_000);
+    await CacheManager.set("app", "sf --version", { stdout: "x" }, 60_000);
+    await CacheManager.set("project", "sf org display", { a: 1 }, 60_000);
+    await CacheManager.deleteSectionExcept("app", (key) =>
+      key.startsWith("npmLatest:"),
+    );
+    assert.strictEqual(
+      CacheManager.get("app", "npmLatest:sfdx-hardis"),
+      "6.1.0",
+    );
+    assert.strictEqual(
+      CacheManager.get("app", "npmLatestFresh:sfdx-hardis"),
+      undefined,
+    );
+    assert.strictEqual(CacheManager.get("app", "sf --version"), undefined);
+    assert.deepStrictEqual(CacheManager.get("project", "sf org display"), {
+      a: 1,
+    });
+  });
+
+  test("resetCache keeps the last known latest versions, not their freshness", async () => {
+    await CacheManager.set(
+      "app",
+      "npmLatest:@salesforce/cli",
+      "2.162.7",
+      60_000,
+    );
+    await CacheManager.set(
+      "app",
+      "npmLatestFresh:@salesforce/cli",
+      true,
+      60_000,
+    );
+    await CacheManager.set("app", "extensionLatestVersion", "7.0.0", 60_000);
+    await CacheManager.set("app", "extensionLatestVersionFresh", true, 60_000);
+    await CacheManager.set("app", "sf --version", { stdout: "x" }, 60_000);
+    await resetCache();
+    assert.strictEqual(
+      CacheManager.get("app", "npmLatest:@salesforce/cli"),
+      "2.162.7",
+    );
+    assert.strictEqual(
+      CacheManager.get("app", "extensionLatestVersion"),
+      "7.0.0",
+    );
+    assert.strictEqual(
+      CacheManager.get("app", "npmLatestFresh:@salesforce/cli"),
+      undefined,
+    );
+    assert.strictEqual(
+      CacheManager.get("app", "extensionLatestVersionFresh"),
+      undefined,
+    );
+    assert.strictEqual(CacheManager.get("app", "sf --version"), undefined);
   });
 
   test("expired large value is cleaned up with its file", async () => {

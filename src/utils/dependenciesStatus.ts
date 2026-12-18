@@ -9,17 +9,18 @@ import {
   stripAnsi,
 } from "../utils";
 import { findExecutable } from "./executableUtils";
-import {
-  getSalesforceExtensionPackStatus,
-  resolveSfCliPath,
-} from "./setupUtils";
+import { getSalesforceExtensionPackStatus } from "./setupUtils";
+import { parseSfCliVersion, resolveSfCliPath } from "./sfCliInstallUtils";
 import { LwcPanelManager } from "../lwc-panel-manager";
 import {
   EXTENSION_MARKETPLACE_ITEM_URL,
   NODE_JS_MINIMUM_VERSION,
   DOCSITE_URL,
 } from "../constants";
-import { resolveRecommendedSfCliVersion } from "./pluginsVersionUtils";
+import {
+  isSfCliOutdated,
+  resolveRecommendedSfCliVersion,
+} from "./pluginsVersionUtils";
 import { resolveExtensionUpdateStatus } from "./extensionVersionUtils";
 
 /**
@@ -405,10 +406,7 @@ async function computeSfCliStatus(): Promise<PrerequisiteStatus> {
     };
   }
   const out = await readCachedCommandOutput("sf --version");
-  const match = out
-    ? /@salesforce\/cli\/(\S+)|sfdx-cli\/(\S+)/.exec(out)
-    : null;
-  const version = match ? match[1] || match[2] : null;
+  const { version, legacy } = parseSfCliVersion(out);
   if (!version) {
     return {
       id: "sf",
@@ -424,7 +422,7 @@ async function computeSfCliStatus(): Promise<PrerequisiteStatus> {
   // stale cached value immediately (or null) and refreshes in the background
   const latest = await getNpmLatestVersion("@salesforce/cli");
   const recommended = resolveRecommendedSfCliVersion(latest);
-  const isOutdated = !!(recommended && version !== recommended);
+  const isOutdated = isSfCliOutdated(version, recommended, legacy);
   return {
     id: "sf",
     label,

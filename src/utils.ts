@@ -80,6 +80,11 @@ const VERSION_FRESH_TTL_MS = 1000 * 60 * 60 * 24;
 // Dedup in-flight background refreshes, keyed by the cache entry they feed
 const VERSION_REFRESH_IN_FLIGHT: Map<string, Promise<void>> = new Map();
 
+// Cache keys of the last known latest versions (their freshness markers end
+// with "Fresh" and are not matched by isLatestVersionKey)
+const NPM_LATEST_KEY_PREFIX = "npmLatest:";
+const EXTENSION_LATEST_VERSION_KEY = "extensionLatestVersion";
+
 /**
  * Stale-while-revalidate read of a "latest published version" value.
  *
@@ -158,8 +163,8 @@ function triggerVersionBackgroundRefresh(
  */
 export async function getLatestExtensionVersion(): Promise<string | null> {
   return getCachedLatestVersion(
-    "extensionLatestVersion",
-    "extensionLatestVersionFresh",
+    EXTENSION_LATEST_VERSION_KEY,
+    `${EXTENSION_LATEST_VERSION_KEY}Fresh`,
     fetchLatestPublishedExtensionVersion,
   );
 }
@@ -649,7 +654,7 @@ export async function getNpmLatestVersion(
   packageName: string,
 ): Promise<string | null> {
   return getCachedLatestVersion(
-    `npmLatest:${packageName}`,
+    `${NPM_LATEST_KEY_PREFIX}${packageName}`,
     `npmLatestFresh:${packageName}`,
     () => fetchNpmLatestVersion(packageName),
   );
@@ -666,7 +671,11 @@ async function fetchNpmLatestVersion(
 }
 
 export async function resetCache() {
-  await CacheManager.delete("app");
+  // The last known latest versions are kept, their freshness markers are not:
+  // the next read returns them and looks the new ones up in the background.
+  // Without them, the refresh that follows an upgrade compared the installed
+  // versions against nothing and showed wrong upgrade statuses.
+  await CacheManager.deleteSectionExcept("app", isLatestVersionKey);
   await CacheManager.delete("project");
   COMMANDS_RESULTS = {};
   GIT_MENUS = null;
@@ -676,6 +685,13 @@ export async function resetCache() {
   cachedParentBranchRev = null;
   resetSfdxHardisConfigCache();
   Logger.log("[vscode-sfdx-hardis] Reset cache");
+}
+
+function isLatestVersionKey(key: string): boolean {
+  return (
+    key.startsWith(NPM_LATEST_KEY_PREFIX) ||
+    key === EXTENSION_LATEST_VERSION_KEY
+  );
 }
 
 export async function execCommandWithProgress(

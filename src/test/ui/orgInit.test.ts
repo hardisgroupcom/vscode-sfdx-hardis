@@ -150,12 +150,14 @@ suite("Org Initialization panel UI tests", function () {
         !("scratchOrgInitApexScripts" in saved),
         "scratchOrgInitApexScripts removed",
       );
-      const branchConfig = yaml.load(
-        fs.readFileSync(branchFile, "utf8"),
-      ) as any;
-      assert.ok(
-        !("initPermissionSets" in branchConfig),
-        "initPermissionSets removed from the branch config too",
+      // The branch and user configs are cleaned after the project one is written
+      const branchConfig = await waitFor(
+        () => {
+          const current = yaml.load(fs.readFileSync(branchFile, "utf8")) as any;
+          return current && !("initPermissionSets" in current) ? current : null;
+        },
+        20000,
+        "initPermissionSets to be removed from the branch config",
       );
       assert.strictEqual(branchConfig.keepMe, true);
     } finally {

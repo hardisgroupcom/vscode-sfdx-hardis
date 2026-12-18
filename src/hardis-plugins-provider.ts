@@ -18,6 +18,7 @@ import {
 import {
   getPluginInstallKindFromText,
   isOutdatedPreviewPlugin,
+  isSfCliOutdated,
   mustUpgradeSfdxHardisPlugin,
   resolveRecommendedSfCliVersion,
 } from "./utils/pluginsVersionUtils";
@@ -27,11 +28,18 @@ import { t } from "./i18n/i18n";
 import {
   SetupHelper,
   buildPluginsInstallCommand,
-  buildSfCliUpgradeCommand,
   getSalesforceExtensionPackStatus,
-  isNativeSfCliInstall,
-  resolveSfCliPath,
 } from "./utils/setupUtils";
+import {
+  buildSfCliUpgradeCommand,
+  checkSfCliUpgradeResult,
+  finishSfCliUpgrade,
+  getSeveralSfCliInstallsMessage,
+  isNativeSfCliInstall,
+  parseSfCliVersion,
+  rememberSfCliUpgrade,
+  resolveSfCliPath,
+} from "./utils/sfCliInstallUtils";
 import { isMergeDriverEnabled } from "./utils/gitMergeDriverUtils";
 import { applyPluginsDetailPassInfo } from "./utils/dependenciesStatus";
 import {
@@ -411,20 +419,9 @@ export class HardisPluginsProvider implements vscode.TreeDataProvider<StatusTree
       sfVersionResult.status === "fulfilled"
         ? sfVersionResult.value.stdout
         : "";
-    let sfdxCliVersionMatch = /sfdx-cli\/([^\s]+)/gm.exec(sfdxCliVersionStdOut);
-    let sfdxCliVersion = "(missing)";
-    let legacySfdx = false;
-    if (sfdxCliVersionMatch) {
-      sfdxCliVersion = sfdxCliVersionMatch[1];
-      legacySfdx = true;
-    } else {
-      sfdxCliVersionMatch = /@salesforce\/cli\/([^\s]+)/gm.exec(
-        sfdxCliVersionStdOut,
-      );
-      if (sfdxCliVersionMatch) {
-        sfdxCliVersion = sfdxCliVersionMatch[1];
-      }
-    }
+    const parsedSfCliVersion = parseSfCliVersion(sfdxCliVersionStdOut);
+    const sfdxCliVersion = parsedSfCliVersion.version ?? "(missing)";
+    const legacySfdx = parsedSfCliVersion.legacy;
 
     // Get installed plugins output. ANSI codes are stripped because some
     // environments make the CLI colorize its output even when not in a
@@ -579,22 +576,12 @@ export class HardisPluginsProvider implements vscode.TreeDataProvider<StatusTree
         sfVersionResult.status === "fulfilled"
           ? sfVersionResult.value.stdout
           : "";
-      let sfdxCliVersionMatchDetail = /sfdx-cli\/([^\s]+)/gm.exec(
-        sfdxCliVersionStdOut,
-      );
-      let sfdxCliVersionDetail = sfdxCliVersion;
-      let legacySfdxDetail = legacySfdx;
-      if (sfdxCliVersionMatchDetail) {
-        sfdxCliVersionDetail = sfdxCliVersionMatchDetail[1];
-        legacySfdxDetail = true;
-      } else {
-        sfdxCliVersionMatchDetail = /@salesforce\/cli\/([^\s]+)/gm.exec(
-          sfdxCliVersionStdOut,
-        );
-        if (sfdxCliVersionMatchDetail) {
-          sfdxCliVersionDetail = sfdxCliVersionMatchDetail[1];
-        }
-      }
+      const parsedSfCliVersionDetail = parseSfCliVersion(sfdxCliVersionStdOut);
+      const sfdxCliVersionDetail =
+        parsedSfCliVersionDetail.version ?? sfdxCliVersion;
+      const legacySfdxDetail = parsedSfCliVersionDetail.version
+        ? parsedSfCliVersionDetail.legacy
+        : legacySfdx;
 
       const vsConfig = vscode.workspace.getConfiguration("vsCodeSfdxHardis");
       // When latestSfdxCliVersion is null (offline/cold cache), fall back to
@@ -620,10 +607,14 @@ export class HardisPluginsProvider implements vscode.TreeDataProvider<StatusTree
       // Genuinely missing sf CLI (findExecutable could not locate it), independent
       // of whatever the (possibly stale/empty) `sf --version` cache says
       sfCliMissingForAggregate = sfdxPath === "missing";
-      // Only compare versions when we have a known target; skip if latest is unknown
+      // Only compare versions when we have a known target, and never offer a downgrade
       if (
         recommendedSfdxCliVersion !== null &&
-        sfdxCliVersionDetail !== recommendedSfdxCliVersion
+        isSfCliOutdated(
+          sfdxCliVersionDetail,
+          recommendedSfdxCliVersion,
+          legacySfdxDetail,
+        )
       ) {
         if (legacySfdxDetail) {
           sfdxCliItem.label = t("upgradeToSalesforceCli");
@@ -648,6 +639,19 @@ export class HardisPluginsProvider implements vscode.TreeDataProvider<StatusTree
       } else if (isNativeSfCliInstall(sfdxPath)) {
         sfdxCliItem.tooltip = t("depSfCliNativeInstallNote");
       }
+      // Several installs in the PATH: upgrading one of them may change nothing
+      const severalSfCliInstalls = await getSeveralSfCliInstallsMessage().catch(
+        () => null,
+      );
+      if (severalSfCliInstalls) {
+        sfdxCliItem.tooltip =
+          severalSfCliInstalls + "\n\n" + sfdxCliItem.tooltip;
+      }
+      // Not awaited: the warning waits for the user, the tree must not
+      void checkSfCliUpgradeResult(
+        parsedSfCliVersionDetail.version,
+        recommendedSfdxCliVersion,
+      );
       items.push(sfdxCliItem);
 
       // Check installed plugins with npm latest version comparison
@@ -905,18 +909,23 @@ export class HardisPluginsProvider implements vscode.TreeDataProvider<StatusTree
         ) {
           PLUGINS_AUTO_UPGRADE_STARTED = true;
           setupHelper.setUpdateInProgress(true, upgradeCommand);
+          // The next read of `sf --version` tells the user when nothing changed
+          rememberSfCliUpgrade(upgradeCommand);
           execCommandWithProgress(
             upgradeCommand,
             { fail: false, output: true },
             t("autoUpgradingDependencies", { command: upgradeCommand }),
           )
-            .then(() => {
+            .then((result: any) => {
+              // fail: false resolves a failed command with a non-zero status
+              finishSfCliUpgrade(!result?.status);
               setupHelper.setUpdateInProgress(false, upgradeCommand);
               vscode.commands.executeCommand(
                 "vscode-sfdx-hardis.refreshPluginsView",
               );
             })
             .catch(() => {
+              finishSfCliUpgrade(false);
               setupHelper.setUpdateInProgress(false, upgradeCommand);
               vscode.commands.executeCommand(
                 "vscode-sfdx-hardis.refreshPluginsView",
