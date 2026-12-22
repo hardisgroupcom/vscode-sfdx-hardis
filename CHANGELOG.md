@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Metadata Retriever: hide the changes made by a user, such as Automated Process, from the row menu
+
 ## [8.24.0] 2026-12-18
 
 - Orgs Manager: drag a group below another one, collapsed or not, with a single line showing where it will land
