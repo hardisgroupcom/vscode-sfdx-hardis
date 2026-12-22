@@ -18,11 +18,6 @@ ignoreUntil = 2027-01-31
 reason = "Added 2026-11-01: minimatch before 11.0.1, CPU and memory DoS through an attacker-supplied pattern amplified by the **/../ preprocessing. Not reachable: the bundled glob now uses minimatch 11.0.3. The copies left (3.1.5 and 10.2.4 in @vscode/vsce, 9.0.9 in mocha, 10.2.5 in eslint and @typescript-eslint) are build and test tools that match only patterns from our own .vscodeignore, eslint and mocha config, never user or remote input. Re-evaluate when these tools move to minimatch 11."
 
 [[IgnoredVulns]]
-id = "GHSA-c6wh-w8c3-cv3g"
-ignoreUntil = 2027-03-31
-reason = "Added 2026-12-07: glob up to 14.0.5, an absolute ignore pattern is skipped when the root or cwd path contains braces. Fixed only in 14.0.6, the bundled glob is upgraded to 14.0.8. The copies left (glob 10.5.0 in mocha, 11.1.0 and 13.0.6 in @vscode/vsce and ovsx) run only in tests and packaging, with our own repository as root and our own ignore patterns. Re-evaluate when mocha and @vscode/vsce move to glob 14."
-
-[[IgnoredVulns]]
 id = "GHSA-qxr8-q827-836c"
 ignoreUntil = 2027-03-31
 reason = "Added 2026-12-07: glob 13.0.5 to 14.0.5, ignore patterns are not limited by braceExpandMax. Fixed only in 14.0.6, the bundled glob is upgraded to 14.0.8. The copy left (glob 13.0.6 in @vscode/vsce through ovsx) runs only when packaging and publishing the extension, with the ignore patterns of our own .vscodeignore. Re-evaluate when @vscode/vsce moves to glob 14."
@@ -56,3 +51,11 @@ reason = "Added 2026-12-12: css-what before 8.1.0 re-emits raw CSS delimiters in
 id = "GHSA-9j36-46c5-8qff"
 ignoreUntil = 2027-03-31
 reason = "Added 2026-12-12: css-what before 8.1.0, serializing a deeply nested selector AST exhausts the call stack. Not reachable: css-what 6.1.0 comes only with cheerio in @vscode/vsce, which serializes only the selectors it builds when packaging the extension. Re-evaluate when cheerio moves to css-what 8."
+
+# parse5: held at 7.3.0 by cheerio 1.2.0 (parse5 ^7.3.0), which only @vscode/vsce 3 uses, to read the
+# README when packaging. @vscode/vsce 4 drops cheerio, but ovsx still asks for @vscode/vsce ^3.7.1.
+
+[[IgnoredVulns]]
+id = "GHSA-wp8c-jm64-5g84"
+ignoreUntil = 2027-03-31
+reason = "Added 2026-12-22: parse5 7.0.0 to 8.1.0, two consecutive low surrogates throw an uncaught RangeError. Fixed only in 8.1.1. Not reachable: parse5 7.3.0 comes only with cheerio in @vscode/vsce, which parses our own README and CHANGELOG when packaging the extension, and nothing of it is bundled in the extension. Re-evaluate when ovsx moves to @vscode/vsce 4."
