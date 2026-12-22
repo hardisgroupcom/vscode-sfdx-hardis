@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Metadata Retriever: hide the changes made by a user, such as Automated Process, from the row menu
+- Security: bump axios, es-toolkit and postcss-selector-parser to fix security advisories
 
 ## [8.24.0] 2026-12-18
 
