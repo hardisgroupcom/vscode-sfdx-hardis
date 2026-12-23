@@ -2317,6 +2317,18 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     });
   }
 
+  handleShowDeployOnChangeOnly() {
+    window.sendMessageToVSCode({
+      type: "showPackageXml",
+      data: {
+        packageType: "deploy-on-change",
+        filePath: "manifest/package-deploy-on-change-only.xml",
+        fallbackFilePath: "manifest/packageDeployOnChange.xml",
+        title: "Deploy On Change Only Package",
+      },
+    });
+  }
+
   handleShowDestructiveChanges() {
     window.sendMessageToVSCode({
       type: "showPackageXml",

@@ -3,6 +3,71 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "additionalProperties": false,
   "definitions": {
+    "action_wait_for": {
+      "type": "array",
+      "description": "SOQL conditions to wait for after the action succeeded, in order: the next one starts when the previous one is met. Use it when the action starts work that the org finishes in the background (permission set group recalculation, decision table activation, a feature provisioned after a settings deployment), so the next action starts when the org is ready instead of after a fixed sleep. A condition not met in time makes the action fail (allowFailure applies). A failed, skipped or manual action does not wait.",
+      "title": "Wait for",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["soql", "until"],
+        "properties": {
+          "soql": {
+            "description": "SOQL query run on the target org until it returns the rows that until asks for. Without useToolingApi, a SELECT COUNT() query counts its total",
+            "title": "SOQL query",
+            "type": "string",
+            "examples": [
+              "SELECT Id FROM PermissionSetGroup WHERE Status != 'Updated'"
+            ]
+          },
+          "until": {
+            "description": "no-rows waits until the query returns no row, has-rows waits until it returns at least one row",
+            "title": "Until",
+            "type": "string",
+            "enum": ["no-rows", "has-rows"],
+            "enumNames": [
+              "Until the query returns no row",
+              "Until the query returns at least one row"
+            ]
+          },
+          "useToolingApi": {
+            "description": "Run the query with the Tooling API (for example on ApexClass or EntityDefinition)",
+            "title": "Use Tooling API",
+            "type": "boolean",
+            "default": false
+          },
+          "pollIntervalSeconds": {
+            "description": "Seconds between two runs of the query. The first run is immediate",
+            "title": "Poll interval (seconds)",
+            "type": "integer",
+            "minimum": 5,
+            "default": 15
+          },
+          "waitTimeoutMinutes": {
+            "description": "Minutes after which the action fails if the condition is not met, with the row count of the last check",
+            "title": "Timeout (minutes)",
+            "type": "integer",
+            "minimum": 1,
+            "default": 30
+          }
+        }
+      },
+      "examples": [
+        [
+          {
+            "soql": "SELECT Id FROM PermissionSetGroup WHERE Status != 'Updated'",
+            "until": "no-rows"
+          },
+          {
+            "soql": "SELECT Id FROM AsyncApexJob WHERE Status IN ('Queued','Preparing','Processing','Holding')",
+            "until": "no-rows",
+            "pollIntervalSeconds": 10,
+            "waitTimeoutMinutes": 15
+          }
+        ]
+      ]
+    },
     "enum_notification_types": {
       "enum": [
         "ACTIVE_USERS",
@@ -635,6 +700,7 @@
           "listViewsMine",
           "minimizeProfiles",
           "productrequest",
+          "replacementRules",
           "sensitiveMetadatas",
           "systemDebug",
           "v60"
@@ -652,6 +718,7 @@
           "List Views Mine",
           "Minimize Profiles",
           "Product Request",
+          "Replacement rules (fixes for every org)",
           "Sensitive Metadatas",
           "System Debug",
           "v60"
@@ -950,6 +1017,11 @@
                 "description": "Path to SFDMU project for 'data' actions",
                 "type": "string"
               },
+              "failOnWarning": {
+                "$id": "#/properties/commandsPreDeploy/items/properties/parameters/failOnWarning",
+                "description": "For 'data' actions: run SFDMU with --failonwarning. SFDMU stops at the first warning, and rows already written stay written. When unset, the dataFailOnWarning project key applies",
+                "type": "boolean"
+              },
               "communityName": {
                 "$id": "#/properties/commandsPreDeploy/items/properties/parameters/communityName",
                 "description": "Community name for 'publish-community' actions",
@@ -1102,6 +1174,9 @@
             "default": false,
             "type": "boolean"
           },
+          "waitFor": {
+            "$ref": "#/definitions/action_wait_for"
+          },
           "runOnlyOnceByOrg": {
             "$id": "#/properties/commandsPreDeploy/items/properties/runOnlyOnceByOrg",
             "description": "Run this action only once per target org (useful for idempotent post-deploy tasks)",
@@ -1252,6 +1327,11 @@
                 "$id": "#/properties/commandsPostDeploy/items/properties/parameters/sfdmuProject",
                 "description": "Path to SFDMU project for 'data' actions",
                 "type": "string"
+              },
+              "failOnWarning": {
+                "$id": "#/properties/commandsPostDeploy/items/properties/parameters/failOnWarning",
+                "description": "For 'data' actions: run SFDMU with --failonwarning. SFDMU stops at the first warning, and rows already written stay written. When unset, the dataFailOnWarning project key applies",
+                "type": "boolean"
               },
               "communityName": {
                 "$id": "#/properties/commandsPostDeploy/items/properties/parameters/communityName",
@@ -1422,6 +1502,9 @@
             "default": false,
             "type": "boolean"
           },
+          "waitFor": {
+            "$ref": "#/definitions/action_wait_for"
+          },
           "runOnlyOnceByOrg": {
             "$id": "#/properties/commandsPostDeploy/items/properties/runOnlyOnceByOrg",
             "description": "Run this action only once per target org (useful for idempotent post-deploy tasks)",
@@ -1450,6 +1533,27 @@
       },
       "title": "Actions Post-Deployment",
       "type": "array"
+    },
+    "deploymentWaitFor": {
+      "$id": "#/properties/deploymentWaitFor",
+      "description": "SOQL conditions to wait for after the metadata deployment of sf hardis:project:deploy:smart, before the post-deployment actions, in order. Use it for work that the deployment itself starts in the org (decision table activation, permission set group recalculation), which no action can wait for. A condition not met in time fails the job before any post-deployment action runs. Skipped when nothing is deployed: deployment checks, failed deployments, Pull Requests without metadata to deploy. Can be defined per branch in config/branches/.sfdx-hardis.BRANCHNAME.yml",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-work-on-user-story-deployment-actions/#wait-for-the-org-after-the-deployment",
+      "title": "Wait for the org after the deployment",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/action_wait_for/items"
+      },
+      "examples": [
+        [
+          {
+            "soql": "SELECT Id FROM DecisionTable WHERE Status = 'ActivationInProgress'",
+            "until": "no-rows",
+            "pollIntervalSeconds": 10,
+            "waitTimeoutMinutes": 15
+          }
+        ]
+      ]
     },
     "customCommands": {
       "$id": "#/properties/customCommands",
@@ -2078,6 +2182,14 @@
       },
       "title": "Custom plugins",
       "type": "array"
+    },
+    "dataFailOnWarning": {
+      "$id": "#/properties/dataFailOnWarning",
+      "default": false,
+      "description": "Run SFDMU data imports with --failonwarning. SFDMU stops at the first warning (for example rows rejected by the Bulk API), and rows already written stay written. Applies to every data import unless a data step sets parameters.failOnWarning. Default false",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-work-on-user-story-deployment-actions-data/",
+      "title": "SFDMU fail on warning",
+      "type": "boolean"
     },
     "dataPackages": {
       "$id": "#/properties/dataPackages",
@@ -2852,6 +2964,48 @@
       "type": "boolean",
       "default": false
     },
+    "monitoringBackupCommandsPostRetrieve": {
+      "$id": "#/properties/monitoringBackupCommandsPostRetrieve",
+      "description": "List of shell commands that hardis:org:monitor:backup runs from the root of the repository after the retrieve, before the changes are listed and notified. Use them to change the retrieved files, for example to format them. A command that fails is logged as a warning and the backup goes on.",
+      "title": "Commands to run after the retrieve of the monitoring backup",
+      "type": "array",
+      "examples": [
+        [
+          {
+            "id": "sortRuleLibraryKeys",
+            "label": "Sort the keys of the JSON in rule libraries",
+            "command": "node scripts/sort-rule-library-keys.mjs"
+          }
+        ]
+      ],
+      "items": {
+        "$id": "#/properties/monitoringBackupCommandsPostRetrieve/items",
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Command definition",
+        "required": ["command"],
+        "properties": {
+          "id": {
+            "$id": "#/properties/monitoringBackupCommandsPostRetrieve/items/properties/id",
+            "description": "Identifier of the command",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "$id": "#/properties/monitoringBackupCommandsPostRetrieve/items/properties/label",
+            "description": "Label of the command, written in the job log",
+            "title": "Label",
+            "type": "string"
+          },
+          "command": {
+            "$id": "#/properties/monitoringBackupCommandsPostRetrieve/items/properties/command",
+            "description": "Shell command to run",
+            "title": "Command",
+            "type": "string"
+          }
+        }
+      }
+    },
     "monitoringBackupSkipDataCloud": {
       "$id": "#/properties/monitoringBackupSkipDataCloud",
       "description": "Set to true to skip the backup of Data Cloud objects (__dlm and __dll CustomObjects) during hardis:org:monitor:backup. Can also be set via MONITORING_BACKUP_SKIP_DATA_CLOUD env variable.",
@@ -3379,6 +3533,15 @@
       "title": "Org Authentication Mode",
       "type": "string"
     },
+    "packageDeployOnChangeOnlyPath": {
+      "$id": "#/properties/packageDeployOnChangeOnlyPath",
+      "default": "",
+      "description": "By default, manifest/package-deploy-on-change-only.xml is used: its items are deployed only when their content differs from the target org. You could decide to use a different file for specific major branches.\nIn that case, set the path to a custom file in a branch-scoped sfdx-hardis configuration file. Profiles are not allowed in this file.",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-devops-config-overwrite/#package-deploy-on-change-onlyxml",
+      "examples": ["manifest/package-deploy-on-change-only-main.xml"],
+      "title": "Branch-scoped custom Package-Deploy-On-Change-Only path",
+      "type": "string"
+    },
     "packageNoOverwritePath": {
       "$id": "#/properties/packageNoOverwritePath",
       "default": "",
@@ -3466,6 +3629,23 @@
       "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-ci-cd-release-versioning/",
       "examples": [true, false],
       "title": "Handle release versioning",
+      "type": "boolean"
+    },
+    "releaseVersioningCreateRelease": {
+      "$id": "#/properties/releaseVersioningCreateRelease",
+      "description": "Branch config (config/branches/.sfdx-hardis.<branch>.yml). Publish a GitHub or GitLab Release for the versions of this branch, with their release notes. Left unset, only the plain versions of the highest versioned branch get one: set it to true on a branch to publish a Release for its release candidates too, false on the highest one to stop publishing any. Set in config/.sfdx-hardis.yml, it applies to every versioned branch whose branch config does not set it. It has no default value: unset is not the same as false.",
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-ci-cd-release-versioning/",
+      "examples": [true, false],
+      "title": "Release versioning: publish a Release for this branch",
+      "type": "boolean"
+    },
+    "releaseVersioningDataDictionary": {
+      "$id": "#/properties/releaseVersioningDataDictionary",
+      "description": "When a version is published as a Release, generate the data dictionary of the repository at that tag and attach it to the Release, next to the release notes. The workbook holds the objects, fields, validation rules and record types read from the source metadata, plus a Change Log sheet listing the fields added, modified and removed since the previous version. It follows the Release, so only the branches that publish one produce it: the highest versioned branch, plus any branch setting releaseVersioningCreateRelease. Requires the full git history in the job (GIT_DEPTH 0 on GitLab, fetch-depth 0 on GitHub Actions) so the previous version tag can be read.",
+      "default": false,
+      "docUrl": "https://sfdx-hardis.cloudity.com/salesforce-ci-cd-release-versioning/",
+      "examples": [true, false],
+      "title": "Release versioning: attach the data dictionary",
       "type": "boolean"
     },
     "releaseVersioningInitialVersion": {
@@ -4072,6 +4252,11 @@
                 "description": "Path to SFDMU project for 'data' actions",
                 "type": "string"
               },
+              "failOnWarning": {
+                "$id": "#/properties/orgInitSteps/items/properties/parameters/failOnWarning",
+                "description": "For 'data' actions: run SFDMU with --failonwarning. SFDMU stops at the first warning, and rows already written stay written. When unset, the dataFailOnWarning project key applies",
+                "type": "boolean"
+              },
               "communityName": {
                 "$id": "#/properties/orgInitSteps/items/properties/parameters/communityName",
                 "description": "Community name for 'publish-community' actions",
@@ -4148,6 +4333,9 @@
             "title": "Allow failure",
             "default": false,
             "type": "boolean"
+          },
+          "waitFor": {
+            "$ref": "#/definitions/action_wait_for"
           },
           "enabled": {
             "$id": "#/properties/orgInitSteps/items/properties/enabled",
