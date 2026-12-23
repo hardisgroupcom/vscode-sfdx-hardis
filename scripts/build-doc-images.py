@@ -318,6 +318,8 @@ GUIDE_SHOTS = {
     # The No Overwrite entry of that menu: package-no-overwrite.xml in the package viewer, for the
     # overwrite management page of sfdx-hardis
     "package-no-overwrite.png": ("package-no-overwrite", True),
+    # The Deploy On Change Only entry, for the same page
+    "package-deploy-on-change-only.png": ("package-deploy-on-change-only", True),
     "pipeline-workflow-cards.png": ("pipeline-workflow-cards", (315, 654, 1905, 864)),
     "pipeline-pr-actions-list.png": ("pipeline-pr-actions-list", (400, 40, 1865, 922)),
     # Pull Requests explorer and the window of one Pull Request (sfdx-hardis#2273), opened by

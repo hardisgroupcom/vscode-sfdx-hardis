@@ -72,6 +72,9 @@
                             onchange={handleModalInputChange}
                             onkeydown={handleModalKeydown}
                         ></lightning-input>
+                        <template if:true={isRefusedType}>
+                            <p class="slds-form-element__help slds-text-color_error" role="alert">{i18n.pkgDeployOnChangeProfileRefused}</p>
+                        </template>
                     </div>
                     <footer class="slds-modal__footer">
                         <lightning-button variant="neutral" label={i18n.cancelLabel} onclick={closeModals}></lightning-button>

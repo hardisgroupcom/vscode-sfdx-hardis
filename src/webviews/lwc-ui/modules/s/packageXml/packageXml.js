@@ -138,6 +138,12 @@ export default class PackageXml extends SharedMixin(LightningElement) {
     ) {
       return "no-overwrite";
     }
+    if (
+      fileName.includes("deploy-on-change") ||
+      fileName.includes("packagedeployonchange")
+    ) {
+      return "deploy-on-change";
+    }
     if (fileName.includes("deploy")) {
       return "deploy";
     }
@@ -399,6 +405,20 @@ export default class PackageXml extends SharedMixin(LightningElement) {
         emptyDescription: this.t("pkgNoOverwriteEmptyDescription"),
         refreshTooltip: this.t("pkgNoOverwriteRefreshTooltip"),
         editTooltip: this.t("pkgNoOverwriteEditTooltip"),
+      },
+      "deploy-on-change": {
+        title: this.t("pkgDeployOnChangeTitle"),
+        description: this.t("pkgDeployOnChangeDescription"),
+        icon: "utility:replace",
+        infoIcon: "🔁",
+        typesIcon: "🟰",
+        typesTitle: this.t("pkgDeployOnChangeTypesTitle"),
+        typesDescription: this.t("pkgDeployOnChangeTypesDescription"),
+        wildcardMessage: this.t("pkgDeployOnChangeWildcard"),
+        emptyTitle: this.t("pkgDeployOnChangeEmptyTitle"),
+        emptyDescription: this.t("pkgDeployOnChangeEmptyDescription"),
+        refreshTooltip: this.t("pkgDeployOnChangeRefreshTooltip"),
+        editTooltip: this.t("pkgDeployOnChangeEditTooltip"),
       },
       manifest: {
         title: this.t("pkgManifestTitle"),
@@ -819,6 +839,9 @@ export default class PackageXml extends SharedMixin(LightningElement) {
       this.closeModals();
       return;
     }
+    if (this.isRefusedType) {
+      return;
+    }
 
     this.isMutating = true;
     window.sendMessageToVSCode({
@@ -829,6 +852,14 @@ export default class PackageXml extends SharedMixin(LightningElement) {
       },
     });
     this.closeModals();
+  }
+
+  // sfdx-hardis refuses Profiles in package-deploy-on-change-only.xml: an org returns only a part of them
+  get isRefusedType() {
+    return (
+      this.packageType === "deploy-on-change" &&
+      (this.newEntryName || "").trim().toLowerCase() === "profile"
+    );
   }
 
   confirmAddMember() {

@@ -32,6 +32,14 @@ export function registerOpenKeyFile(commands: Commands) {
           label: t("metadataDeployedOnlyIfNotExisting"),
         },
         {
+          file: "manifest/package-deploy-on-change-only.xml",
+          label: t("metadataDeployedOnlyIfDifferent"),
+        },
+        {
+          file: "manifest/packageDeployOnChange.xml",
+          label: t("metadataDeployedOnlyIfDifferent"),
+        },
+        {
           file: "config/project-scratch-def.json",
           label: t("scratchOrgCreationDefinitionFile"),
         },

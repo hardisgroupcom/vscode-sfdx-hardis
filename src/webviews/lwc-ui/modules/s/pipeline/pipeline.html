@@ -108,6 +108,12 @@
                             onclick={handleShowNoOverwrite}
                         ></lightning-menu-item>
                         <lightning-menu-item
+                            value="deployOnChangeOnly"
+                            label={i18n.deployOnChangeOnly}
+                            icon-name="utility:replace"
+                            onclick={handleShowDeployOnChangeOnly}
+                        ></lightning-menu-item>
+                        <lightning-menu-item
                             value="destructive"
                             label={i18n.destructiveChanges}
                             icon-name="utility:delete"
