@@ -437,11 +437,14 @@ async function refreshPackageData(
   }
 }
 
-// A project starts with no package-no-overwrite.xml and no destructiveChanges.xml.
+// A project starts with no package-no-overwrite.xml, no package-deploy-on-change-only.xml and no
+// destructiveChanges.xml.
 // Opening one that does not exist yet shows it empty, and the first Add writes it,
 // so nobody has to create the XML file by hand.
 function canStartEmpty(config: { packageType: any }): boolean {
-  return ["no-overwrite", "destructive"].includes(config.packageType);
+  return ["no-overwrite", "deploy-on-change", "destructive"].includes(
+    config.packageType,
+  );
 }
 
 async function loadPackageXmlData(

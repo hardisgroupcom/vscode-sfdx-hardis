@@ -1659,6 +1659,21 @@ suite("Documentation screenshots", function () {
     await click(1830, 316); // "Add type", where Expand all was
     await sleep(1200);
     await captureStable("package-no-overwrite-add-type");
+    // Cancelled first: the window would stay open over the next viewer
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    await shootPanel(panelManager, {
+      name: "package-deploy-on-change-only",
+      command: "vscode-sfdx-hardis.showPackageXml",
+      commandArgs: {
+        packageType: "deploy-on-change",
+        filePath: "manifest/package-deploy-on-change-only.xml",
+        fallbackFilePath: "manifest/packageDeployOnChange.xml",
+        title: "Deploy On Change Only Package",
+      },
+      lwcId: "s-package-xml",
+      settleMs: 2500,
+      force: true,
+    });
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
   });
 

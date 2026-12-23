@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- DevOps Pipeline: the package files menu has a Deploy On Change Only entry, to view and edit the metadata that is deployed only when it differs from the target org (Profiles are not allowed in it)
 - Security: bump axios, postcss-selector-parser and the packaging tools to fix security advisories
 
 ## [8.24.0] 2026-12-18
