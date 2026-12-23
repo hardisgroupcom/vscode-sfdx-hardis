@@ -84,6 +84,8 @@ export default class MetadataRetriever extends SharedMixin(LightningElement) {
   ];
   @track metadataName = "";
   @track lastUpdatedBy = "";
+  // Names of the users whose changes are hidden (ex: Automated Process), in both modes
+  @track hiddenUsers = [];
   @track dateFrom = "";
   @track dateTo = "";
   @track searchTerm = "";
@@ -237,33 +239,55 @@ export default class MetadataRetriever extends SharedMixin(LightningElement) {
       });
     }
 
-    // Row actions menu, the same for every row: sf hardis:doc:metadata-deps
-    // finds any metadata type by its API name (deleted rows included: the org
-    // gives the answer)
     cols.push({
       type: "action",
-      typeAttributes: {
-        rowActions: [
-          {
-            label: this.t("downloadLabel"),
-            name: "download",
-            iconName: "utility:download",
-          },
-          {
-            label: this.t("findWhereUsedLabel"),
-            name: "findUsage",
-            iconName: "utility:hierarchy",
-          },
-          {
-            label: this.t("seeWhatItUsesLabel"),
-            name: "findUses",
-            iconName: "utility:arrowdown",
-          },
-        ],
-      },
+      typeAttributes: { rowActions: this.getRowActions.bind(this) },
     });
 
     return cols;
+  }
+
+  // Row actions menu. The dependencies actions are on every row: sf hardis:doc:metadata-deps
+  // finds any metadata type by its API name (deleted rows included: the org gives the answer)
+  getRowActions(row, doneCallback) {
+    const actions = [
+      {
+        label: this.t("downloadLabel"),
+        name: "download",
+        iconName: "utility:download",
+      },
+      {
+        label: this.t("findWhereUsedLabel"),
+        name: "findUsage",
+        iconName: "utility:hierarchy",
+      },
+      {
+        label: this.t("seeWhatItUsesLabel"),
+        name: "findUses",
+        iconName: "utility:arrowdown",
+      },
+    ];
+    // The org does not give the user of every component
+    if (row.LastModifiedByName) {
+      actions.push({
+        label: this.t("hideChangesByUser", { user: row.LastModifiedByName }),
+        name: "hideUser",
+        iconName: "utility:hide",
+      });
+    }
+    doneCallback(actions);
+  }
+
+  get hasHiddenUsers() {
+    return this.hiddenUsers.length > 0;
+  }
+
+  // Chips displayed under the filters, a click on one shows the changes again
+  get hiddenUserChips() {
+    return this.hiddenUsers.map((user) => ({
+      name: user,
+      tooltip: this.t("showChangesByUser", { user }),
+    }));
   }
 
   get orgOptions() {
@@ -1040,6 +1064,7 @@ export default class MetadataRetriever extends SharedMixin(LightningElement) {
     this.metadataType = "All";
     this.metadataName = "";
     this.lastUpdatedBy = "";
+    this.hiddenUsers = [];
     this.dateFrom = "";
     this.dateTo = "";
     this.searchTerm = "";
@@ -1129,6 +1154,11 @@ export default class MetadataRetriever extends SharedMixin(LightningElement) {
         ) {
           return false;
         }
+      }
+
+      // Hide the changes of the users picked in the row menu
+      if (this.hiddenUsers.includes(item.LastModifiedByName)) {
+        return false;
       }
 
       // Apply date range filters
@@ -1231,6 +1261,11 @@ export default class MetadataRetriever extends SharedMixin(LightningElement) {
       return;
     }
 
+    if (actionName === "hideUser") {
+      this.handleHideUser(row.LastModifiedByName);
+      return;
+    }
+
     if (actionName === "open") {
       // user clicked the metadata name button -> request extension to open file
       window.sendMessageToVSCode({
@@ -1258,6 +1293,30 @@ export default class MetadataRetriever extends SharedMixin(LightningElement) {
         ],
       },
     });
+  }
+
+  handleHideUser(user) {
+    // A hidden change must not stay ticked, it would be retrieved without being seen
+    this.selectedRows = this.selectedRows.filter(
+      (row) => row.LastModifiedByName !== user,
+    );
+    this.selectedRowKeys = this.selectedRows.map((row) => row.uniqueKey);
+    this.updateHiddenUsers([...this.hiddenUsers, user]);
+    setTimeout(() => this.checkRetrieveButtonVisibility(), 0);
+  }
+
+  handleShowUser(event) {
+    const user = event.currentTarget.dataset.user;
+    this.updateHiddenUsers(this.hiddenUsers.filter((name) => name !== user));
+  }
+
+  updateHiddenUsers(users) {
+    this.hiddenUsers = users;
+    this.applyFilters();
+    // The filters run on the results in the order of the org: keep the sort of the table
+    if (this.sortBy) {
+      this.sortData(this.sortBy, this.sortDirection);
+    }
   }
 
   handleRetrieve(row) {

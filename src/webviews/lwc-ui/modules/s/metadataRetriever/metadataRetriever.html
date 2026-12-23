@@ -147,6 +147,27 @@
           </div>
         </template>
 
+        <!-- Users whose changes are hidden (row menu), a click shows them again -->
+        <template if:true={hasHiddenUsers}>
+          <div class="hardis-chip-row">
+            <span class="slds-text-body_small slds-text-color_weak">{i18n.hiddenUsersLabel}</span>
+            <template for:each={hiddenUserChips} for:item="hiddenUser">
+              <button
+                key={hiddenUser.name}
+                type="button"
+                class="hardis-chip hardis-chip-link"
+                data-user={hiddenUser.name}
+                title={hiddenUser.tooltip}
+                aria-label={hiddenUser.tooltip}
+                onclick={handleShowUser}
+              >
+                {hiddenUser.name}
+                <lightning-icon icon-name="utility:close" size="xx-small"></lightning-icon>
+              </button>
+            </template>
+          </div>
+        </template>
+
         <!-- Action Buttons -->
         <div class="slds-m-top_x-small hardis-action-row">
           <div class="hardis-action-row-main">
