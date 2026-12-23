@@ -6,6 +6,7 @@
 - Security: bump axios, postcss-selector-parser and the packaging tools to fix security advisories
 - Metadata Retriever: hide the changes made by a user, such as Automated Process, from the row menu
 - Security: bump axios, es-toolkit, postcss-selector-parser and the packaging tools to fix security advisories
+- Contributors: the numbered markers of the sfdx-hardis command screenshots are at the right height from the first capture of a run
 
 ## [8.24.0] 2026-12-18
 
