@@ -278,6 +278,8 @@ async function shoot(
   caption: string,
   pills: PillSpec[],
 ): Promise<ShotResult> {
+  // The first connection gives the window the size of a capture: the pills are measured after it
+  await windowDriver().connect();
   await cleanChrome();
   const leaks = await maskWindow(rules);
   assert.strictEqual(
