@@ -72,7 +72,6 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   @track ticketProviderName = "";
   @track ticketProviderKey = "";
   @track currentBranchPullRequest = null;
-  @track autoFixPullRequest = null;
   @track openPullRequests = [];
   // View of the switch above the diagram: "majorBranches", "featureBranches" or "devOrgs". The
   // panel always opens on the feature branches.
@@ -518,10 +517,6 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     return !!this.currentBranchPullRequest;
   }
 
-  get hasAutoFixPullRequest() {
-    return !!this.autoFixPullRequest;
-  }
-
   get currentPrCardClasses() {
     return `hardis-card clickable${this.hasCurrentBranchPullRequest ? "" : " disabled"}`;
   }
@@ -761,9 +756,6 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       Object.prototype.hasOwnProperty.call(data, "currentBranchPullRequest")
     ) {
       this.currentBranchPullRequest = data.currentBranchPullRequest || null;
-    }
-    if (Object.prototype.hasOwnProperty.call(data, "autoFixPullRequest")) {
-      this.autoFixPullRequest = data.autoFixPullRequest || null;
     }
     // Store project resources
     if (Object.prototype.hasOwnProperty.call(data, "customFunctions")) {
@@ -1601,20 +1593,6 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     return this.t("prClickToManageActions", {
       num: this.currentBranchPullRequest.number,
       title: this.currentBranchPullRequest.title || "",
-    });
-  }
-
-  get autoFixPRCardTitle() {
-    return this.i18n.myPrAutofixCardTitle;
-  }
-
-  get autoFixPRDescription() {
-    if (!this.autoFixPullRequest) {
-      return "";
-    }
-    return this.t("myPrAutofixCardDescription", {
-      num: this.autoFixPullRequest.number || "",
-      prLabel: this.prLabel,
     });
   }
 
@@ -5029,16 +5007,6 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       // Open modal in singlePR mode with current branch PR
       this.showSinglePRModal(this.currentBranchPullRequest);
     }
-  }
-
-  handleOpenAutoFixPR() {
-    if (!this.autoFixPullRequest?.webUrl) {
-      return;
-    }
-    window.sendMessageToVSCode({
-      type: "openExternal",
-      data: { url: this.autoFixPullRequest.webUrl },
-    });
   }
 
   showSinglePRModal(pr) {

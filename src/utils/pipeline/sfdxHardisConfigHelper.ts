@@ -168,10 +168,6 @@ export class SfdxHardisConfigHelper {
     { name: "serviceNowPostDeploymentComments", scopes: ["global"] },
     { name: "ahaHost", scopes: ["global"] },
     { name: "ahaTicketRegex", scopes: ["global"] },
-    { name: "codingAgentAutoFix", scopes: ["global", "branch"] },
-    { name: "codingAgent", scopes: ["global", "branch"] },
-    { name: "codingAgentModel", scopes: ["global", "branch"] },
-    { name: "codingAgentMaxTurns", scopes: ["global", "branch"] },
     { name: "enablePromotionBranches", scopes: ["global"] },
     { name: "enableMajorBranchDeploymentCheck", scopes: ["global"] },
     { name: "majorBranchDeploymentCheckValidityHours", scopes: ["global"] },
@@ -296,17 +292,6 @@ export class SfdxHardisConfigHelper {
         "serviceNowPostDeploymentComments",
         "ahaHost",
         "ahaTicketRegex",
-      ],
-    },
-    {
-      label: "agent",
-      description: "",
-      iconName: "utility:task",
-      keys: [
-        "codingAgentAutoFix",
-        "codingAgent",
-        "codingAgentModel",
-        "codingAgentMaxTurns",
       ],
     },
     {
