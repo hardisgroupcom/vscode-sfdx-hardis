@@ -93,7 +93,6 @@ import {
 const GIT_PULL_REFUSAL_COOLDOWN_MS = 60 * 60 * 1000;
 const promptedRemoteUpdatesByBranch = new Map<string, string>();
 const declinedRemotePullPromptUntilByBranch = new Map<string, number>();
-const notifiedAutoFixBranchHeadByPullRequest = new Map<string, string>();
 // One listener for the pipeline panel. It is disposed with the panel, and
 // replaced when the command runs again over a panel that is still open.
 let windowFocusListener: vscode.Disposable | undefined;
@@ -136,85 +135,6 @@ async function getOriginBranchUpdateStatus(branchName: string): Promise<{
       remoteHeadSha: null,
       hasNewRemoteCommit: false,
     };
-  }
-}
-
-async function remoteBranchExists(branchName: string): Promise<boolean> {
-  try {
-    const git = createSimpleGit(getWorkspaceRoot());
-    const result = await git.raw([
-      "ls-remote",
-      "--heads",
-      "origin",
-      branchName,
-    ]);
-    return result.trim().length > 0;
-  } catch (error: any) {
-    Logger.log(
-      `Unable to check remote branch origin/${branchName}: ${error?.message || error}`,
-    );
-    return false;
-  }
-}
-
-async function getOriginBranchHeadSha(
-  branchName: string,
-): Promise<string | null> {
-  try {
-    const git = createSimpleGit(getWorkspaceRoot());
-    await git.raw(["fetch", "origin", branchName]);
-    return (await git.revparse([`origin/${branchName}`])).trim();
-  } catch (error: any) {
-    Logger.log(
-      `Unable to resolve origin/${branchName} head SHA: ${error?.message || error}`,
-    );
-    return null;
-  }
-}
-
-function getPullRequestSessionKey(pullRequest: PullRequest): string {
-  return String(
-    pullRequest.id ||
-      pullRequest.number ||
-      pullRequest.webUrl ||
-      pullRequest.sourceBranch ||
-      "unknown-autofix-pr",
-  );
-}
-
-async function maybeNotifyAutoFixPullRequest(
-  autoFixPullRequest: PullRequest,
-  autoFixBranchName: string,
-  pullRequestLabel: string,
-): Promise<void> {
-  const autoFixBranchHeadSha = await getOriginBranchHeadSha(autoFixBranchName);
-  if (!autoFixBranchHeadSha) {
-    return;
-  }
-
-  const pullRequestSessionKey = getPullRequestSessionKey(autoFixPullRequest);
-  const previousNotifiedSha = notifiedAutoFixBranchHeadByPullRequest.get(
-    pullRequestSessionKey,
-  );
-  if (previousNotifiedSha === autoFixBranchHeadSha) {
-    return;
-  }
-  notifiedAutoFixBranchHeadByPullRequest.set(
-    pullRequestSessionKey,
-    autoFixBranchHeadSha,
-  );
-
-  const openLabel = t("openLabel");
-  const action = await vscode.window.showInformationMessage(
-    t("autoFixPullRequestDetectedPrompt", {
-      prLabel: pullRequestLabel,
-      prNumber: autoFixPullRequest.number || "",
-    }),
-    openLabel,
-  );
-
-  if (action === openLabel && autoFixPullRequest.webUrl) {
-    await vscode.env.openExternal(vscode.Uri.parse(autoFixPullRequest.webUrl));
   }
 }
 
@@ -1515,7 +1435,6 @@ export function registerShowPipeline(commands: Commands) {
       let openPullRequests: PullRequest[] = [];
       let gitAuthenticated = false;
       let currentBranchPullRequest: PullRequest | null = null;
-      let autoFixPullRequest: PullRequest | null = null;
 
       // Determine theme for Mermaid diagram colors
       const config = vscode.workspace.getConfiguration("vsCodeSfdxHardis");
@@ -1634,12 +1553,8 @@ export function registerShowPipeline(commands: Commands) {
               currentBranchPullRequest &&
               currentBranchPullRequest.number !== -1
             ) {
-              const autoFixBranchName = `auto-fix/${currentGitBranch}`;
-              const [originBranchStatus, autoFixBranchOnOrigin] =
-                await Promise.all([
-                  getOriginBranchUpdateStatus(currentGitBranch),
-                  remoteBranchExists(autoFixBranchName),
-                ]);
+              const originBranchStatus =
+                await getOriginBranchUpdateStatus(currentGitBranch);
 
               if (
                 originBranchStatus.hasNewRemoteCommit &&
@@ -1652,25 +1567,6 @@ export function registerShowPipeline(commands: Commands) {
                 );
               } else {
                 promptedRemoteUpdatesByBranch.delete(currentGitBranch);
-              }
-
-              if (autoFixBranchOnOrigin) {
-                autoFixPullRequest =
-                  openPullRequests.find(
-                    (pullRequest) =>
-                      pullRequest.sourceBranch === autoFixBranchName,
-                  ) ||
-                  (await gitProvider.getActivePullRequestFromBranch(
-                    autoFixBranchName,
-                  ));
-
-                if (autoFixPullRequest) {
-                  void maybeNotifyAutoFixPullRequest(
-                    autoFixPullRequest,
-                    autoFixBranchName,
-                    prButtonInfo.pullRequestLabel || t("pullRequestLabel"),
-                  );
-                }
               }
             } else {
               promptedRemoteUpdatesByBranch.delete(currentGitBranch);
@@ -1768,7 +1664,6 @@ export function registerShowPipeline(commands: Commands) {
         ticketProviderName: ticketProviderName,
         ticketProviderKey: ticketProviderKey,
         currentBranchPullRequest: currentBranchPullRequest,
-        autoFixPullRequest: autoFixPullRequest,
         openPullRequests: openPullRequests,
         repoPlatformLabel: repoPlatformLabel,
         repoInfo: gitProvider?.repoInfo || null,
@@ -1814,7 +1709,6 @@ type PipelineInfo = {
   ticketProviderKey?: string;
   prButtonInfo: any;
   currentBranchPullRequest?: PullRequest | null;
-  autoFixPullRequest?: PullRequest | null;
   openPullRequests: PullRequest[];
   repoPlatformLabel: string;
   repoInfo?: any;

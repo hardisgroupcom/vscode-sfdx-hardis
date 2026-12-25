@@ -338,18 +338,6 @@
                         <p class="hardis-card-desc">{currentPRDescription}</p>
                         <div class="hardis-card-arrow">→</div>
                     </div>
-                    <template if:true={hasAutoFixPullRequest}>
-                        <div class="hardis-card clickable" onclick={handleOpenAutoFixPR}>
-                            <div class="hardis-card-head">
-                                <div class="hardis-tile small autofix-action">
-                                    <lightning-icon icon-name="utility:task" size="x-small"></lightning-icon>
-                                </div>
-                                <h3 class="hardis-card-title">{autoFixPRCardTitle}</h3>
-                            </div>
-                            <p class="hardis-card-desc">{autoFixPRDescription}</p>
-                        <div class="hardis-card-arrow">→</div>
-                        </div>
-                    </template>
                     <div class="hardis-card clickable" onclick={handleBackpromote}>
                         <div class="hardis-card-head">
                             <div class="hardis-tile small backpromote-action">

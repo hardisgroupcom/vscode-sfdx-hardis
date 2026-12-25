@@ -975,8 +975,7 @@ lightning-helptext::part(icon) {
 .hardis-tile.amber,
 .hardis-tile.limits,
 .hardis-tile.updates,
-.hardis-tile.apex,
-.hardis-tile.autofix-action {
+.hardis-tile.apex {
   background: var(--slds-g-color-palette-orange-90);
   color: var(--slds-g-color-palette-orange-40);
 }
