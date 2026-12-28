@@ -367,6 +367,7 @@ suite("Major branch deployment check", () => {
       pipelines: any[];
       jobs?: Record<number, any[]>;
       statuses?: any[];
+      statusJobIds?: number[];
     }) {
       const calls = {
         pipelines: [] as any[],
@@ -387,6 +388,12 @@ suite("Major branch deployment check", () => {
           all: async (_projectId: number, params: any) => {
             calls.jobs.push(params.pipelineId);
             return (options.jobs || {})[params.pipelineId] || [];
+          },
+          show: async (_projectId: number, jobId: number) => {
+            if (!(options.statusJobIds || []).includes(jobId)) {
+              throw new Error("404 Not Found");
+            }
+            return { id: jobId };
           },
         },
         Commits: {
@@ -593,6 +600,7 @@ suite("Major branch deployment check", () => {
     test("the check of another branch on the same commit is left out", async () => {
       const statuses = [
         {
+          id: 71,
           name: "check_deploy_to_current_branch_org",
           ref: "uat",
           status: "success",
@@ -602,31 +610,38 @@ suite("Major branch deployment check", () => {
         },
       ];
       const skipped = [pipeline(1, "push", { status: "skipped" })];
-      const main = provider({ pipelines: skipped, statuses });
+      const statusJobIds = [71];
+      const main = provider({ pipelines: skipped, statuses, statusJobIds });
       assert.strictEqual(
         await main.stub.getMajorBranchDeploymentCheck("main"),
         null,
       );
-      const uat = provider({ pipelines: skipped, statuses });
+      const uat = provider({ pipelines: skipped, statuses, statusJobIds });
       const check = await uat.stub.getMajorBranchDeploymentCheck("uat");
       assert.strictEqual(check.status, "success");
     });
 
     test("an external check is kept, even when GitLab guessed another branch", async () => {
-      const { stub } = provider({
-        pipelines: [pipeline(1, "push")],
-        statuses: [
-          {
-            name: "Jenkins major branch check",
-            ref: "uat",
-            status: "success",
-            target_url: "https://jenkins.example.com/job/check/12",
-            finished_at: "2026-11-05T02:03:00Z",
-          },
-        ],
-      });
-      const check = await stub.getMajorBranchDeploymentCheck("main");
-      assert.strictEqual(check.status, "success");
+      for (const targetUrl of [
+        "https://jenkins.example.com/job/check/12",
+        null,
+      ]) {
+        const { stub } = provider({
+          pipelines: [pipeline(1, "push")],
+          statuses: [
+            {
+              id: 72,
+              name: "Jenkins major branch check",
+              ref: "uat",
+              status: "success",
+              target_url: targetUrl,
+              finished_at: "2026-11-05T02:03:00Z",
+            },
+          ],
+        });
+        const check = await stub.getMajorBranchDeploymentCheck("main");
+        assert.strictEqual(check?.status, "success", `url: ${targetUrl}`);
+      }
     });
   });
 
