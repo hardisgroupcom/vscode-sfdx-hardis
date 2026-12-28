@@ -4359,7 +4359,7 @@ suite("Documentation screenshots", function () {
       // What the hotfix put into production
       fs.writeFileSync(file, rule(true));
       git(
-        'commit -q -a -m "US-045 Hotfix: cancelled installations can be back-dated again" --author "Romain Deloux <romain@helios-training.invalid>"',
+        'commit -q -a -m "US-045 Hotfix: cancelled installations can be back-dated again" --author "Romain Panda <romain@helios-training.invalid>"',
       );
       git("update-ref refs/remotes/origin/main HEAD");
       // The retrofit branch, cut from integration before the hotfix

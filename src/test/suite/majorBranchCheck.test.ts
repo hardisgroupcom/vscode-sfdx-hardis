@@ -589,6 +589,45 @@ suite("Major branch deployment check", () => {
         "https://jenkins.example.com/job/check/12",
       );
     });
+
+    test("the check of another branch on the same commit is left out", async () => {
+      const statuses = [
+        {
+          name: "check_deploy_to_current_branch_org",
+          ref: "uat",
+          status: "success",
+          target_url: null,
+          pipeline_id: 7,
+          finished_at: "2026-11-05T02:03:00Z",
+        },
+      ];
+      const skipped = [pipeline(1, "push", { status: "skipped" })];
+      const main = provider({ pipelines: skipped, statuses });
+      assert.strictEqual(
+        await main.stub.getMajorBranchDeploymentCheck("main"),
+        null,
+      );
+      const uat = provider({ pipelines: skipped, statuses });
+      const check = await uat.stub.getMajorBranchDeploymentCheck("uat");
+      assert.strictEqual(check.status, "success");
+    });
+
+    test("an external check is kept, even when GitLab guessed another branch", async () => {
+      const { stub } = provider({
+        pipelines: [pipeline(1, "push")],
+        statuses: [
+          {
+            name: "Jenkins major branch check",
+            ref: "uat",
+            status: "success",
+            target_url: "https://jenkins.example.com/job/check/12",
+            finished_at: "2026-11-05T02:03:00Z",
+          },
+        ],
+      });
+      const check = await stub.getMajorBranchDeploymentCheck("main");
+      assert.strictEqual(check.status, "success");
+    });
   });
 
   suite("GitHub", () => {

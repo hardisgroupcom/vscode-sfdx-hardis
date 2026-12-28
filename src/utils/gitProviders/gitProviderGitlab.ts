@@ -1160,7 +1160,21 @@ export class GitProviderGitlab extends GitProvider {
       caller,
       sha: latestCommitSha,
     });
-    return this.mapGitLabCommitStatusesToJobs(statuses);
+    return this.mapGitLabCommitStatusesToJobs(
+      statuses.filter(
+        (status) => !this.isGitlabJobOfAnotherBranch(status, branchName),
+      ),
+    );
+  }
+
+  /**
+   * GitLab lists its own CI jobs among the statuses of a commit, whatever the branch they ran on: with
+   * two major branches on the same commit, the check of one would show on the other. They are the
+   * statuses without a target_url: an external CI (Jenkins...) sends the address of its build, and its
+   * status is kept whatever its ref, which GitLab guesses when the CI does not send it.
+   */
+  private isGitlabJobOfAnotherBranch(status: any, branchName: string): boolean {
+    return !status.target_url && !!status.ref && status.ref !== branchName;
   }
 
   /** One GitLab pipeline as the Job the pipeline diagram displays. */

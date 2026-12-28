@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- DevOps Pipeline: on GitLab, a major branch no longer shows the deployment check of another branch that is on the same commit
+
 ## [8.25.0] 2026-12-27
 
 - DevOps Pipeline: the package files menu has a Deploy On Change Only entry, to view and edit the metadata that is deployed only when it differs from the target org (Profiles are not allowed in it)
