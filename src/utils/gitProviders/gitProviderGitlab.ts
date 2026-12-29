@@ -652,7 +652,8 @@ export class GitProviderGitlab extends GitProvider {
 
     const relevantMRs = allMergedMRs.filter((mr) => {
       const mergeCommitSha = (mr.mergeCommitSha || mr.merge_commit_sha) as
-        string | undefined;
+        | string
+        | undefined;
       if (mergeCommitSha && commitSHAs.has(mergeCommitSha)) {
         return true;
       }
@@ -1160,7 +1161,42 @@ export class GitProviderGitlab extends GitProvider {
       caller,
       sha: latestCommitSha,
     });
-    return this.mapGitLabCommitStatusesToJobs(statuses);
+    const ofAnotherBranch = await Promise.all(
+      statuses.map((status) =>
+        this.isGitlabJobOfAnotherBranch(status, branchName),
+      ),
+    );
+    return this.mapGitLabCommitStatusesToJobs(
+      statuses.filter((_status, index) => !ofAnotherBranch[index]),
+    );
+  }
+
+  /**
+   * GitLab lists its own CI jobs among the statuses of a commit, whatever the branch they ran on: with
+   * two major branches on the same commit, the check of one would show on the other. The status of an
+   * external CI (Jenkins...) is kept whatever its ref, which GitLab guesses when the CI does not send
+   * it. Only a job answers to the Jobs API: a status that cannot be read there is kept.
+   */
+  private async isGitlabJobOfAnotherBranch(
+    status: any,
+    branchName: string,
+  ): Promise<boolean> {
+    if (status.target_url || !status.ref || status.ref === branchName) {
+      return false;
+    }
+    try {
+      const job: any = await this.gitlabClient!.Jobs.show(
+        this.gitlabProjectId!,
+        status.id,
+      );
+      await this.logApiCall("Jobs.show", {
+        caller: "isGitlabJobOfAnotherBranch",
+        jobId: status.id,
+      });
+      return job?.id === status.id;
+    } catch {
+      return false;
+    }
   }
 
   /** One GitLab pipeline as the Job the pipeline diagram displays. */
