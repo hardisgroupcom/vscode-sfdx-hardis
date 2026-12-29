@@ -7,6 +7,7 @@ import {
   buildDevOrgRemoveCommand,
   devOrgNodeName,
   devOrgEditBranches,
+  devOrgsAllowedTags,
   devOrgTargetBranches,
   DevOrgView,
   isDevOrgsChangeCommand,
@@ -20,6 +21,7 @@ import { BranchStrategyMermaidBuilder } from "../../utils/pipeline/branchStrateg
 import {
   assertFeatureKeysUsedAndClean,
   assertKeysTranslated,
+  extractMember,
   readModuleFile,
   REPO_ROOT,
 } from "./lwcSourceUtils";
@@ -391,16 +393,22 @@ suite("Development orgs", () => {
       );
     });
 
+    test("the tags to pick from come from the project config", () => {
+      assert.deepStrictEqual(devOrgsAllowedTags({}), []);
+      assert.deepStrictEqual(devOrgsAllowedTags({ devOrgsTags: "qa" }), []);
+      assert.deepStrictEqual(
+        devOrgsAllowedTags({ devOrgsTags: ["QA", "", "agent", "qa"] }),
+        ["qa", "agent"],
+      );
+    });
+
     test("an answer without tags comes from an older sfdx-hardis", () => {
-      assert.deepStrictEqual(sanitizeDevOrgs({ orgs: [] }).allowedTags, []);
       const view = sanitizeDevOrgs({
-        allowedTags: ["qa", ""],
         orgs: [
           rawOrg(),
           rawOrg({ orgId: ORG_B, isDefault: true, tags: ["qa", 3, ""] }),
         ],
       });
-      assert.deepStrictEqual(view.allowedTags, ["qa"]);
       const [older, current] = view.orgs;
       assert.strictEqual(older.tags, null);
       assert.strictEqual(older.isDefault, false);
@@ -1077,6 +1085,91 @@ suite("Development orgs", () => {
       const orgRoute = js.indexOf('nodeIdentifier.endsWith("Org")');
       assert.ok(devOrgRoute > 0, "DevOrg route");
       assert.ok(devOrgRoute < orgRoute, "DevOrg route before the Org one");
+    });
+
+    test("the Edit form sends the tags and the default org to sfdx-hardis, only when they changed", () => {
+      const details = readModuleFile("devOrgDetails", "devOrgDetails.js");
+      const pipeline = readModuleFile("pipeline", "pipeline.js");
+      const sent: any[] = [];
+      class CustomEventStub {
+        detail: any;
+        constructor(_name: string, init: any) {
+          this.detail = init?.detail;
+        }
+      }
+      const parent = new Function(
+        "window",
+        `return { handleCloseDevOrgModal() {}, ${extractMember(pipeline, "handleDevOrgSave(event)")} };`,
+      )({ sendMessageToVSCode: (message: any) => sent.push(message.data) });
+      const members = [
+        "handleEdit()",
+        "handleTargetBranchChange(event)",
+        "handleDefaultChange(event)",
+        "handleSave()",
+        "_changedTagsAndDefault()",
+      ].map((signature) => extractMember(details, signature));
+      const openForm = (overrides: any = {}) => {
+        const form = new Function(
+          "CustomEvent",
+          `return { ${members.join(",\n")} };`,
+        )(CustomEventStub);
+        Object.assign(form, {
+          devOrg: rawOrg(),
+          majorBranches: ["integration", "uat"],
+          targetBranch: "integration",
+          tags: ["qa"],
+          isDefault: true,
+          supportsTags: true,
+          hasTagOptions: true,
+          _formatPerson: () => "",
+          dispatchEvent: (event: any) => parent.handleDevOrgSave(event),
+          ...overrides,
+        });
+        form.handleEdit();
+        return form;
+      };
+      const save = (form: any) => {
+        form.handleSave();
+        const { isDefault, tags } = sent.pop();
+        return { isDefault, tags };
+      };
+      const moveTo = (form: any, value: string) =>
+        form.handleTargetBranchChange({ detail: { value } });
+      const unchanged = { isDefault: undefined, tags: undefined };
+
+      assert.deepStrictEqual(save(openForm()), unchanged);
+      let form = openForm();
+      form.editTags = ["qa", "agent"];
+      form.editIsDefault = false;
+      assert.deepStrictEqual(save(form), {
+        isDefault: false,
+        tags: "qa, agent",
+      });
+      form = openForm();
+      form.editTags = [];
+      assert.deepStrictEqual(save(form), { isDefault: undefined, tags: "" });
+      // Free text, when the project defines no tag
+      form = openForm({ hasTagOptions: false });
+      form.editTagsText = "qa , agent";
+      assert.strictEqual(save(form).tags, "qa, agent");
+      // Another target branch: not its default org, unless asked for
+      form = openForm();
+      moveTo(form, "uat");
+      assert.strictEqual(form.editIsDefault, false);
+      assert.notStrictEqual(save(form).isDefault, true);
+      form.handleDefaultChange({ target: { checked: true } });
+      assert.strictEqual(save(form).isDefault, true);
+      moveTo(form, "integration");
+      assert.deepStrictEqual(save(form), unchanged);
+      // The list was read again while the form was open
+      form = openForm();
+      form.tags = ["qa", "added-by-somebody"];
+      form.isDefault = false;
+      assert.deepStrictEqual(save(form), unchanged);
+      // Older sfdx-hardis
+      form = openForm({ supportsTags: false });
+      form.editIsDefault = false;
+      assert.deepStrictEqual(save(form), unchanged);
     });
 
     test("the details window is a child component driven by props and events", () => {

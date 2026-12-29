@@ -12,7 +12,7 @@ import { SharedMixin } from "s/sharedMixin";
  * the matching messages to the extension, which runs sfdx-hardis.
  *
  * Events: close, refresh, backpromote, openorg, connectorg, save ({ orgId, targetBranch, owner,
- * users, isDefault, tags }), remove ({ orgId }).
+ * users }, with isDefault and tags when they changed), remove ({ orgId }).
  *
  * Open (a working login on this computer) or Connect (none) shows once the extension checked the
  * login, after the window opened.
@@ -377,11 +377,21 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
     this.editTags = [...this.tags];
     this.editTagsText = this.tags.join(", ");
     this.editIsDefault = this.isDefault;
+    // What the form opened with: the list can be read again meanwhile
+    this._openedForm = {
+      targetBranch: this.targetBranch,
+      tags: [...this.tags],
+      isDefault: this.isDefault,
+    };
     this.mode = "edit";
   }
 
   handleTargetBranchChange(event) {
     this.editTargetBranch = event.detail.value;
+    // An org is the default one of a branch: it does not follow the org to another branch
+    this.editIsDefault =
+      this._openedForm.isDefault &&
+      this.editTargetBranch === this._openedForm.targetBranch;
   }
 
   handleOwnerChange(event) {
@@ -419,14 +429,7 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
           targetBranch: this.editTargetBranch,
           owner: this.editOwner || "",
           users: this.editUsers || "",
-          ...(this.supportsTags
-            ? {
-                isDefault: this.editIsDefault,
-                tags: this.hasTagOptions
-                  ? this.editTags.join(", ")
-                  : this.editTagsText || "",
-              }
-            : {}),
+          ...(this.supportsTags ? this._changedTagsAndDefault() : {}),
         },
       }),
     );
@@ -458,6 +461,29 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   // The name of a person when it says more than the email, else nothing
   _nameTooltip(person) {
     return person?.name && person.name !== person.email ? person.name : "";
+  }
+
+  // The list shown can be older than the registry: what was not changed here is not sent, not to
+  // write an old value over the change of somebody else
+  _changedTagsAndDefault() {
+    const opened = this._openedForm;
+    const isMoved = this.editTargetBranch !== opened.targetBranch;
+    const tags = this.hasTagOptions
+      ? this.editTags
+      : (this.editTagsText || "")
+          .split(",")
+          .map((tag) => tag.trim())
+          .filter(Boolean);
+    const sameTags =
+      tags.length === opened.tags.length &&
+      tags.every((tag) => opened.tags.includes(tag));
+    return {
+      ...(this.editIsDefault !== opened.isDefault ||
+      (isMoved && this.editIsDefault)
+        ? { isDefault: this.editIsDefault }
+        : {}),
+      ...(sameTags ? {} : { tags: tags.join(", ") }),
+    };
   }
 
   _formatPerson(person) {

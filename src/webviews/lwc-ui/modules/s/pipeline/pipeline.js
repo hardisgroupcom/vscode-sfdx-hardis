@@ -2631,6 +2631,9 @@ export default class Pipeline extends SharedMixin(LightningElement) {
         targetBranch: detail.targetBranch,
         owner: detail.owner,
         users: detail.users,
+        // Only there when they changed
+        isDefault: detail.isDefault,
+        tags: detail.tags,
       },
     });
     this.handleCloseDevOrgModal();

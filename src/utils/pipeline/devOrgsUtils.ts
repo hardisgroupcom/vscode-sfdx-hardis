@@ -93,8 +93,6 @@ export interface DevOrgsView {
   enabled: boolean;
   dashboardUrl: string | null;
   staleDays: number;
-  // Tags the project allows (devOrgsTags). Empty when any tag is accepted
-  allowedTags: string[];
   orgs: DevOrgView[];
   warnings: string[];
 }
@@ -179,6 +177,15 @@ export function devOrgTargetBranches(projectConfig: any): string[] {
     }
   }
   return branches;
+}
+
+/**
+ * The tags the project allows on its orgs (devOrgsTags), empty when any tag is accepted. Read from
+ * the project config, not from the last list: a tag added in the settings can be picked at once.
+ */
+export function devOrgsAllowedTags(projectConfig: any): string[] {
+  const tags = sanitizeTags(projectConfig?.devOrgsTags) || [];
+  return [...new Set(tags.map((tag) => tag.toLowerCase()))];
 }
 
 /**
@@ -294,7 +301,6 @@ export function sanitizeDevOrgs(devOrgs: any): DevOrgsView {
     enabled: devOrgs?.enabled !== false,
     dashboardUrl: safeWebUrl(devOrgs?.dashboardUrl) || null,
     staleDays: asAnswerCount(devOrgs?.staleDays),
-    allowedTags: sanitizeTags(devOrgs?.allowedTags) || [],
     orgs: asAnswerObjects(devOrgs?.orgs, MAX_ORGS)
       .map(sanitizeDevOrg)
       .filter((org): org is DevOrgView => org !== null),

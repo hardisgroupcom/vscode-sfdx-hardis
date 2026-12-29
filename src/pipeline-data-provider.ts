@@ -31,6 +31,7 @@ import { isScratchOrgPoolConfigured } from "./utils/scratchOrgPoolUtils";
 import {
   DevOrgsView,
   DevOrgView,
+  devOrgsAllowedTags,
   devOrgTargetBranches,
   isDevOrgsRegistryEnabled,
 } from "./utils/pipeline/devOrgsUtils";
@@ -249,7 +250,7 @@ export class PipelineDataProvider {
         devOrgs: devOrgsList,
         devOrgsDashboardUrl: options.devOrgs?.dashboardUrl || null,
         devOrgsStaleDays: options.devOrgs?.staleDays || 0,
-        devOrgsAllowedTags: options.devOrgs?.allowedTags || [],
+        devOrgsAllowedTags: devOrgsAllowedTags(projectConfig),
         devOrgTargetBranches: devOrgTargetBranchList,
       };
       pipelineDiagramInputs.set(pipelineData, diagramInputs);

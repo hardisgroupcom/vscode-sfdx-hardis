@@ -506,6 +506,10 @@ async function main() {
   // Request is depend on the time of the run.
   let devOrgsFixtureFile = "";
   if (devOrgsVariant && !universe) {
+    fs.appendFileSync(
+      path.join(workspaceDir, ".sfdx-hardis.yml"),
+      ["devOrgsTags:", "  - agentforce", "  - demo", "  - qa", ""].join("\n"),
+    );
     devOrgsFixtureFile = path.join(workDir, "dev-orgs-mock.json");
     fs.writeFileSync(
       devOrgsFixtureFile,
@@ -1176,7 +1180,6 @@ function devOrgsFixture(now: number): Record<string, any> {
     dashboardUrl: "https://github.com/mycompany/salesforce-crm/issues/87",
     currentUser: alex,
     staleDays: 30,
-    allowedTags: ["agentforce", "demo", "qa"],
     orgs,
     branches: [],
     warnings: [],
