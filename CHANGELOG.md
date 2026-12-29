@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+- DevOps Pipeline: choose the default development org of each target branch and give tags to the orgs, in the Edit form of a development org, so coding agents find the org to work in. The Dev orgs view shows the tags and a star on the default org, the Pipeline Settings hold the tags to choose from
+- Metadata Retriever: a long metadata name shows its beginning, instead of only `…`, and the full name in its tooltip
+- DevOps Pipeline: no more endless loading when the git provider or the ticketing provider (Jira, ServiceNow...) does not answer. The diagram shows first, and the Pull Requests are added once the git provider answers
+- DevOps Pipeline: the Dev orgs view tells when the development orgs are still loading, or why they could not be read, instead of looking like a project without any. They now show up as soon as they are read, the first time you open the pipeline too
+- DevOps Pipeline: saving or removing a development org no longer opens a command tab. Its window shows that it is running, then closes and the diagram shows the change at once (tags and default org included), or it stays open with the reason when it failed
 - DevOps Pipeline: on GitLab, a major branch no longer shows the deployment check of another branch that is on the same commit
+- Status and Dependencies views: no more endless loading when the multithread mode can not start on your computer
+- Contributors: with F5, the Status and Dependencies views load again, network requests get their answers, and the debugger no longer slows down the Salesforce CLI commands run in the background
 
 ## [8.25.0] 2026-12-27
 

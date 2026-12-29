@@ -57,6 +57,9 @@
           <p class="dev-org-subtitle">{subtitle}</p>
           <div class="hardis-chip-row dev-org-badges">
             <span class="hardis-pill hardis-status-info">{typeLabel}</span>
+            <template if:true={isDefault}>
+              <span class="hardis-pill hardis-status-info" title={defaultTitle}>★ {i18n.devOrgDefaultBadge}</span>
+            </template>
             <template if:true={isMine}>
               <span class="hardis-pill hardis-status-success"><span class="hardis-pill-dot"></span>{i18n.devOrgMineBadge}</span>
             </template>
@@ -91,6 +94,21 @@
                   </template>
                 </div>
               </div>
+              <template if:true={supportsTags}>
+                <div class="hardis-prop">
+                  <div class="hardis-prop-key">{i18n.devOrgTags}</div>
+                  <div class="hardis-prop-value hardis-chip-row">
+                    <template if:true={hasTags}>
+                      <template for:each={tags} for:item="tag">
+                        <span key={tag} class="hardis-pill hardis-status-unknown">{tag}</span>
+                      </template>
+                    </template>
+                    <template if:false={hasTags}>
+                      <span class="muted">{i18n.devOrgNotSet}</span>
+                    </template>
+                  </div>
+                </div>
+              </template>
               <div class="hardis-prop">
                 <div class="hardis-prop-key">{i18n.devOrgInstanceUrl}</div>
                 <div class="hardis-prop-value">
@@ -194,7 +212,7 @@
             </template>
           </template>
 
-          <!-- Edit form: written by sfdx-hardis in the command runner -->
+          <!-- Edit form: written by sfdx-hardis in the background, the window stays open meanwhile -->
           <template if:true={isEditMode}>
             <div class="slds-grid slds-wrap slds-gutters">
               <div class="slds-col slds-size_1-of-1 slds-m-bottom_small">
@@ -202,6 +220,7 @@
                   label={i18n.devOrgTargetBranch}
                   value={editTargetBranch}
                   options={branchOptions}
+                  disabled={changing}
                   onchange={handleTargetBranchChange}
                   required
                 ></lightning-combobox>
@@ -212,6 +231,7 @@
                   value={editOwner}
                   placeholder="Jane Doe <jane.doe@example.com>"
                   field-level-help={i18n.devOrgOwnerHelp}
+                  disabled={changing}
                   onchange={handleOwnerChange}
                 ></lightning-input>
               </div>
@@ -221,9 +241,44 @@
                   value={editUsers}
                   placeholder="Jane Doe <jane.doe@example.com>, john.smith@example.com"
                   field-level-help={i18n.devOrgUsersHelp}
+                  disabled={changing}
                   onchange={handleUsersChange}
                 ></lightning-textarea>
               </div>
+              <template if:true={supportsTags}>
+                <div class="slds-col slds-size_1-of-1 slds-m-bottom_small">
+                  <!-- The tags of the project to pick from, or free text when it defines none -->
+                  <template if:true={hasTagOptions}>
+                    <lightning-checkbox-group
+                      label={i18n.devOrgTags}
+                      options={tagOptions}
+                      value={editTags}
+                      disabled={changing}
+                      onchange={handleTagsChange}
+                    ></lightning-checkbox-group>
+                  </template>
+                  <template if:false={hasTagOptions}>
+                    <lightning-input
+                      label={i18n.devOrgTags}
+                      value={editTagsText}
+                      placeholder="agentforce, qa"
+                      field-level-help={i18n.devOrgTagsHelp}
+                      disabled={changing}
+                      onchange={handleTagsTextChange}
+                    ></lightning-input>
+                  </template>
+                </div>
+                <div class="slds-col slds-size_1-of-1 slds-m-bottom_small">
+                  <lightning-input
+                    type="checkbox"
+                    label={i18n.devOrgDefaultField}
+                    checked={editIsDefault}
+                    field-level-help={i18n.devOrgDefaultHelp}
+                    disabled={changing}
+                    onchange={handleDefaultChange}
+                  ></lightning-input>
+                </div>
+              </template>
             </div>
           </template>
 
@@ -272,23 +327,31 @@
             <lightning-button variant="neutral" label={i18n.close} onclick={handleClose}></lightning-button>
           </template>
           <template if:true={isEditMode}>
+            <!-- In the footer: the form scrolls, the reason of a failed save must be seen -->
+            <template if:true={shownChangeError}>
+              <div class="hardis-note error dev-org-change-error" role="alert">{shownChangeError}</div>
+            </template>
             <div class="dev-org-footer-actions"></div>
-            <lightning-button variant="neutral" label={i18n.cancel} onclick={handleCancel}></lightning-button>
+            <lightning-button variant="neutral" label={i18n.cancel} disabled={changing} onclick={handleCancel}></lightning-button>
             <lightning-button
               variant="neutral"
               class="hardis-btn-tinted-blue"
-              label={i18n.save}
+              label={saveLabel}
               disabled={saveDisabled}
               onclick={handleSave}
             ></lightning-button>
           </template>
           <template if:true={isConfirmRemoveMode}>
+            <template if:true={shownChangeError}>
+              <div class="hardis-note error dev-org-change-error" role="alert">{shownChangeError}</div>
+            </template>
             <div class="dev-org-footer-actions"></div>
-            <lightning-button variant="neutral" label={i18n.cancel} onclick={handleCancel}></lightning-button>
+            <lightning-button variant="neutral" label={i18n.cancel} disabled={changing} onclick={handleCancel}></lightning-button>
             <lightning-button
               variant="neutral"
               class="hardis-btn-tinted-red"
-              label={i18n.devOrgRemoveConfirmButton}
+              label={confirmRemoveLabel}
+              disabled={changing}
               onclick={handleConfirmRemove}
             ></lightning-button>
           </template>

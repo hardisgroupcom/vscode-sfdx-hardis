@@ -169,6 +169,19 @@
                     <template if:true={pipelineData.orgs}>
                         <template if:true={pipelineData.orgs.length}>
                             <div class="pipeline-container">
+                                <!-- Dev orgs view: the list is still being read, or could not be read -->
+                                <template if:true={showDevOrgsLoading}>
+                                    <div class="hardis-note slds-m-bottom_small" role="status">
+                                        <span class="hardis-button-spinner slds-m-top_xx-small" aria-hidden="true"></span>
+                                        <p>{i18n.devOrgsLoading}</p>
+                                    </div>
+                                </template>
+                                <template if:true={devOrgsReadError}>
+                                    <div class="hardis-note warning slds-m-bottom_small" role="status">
+                                        <lightning-icon icon-name="utility:warning" size="x-small"></lightning-icon>
+                                        <p>{devOrgsReadError}</p>
+                                    </div>
+                                </template>
                                 <div style="position: relative;">
                                     <!-- What the diagram shows next to the major branches (nothing more, the feature branches, or the dev orgs) and the Versions toggle, inside the diagram over its top left corner -->
                                     <div class="pipeline-diagram-toolbar">
@@ -1131,6 +1144,9 @@
             connection-checked={devOrgConnectionChecked}
             refreshing={devOrgsRefreshing}
             stale-days={devOrgsStaleDays}
+            allowed-tags={devOrgsAllowedTags}
+            changing={devOrgChanging}
+            change-error={devOrgChangeError}
             onclose={handleCloseDevOrgModal}
             onrefresh={handleDevOrgRefresh}
             onbackpromote={handleDevOrgBackpromote}

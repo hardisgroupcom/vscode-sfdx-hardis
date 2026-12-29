@@ -12,7 +12,7 @@ import { SharedMixin } from "s/sharedMixin";
  * the matching messages to the extension, which runs sfdx-hardis.
  *
  * Events: close, refresh, backpromote, openorg, connectorg, save ({ orgId, targetBranch, owner,
- * users }), remove ({ orgId }).
+ * users }, with isDefault and tags when they changed), remove ({ orgId }).
  *
  * Open (a working login on this computer) or Connect (none) shows once the extension checked the
  * login, after the window opened.
@@ -30,12 +30,23 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   @api refreshing = false;
   // Days without activity after which an org is stale (devOrgsStaleDays)
   @api staleDays = 0;
+  // Tags of the project (devOrgsTags). Empty when any tag is accepted
+  @api allowedTags = [];
+  // sfdx-hardis saves or removes the org
+  @api changing = false;
+  // Why the last save or removal failed, null when it did not
+  @api changeError = null;
 
   // "view", "edit" or "confirmRemove"
   @track mode = "view";
   @track editTargetBranch = "";
   @track editOwner = "";
   @track editUsers = "";
+  @track editTags = [];
+  @track editTagsText = "";
+  @track editIsDefault = false;
+  // An error of the form (or removal) opened before is not the one of this one
+  @track changeAsked = false;
 
   // ---- Header ----
 
@@ -87,7 +98,39 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
     return this.devOrg?.isMine === true;
   }
 
+  get isDefault() {
+    return this.devOrg?.isDefault === true;
+  }
+
+  get defaultTitle() {
+    return this.t("devOrgDefaultTitle", { branch: this.targetBranch });
+  }
+
   // ---- Properties ----
+
+  // Older sfdx-hardis versions know neither tags nor default orgs
+  get supportsTags() {
+    return Array.isArray(this.devOrg?.tags);
+  }
+
+  get tags() {
+    return this.devOrg?.tags || [];
+  }
+
+  get hasTags() {
+    return this.tags.length > 0;
+  }
+
+  // The tags of the project, and those of the org that are not in the list anymore
+  get tagOptions() {
+    return [...new Set([...(this.allowedTags || []), ...this.tags])].map(
+      (tag) => ({ label: tag, value: tag }),
+    );
+  }
+
+  get hasTagOptions() {
+    return (this.allowedTags || []).length > 0;
+  }
 
   get targetBranch() {
     return this.devOrg?.targetBranch || "";
@@ -289,7 +332,21 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   }
 
   get saveDisabled() {
-    return !this.editTargetBranch;
+    return !this.editTargetBranch || this.changing;
+  }
+
+  get saveLabel() {
+    return this.changing ? this.i18n.devOrgSaving : this.i18n.save;
+  }
+
+  get confirmRemoveLabel() {
+    return this.changing
+      ? this.i18n.devOrgRemoving
+      : this.i18n.devOrgRemoveConfirmButton;
+  }
+
+  get shownChangeError() {
+    return this.changeAsked && !this.changing ? this.changeError : null;
   }
 
   // ---- Handlers ----
@@ -337,11 +394,25 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
     this.editUsers = (devOrg.users || [])
       .map((person) => this._formatPerson(person))
       .join(", ");
+    this.editTags = [...this.tags];
+    this.editTagsText = this.tags.join(", ");
+    this.editIsDefault = this.isDefault;
+    // What the form opened with: the list can be read again meanwhile
+    this._openedForm = {
+      targetBranch: this.targetBranch,
+      tags: [...this.tags],
+      isDefault: this.isDefault,
+    };
+    this.changeAsked = false;
     this.mode = "edit";
   }
 
   handleTargetBranchChange(event) {
     this.editTargetBranch = event.detail.value;
+    // An org is the default one of a branch: it does not follow the org to another branch
+    this.editIsDefault =
+      this._openedForm.isDefault &&
+      this.editTargetBranch === this._openedForm.targetBranch;
   }
 
   handleOwnerChange(event) {
@@ -352,14 +423,27 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
     this.editUsers = event.detail.value;
   }
 
+  handleTagsChange(event) {
+    this.editTags = event.detail.value;
+  }
+
+  handleTagsTextChange(event) {
+    this.editTagsText = event.detail.value;
+  }
+
+  handleDefaultChange(event) {
+    this.editIsDefault = event.target.checked === true;
+  }
+
   handleCancel() {
     this.mode = "view";
   }
 
   handleSave() {
-    if (!this.editTargetBranch || !this.devOrg) {
+    if (!this.editTargetBranch || !this.devOrg || this.changing) {
       return;
     }
+    this.changeAsked = true;
     this.dispatchEvent(
       new CustomEvent("save", {
         detail: {
@@ -367,19 +451,22 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
           targetBranch: this.editTargetBranch,
           owner: this.editOwner || "",
           users: this.editUsers || "",
+          ...(this.supportsTags ? this._changedTagsAndDefault() : {}),
         },
       }),
     );
   }
 
   handleRemove() {
+    this.changeAsked = false;
     this.mode = "confirmRemove";
   }
 
   handleConfirmRemove() {
-    if (!this.devOrg) {
+    if (!this.devOrg || this.changing) {
       return;
     }
+    this.changeAsked = true;
     this.dispatchEvent(
       new CustomEvent("remove", { detail: { orgId: this.devOrg.orgId } }),
     );
@@ -398,6 +485,29 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   // The name of a person when it says more than the email, else nothing
   _nameTooltip(person) {
     return person?.name && person.name !== person.email ? person.name : "";
+  }
+
+  // The list shown can be older than the registry: what was not changed here is not sent, not to
+  // write an old value over the change of somebody else
+  _changedTagsAndDefault() {
+    const opened = this._openedForm;
+    const isMoved = this.editTargetBranch !== opened.targetBranch;
+    const tags = this.hasTagOptions
+      ? this.editTags
+      : (this.editTagsText || "")
+          .split(",")
+          .map((tag) => tag.trim())
+          .filter(Boolean);
+    const sameTags =
+      tags.length === opened.tags.length &&
+      tags.every((tag) => opened.tags.includes(tag));
+    return {
+      ...(this.editIsDefault !== opened.isDefault ||
+      (isMoved && this.editIsDefault)
+        ? { isDefault: this.editIsDefault }
+        : {}),
+      ...(sameTags ? {} : { tags: tags.join(", ") }),
+    };
   }
 
   _formatPerson(person) {

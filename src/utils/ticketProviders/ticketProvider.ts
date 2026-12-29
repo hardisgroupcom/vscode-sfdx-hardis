@@ -1,4 +1,5 @@
 import { Logger } from "../../logger";
+import { waitAtMost } from "../boundedWait";
 import { PROVIDER_BATCH_PROFILES } from "../concurrency";
 import { getConfig } from "../pipeline/sfdxHardisConfig";
 import { SecretsManager } from "../secretsManager";
@@ -13,6 +14,9 @@ const TICKET_PROVIDER_LABELS: Record<string, string> = {
   AHA: "Aha!",
   GENERIC: "Ticketing",
 };
+
+// How long a panel waits for a connection it was not explicitly asked to open
+const PASSIVE_CONNECTION_WAIT_MS = 15000;
 
 export class TicketProvider {
   static instance: TicketProvider | null = null;
@@ -97,8 +101,19 @@ export class TicketProvider {
         ) {
           this.instance.isAuthenticated = false;
         } else {
-          const connectionIsOk = await this.instance.initializeConnection();
-          if (!connectionIsOk && options.authenticate) {
+          const connection = this.instance.initializeConnection();
+          if (!options.authenticate) {
+            // Not cancelled: when it ends later, the provider becomes
+            // authenticated and the next refresh of the panel shows it connected
+            const label = this.instance.getProviderLabel();
+            if (
+              !(await waitAtMost(connection, PASSIVE_CONNECTION_WAIT_MS)).done
+            ) {
+              Logger.log(
+                `${label} did not answer after ${PASSIVE_CONNECTION_WAIT_MS / 1000} s: going on without waiting for it`,
+              );
+            }
+          } else if (!(await connection)) {
             await this.instance.authenticate();
           }
         }

@@ -7,6 +7,9 @@ import {
   buildDevOrgRemoveCommand,
   devOrgNodeName,
   devOrgEditBranches,
+  applySavedDevOrg,
+  devOrgsAllowedTags,
+  devOrgsReadStatus,
   devOrgTargetBranches,
   DevOrgView,
   isDevOrgsChangeCommand,
@@ -15,11 +18,13 @@ import {
   readDevOrgsOutcome,
   resolveDevOrgConnection,
   sanitizeDevOrgs,
+  withoutDevOrg,
 } from "../../utils/pipeline/devOrgsUtils";
 import { BranchStrategyMermaidBuilder } from "../../utils/pipeline/branchStrategyMermaidBuilder";
 import {
   assertFeatureKeysUsedAndClean,
   assertKeysTranslated,
+  extractMember,
   readModuleFile,
   REPO_ROOT,
 } from "./lwcSourceUtils";
@@ -101,11 +106,16 @@ suite("Development orgs", () => {
     test("the pipeline reads the list without --refresh, Refresh adds it", () => {
       assert.strictEqual(
         buildDevOrgListCommand(false),
-        "sf hardis:project:dev-org:list --agent",
+        "sf hardis:project:dev-org:list --skip-connection-check --agent",
       );
       assert.strictEqual(
         buildDevOrgListCommand(true),
-        "sf hardis:project:dev-org:list --refresh --agent",
+        "sf hardis:project:dev-org:list --refresh --skip-connection-check --agent",
+      );
+      // An older sfdx-hardis
+      assert.strictEqual(
+        buildDevOrgListCommand(false, false),
+        "sf hardis:project:dev-org:list --agent",
       );
     });
 
@@ -283,13 +293,125 @@ suite("Development orgs", () => {
         source.indexOf("async function readDevOrgsForPipeline("),
         source.indexOf("function readDevOrgsInBackground("),
       );
-      assert.match(read, /void readDevOrgsInBackground\(\)/);
+      assert.match(read, /void readDevOrgsInBackground\(/);
       assert.doesNotMatch(read, /await loadDevOrgs\(/);
       const load = source.slice(source.indexOf("async function loadDevOrgs("));
       assert.match(
         load,
         /collectProviderCredentialEnvVarsWithStatus\(\);\s*if \(credentials\.timedOut\) \{\s*await refreshProviderCredentialEnvCache\(\);/,
       );
+    });
+  });
+
+  suite("org just saved", () => {
+    const since = "2026-12-29T10:00:00.000Z";
+    const list = () => ({
+      enabled: true,
+      dashboardUrl: null,
+      staleDays: 30,
+      warnings: [],
+      orgs: devOrgs([
+        rawOrg({ name: "a", isDefault: true, tags: ["qa"] }),
+        rawOrg({ orgId: ORG_B, name: "b", isDefault: false, tags: [] }),
+        rawOrg({
+          orgId: ORG_C,
+          name: "c",
+          targetBranch: "uat",
+          isDefault: true,
+          tags: [],
+        }),
+      ]),
+    });
+    const entry = (overrides: any) => ({
+      ...rawOrg(),
+      orgId: ORG_B,
+      defaultSince: null,
+      tags: [],
+      ...overrides,
+    });
+    const shown = (view: any) =>
+      view.orgs.map((org: DevOrgView) =>
+        [org.name, org.targetBranch, org.isDefault, org.tags?.join("+")].join(),
+      );
+
+    test("its tags and its default show at once, in place of the previous default of the branch", () => {
+      assert.deepStrictEqual(
+        shown(
+          applySavedDevOrg(
+            list(),
+            entry({ defaultSince: since, tags: ["run", "qa"] }),
+            true,
+          ),
+        ),
+        ["a,integration,false,qa", "b,integration,true,run+qa", "c,uat,true,"],
+      );
+    });
+
+    test("an org is not shown as default for an old date a more recent default replaced", () => {
+      const view = applySavedDevOrg(list(), entry({ defaultSince: since }));
+      assert.deepStrictEqual(shown(view), shown(list()));
+    });
+
+    test("an org that moves to another branch forgets what it missed", () => {
+      const view = applySavedDevOrg(
+        list(),
+        entry({ orgId: ORG_A, targetBranch: "uat" }),
+      );
+      assert.strictEqual(shown(view)[0], "a,uat,false,");
+      assert.strictEqual(view.orgs[0].behind, null);
+      assert.ok(view.orgs[1].behind);
+    });
+
+    test("a removed org leaves the list, the others stay as they are", () => {
+      const before = list();
+      const view = withoutDevOrg(before, ORG_B.slice(0, 15));
+      assert.deepStrictEqual(view.orgs, [before.orgs[0], before.orgs[2]]);
+    });
+
+    test("an org that is not in the list changes nothing", () => {
+      const before = list();
+      const orgId = "00D000000000009AAA";
+      assert.strictEqual(applySavedDevOrg(before, entry({ orgId })), before);
+      assert.strictEqual(applySavedDevOrg(before, null), before);
+    });
+  });
+
+  suite("list still being read, or not read", () => {
+    test("no list and no failure is a list still loading, never a project without orgs", () => {
+      assert.strictEqual(devOrgsReadStatus(true, false, false), "loading");
+      assert.strictEqual(devOrgsReadStatus(true, true, false), "done");
+      assert.strictEqual(devOrgsReadStatus(true, false, true), "failed");
+      // The last list stays drawn, with the reason it could not be read again
+      assert.strictEqual(devOrgsReadStatus(true, true, true), "failed");
+      assert.strictEqual(devOrgsReadStatus(false, false, false), "done");
+    });
+
+    test("the first load of the panel and a full reload both draw the orgs once they are read", () => {
+      const source = fs.readFileSync(
+        path.join(REPO_ROOT, "src", "commands", "showPipeline.ts"),
+        "utf8",
+      );
+      const staged = source.slice(
+        source.indexOf("const loadPipelineStaged = "),
+        source.indexOf("const loadPipelineFull = "),
+      );
+      const full = source.slice(
+        source.indexOf("const runPipelineFullLoad = "),
+        source.indexOf("function showCommitReminder("),
+      );
+      assert.match(staged, /onDevOrgsChanged: onDevOrgsChanged/);
+      assert.match(full, /onDevOrgsChanged: onDevOrgsChanged/);
+    });
+
+    test("the notes only show in the Dev orgs view", () => {
+      const js = readModuleFile("pipeline", "pipeline.js");
+      const html = readModuleFile("pipeline", "pipeline.html");
+      assert.match(
+        js,
+        /get showDevOrgsLegend\(\) \{\s*return \(\s*this\.diagramView === "devOrgs"/,
+      );
+      assert.match(html, /if:true=\{showDevOrgsLoading\}/);
+      assert.match(html, /if:true=\{devOrgsReadError\}/);
     });
   });
 
@@ -353,6 +475,61 @@ suite("Development orgs", () => {
       assert.ok(!command.includes("--owner"));
       assert.ok(command.includes('--users ","'));
       assert.ok(!command.includes('""'));
+    });
+
+    test("the default org and the tags are passed when sfdx-hardis knows them", () => {
+      const request = {
+        orgId: ORG_A,
+        targetBranch: "uat",
+        owner: "",
+        users: "",
+      };
+      const older = buildDevOrgRegisterCommand(request, branches);
+      assert.ok(!/default|tags/.test(older), older);
+      assert.ok(
+        buildDevOrgRegisterCommand(
+          { ...request, isDefault: true, tags: "agentforce, qa" },
+          branches,
+        ).endsWith('--default --tags "agentforce, qa" --agent'),
+      );
+      assert.ok(
+        buildDevOrgRegisterCommand(
+          { ...request, isDefault: false, tags: " " },
+          branches,
+        ).endsWith('--no-default --tags "," --agent'),
+      );
+      assert.throws(
+        () =>
+          buildDevOrgRegisterCommand(
+            { ...request, isDefault: false, tags: "$(whoami)" },
+            branches,
+          ),
+        /invalidCharacters/,
+      );
+    });
+
+    test("the tags to pick from come from the project config", () => {
+      assert.deepStrictEqual(devOrgsAllowedTags({}), []);
+      assert.deepStrictEqual(devOrgsAllowedTags({ devOrgsTags: "qa" }), []);
+      assert.deepStrictEqual(
+        devOrgsAllowedTags({ devOrgsTags: ["QA", "", "agent", "qa"] }),
+        ["qa", "agent"],
+      );
+    });
+
+    test("an answer without tags comes from an older sfdx-hardis", () => {
+      const view = sanitizeDevOrgs({
+        orgs: [
+          rawOrg(),
+          rawOrg({ orgId: ORG_B, isDefault: true, tags: ["qa", 3, ""] }),
+        ],
+      });
+      const [older, current] = view.orgs;
+      assert.strictEqual(older.tags, null);
+      assert.strictEqual(older.isDefault, false);
+      assert.strictEqual(current.isDefault, true);
+      assert.strictEqual(current.tags?.[0], "qa");
+      assert.ok(!current.tags?.includes(""));
     });
 
     test("a target branch outside the pipeline, a bad org id or a shell character is refused", () => {
@@ -850,6 +1027,38 @@ suite("Development orgs", () => {
       );
     });
 
+    test("the node of an org shows the star of the default org and its first tags", () => {
+      const nodeOf = (overrides: any) =>
+        diagram(devOrgs([rawOrg(overrides)]), true)
+          .split("\n")
+          .find((line) =>
+            line.trim().startsWith(`${devOrgNodeName(ORG_A)}([`),
+          ) || "";
+      const chipsOf = (node: string) =>
+        [...node.matchAll(/hardis-dev-org-tag'>([^<]+)</g)].map(
+          (match) => match[1],
+        );
+      const plain = nodeOf({ isDefault: false, tags: [] });
+      assert.ok(plain && !/★|<br\/>|hardis-dev-org-tag/.test(plain), plain);
+      const older = nodeOf({});
+      assert.ok(older && !/★|hardis-dev-org-tag/.test(older), older);
+      const tagged = nodeOf({ isDefault: true, tags: ["agentforce", "qa"] });
+      assert.match(tagged, /★<\/span><br\/>/);
+      assert.deepStrictEqual(chipsOf(tagged), ["agentforce", "qa"]);
+      const many = nodeOf({
+        tags: ["a", "b", "a-very-long-tag-of-a-project", "d", "e"],
+      });
+      assert.doesNotMatch(many, /★/);
+      assert.deepStrictEqual(chipsOf(many), [
+        "a",
+        "b",
+        "a-very-long-tag…",
+        "+2",
+      ]);
+      assert.match(many, /title='a, b, a-very-long-tag-of-a-project, d, e'/);
+      assert.doesNotMatch(nodeOf({ tags: ["<img src=x>'"] }), /<img/);
+    });
+
     test("a stale org and an org whose missing Pull Requests are unknown have their own class", () => {
       const text = diagram(orgs, true);
       assert.match(
@@ -1023,6 +1232,168 @@ suite("Development orgs", () => {
       const orgRoute = js.indexOf('nodeIdentifier.endsWith("Org")');
       assert.ok(devOrgRoute > 0, "DevOrg route");
       assert.ok(devOrgRoute < orgRoute, "DevOrg route before the Org one");
+    });
+
+    test("the Edit form sends the tags and the default org to sfdx-hardis, only when they changed", () => {
+      const details = readModuleFile("devOrgDetails", "devOrgDetails.js");
+      const pipeline = readModuleFile("pipeline", "pipeline.js");
+      const sent: any[] = [];
+      class CustomEventStub {
+        detail: any;
+        constructor(_name: string, init: any) {
+          this.detail = init?.detail;
+        }
+      }
+      const parent = new Function(
+        "window",
+        `return { handleCloseDevOrgModal() {}, ${extractMember(pipeline, "handleDevOrgSave(event)")}, ${extractMember(pipeline, "_startDevOrgChange()")} };`,
+      )({ sendMessageToVSCode: (message: any) => sent.push(message.data) });
+      const members = [
+        "handleEdit()",
+        "handleTargetBranchChange(event)",
+        "handleDefaultChange(event)",
+        "handleSave()",
+        "_changedTagsAndDefault()",
+      ].map((signature) => extractMember(details, signature));
+      const openForm = (overrides: any = {}) => {
+        const form = new Function(
+          "CustomEvent",
+          `return { ${members.join(",\n")} };`,
+        )(CustomEventStub);
+        Object.assign(form, {
+          devOrg: rawOrg(),
+          majorBranches: ["integration", "uat"],
+          targetBranch: "integration",
+          tags: ["qa"],
+          isDefault: true,
+          supportsTags: true,
+          hasTagOptions: true,
+          _formatPerson: () => "",
+          dispatchEvent: (event: any) => parent.handleDevOrgSave(event),
+          ...overrides,
+        });
+        form.handleEdit();
+        return form;
+      };
+      const save = (form: any) => {
+        form.handleSave();
+        const { isDefault, tags } = sent.pop();
+        return { isDefault, tags };
+      };
+      const moveTo = (form: any, value: string) =>
+        form.handleTargetBranchChange({ detail: { value } });
+      const unchanged = { isDefault: undefined, tags: undefined };
+
+      assert.deepStrictEqual(save(openForm()), unchanged);
+      let form = openForm();
+      form.editTags = ["qa", "agent"];
+      form.editIsDefault = false;
+      assert.deepStrictEqual(save(form), {
+        isDefault: false,
+        tags: "qa, agent",
+      });
+      form = openForm();
+      form.editTags = [];
+      assert.deepStrictEqual(save(form), { isDefault: undefined, tags: "" });
+      // Free text, when the project defines no tag
+      form = openForm({ hasTagOptions: false });
+      form.editTagsText = "qa , agent";
+      assert.strictEqual(save(form).tags, "qa, agent");
+      // Another target branch: not its default org, unless asked for
+      form = openForm();
+      moveTo(form, "uat");
+      assert.strictEqual(form.editIsDefault, false);
+      assert.notStrictEqual(save(form).isDefault, true);
+      form.handleDefaultChange({ target: { checked: true } });
+      assert.strictEqual(save(form).isDefault, true);
+      moveTo(form, "integration");
+      assert.deepStrictEqual(save(form), unchanged);
+      // The list was read again while the form was open
+      form = openForm();
+      form.tags = ["qa", "added-by-somebody"];
+      form.isDefault = false;
+      assert.deepStrictEqual(save(form), unchanged);
+      // Older sfdx-hardis
+      form = openForm({ supportsTags: false });
+      form.editIsDefault = false;
+      assert.deepStrictEqual(save(form), unchanged);
+    });
+
+    test("the window shows Saving, closes once the org is saved, stays open with the reason when not", () => {
+      const pipeline = readModuleFile("pipeline", "pipeline.js");
+      const sent: any[] = [];
+      const panel = new Function(
+        "window",
+        `return { ${[
+          "handleCloseDevOrgModal()",
+          "handleDevOrgSave(event)",
+          "handleDevOrgRemove(event)",
+          "handleDevOrgChanged(data)",
+          "_startDevOrgChange()",
+        ]
+          .map((signature) => extractMember(pipeline, signature))
+          .join(",\n")} };`,
+      )({ sendMessageToVSCode: (message: any) => sent.push(message) });
+      const save = () => {
+        Object.assign(panel, { showDevOrgModal: true });
+        panel.handleDevOrgSave({ detail: { orgId: ORG_A } });
+        return sent.pop().data.requestId;
+      };
+      Object.assign(panel, {
+        _devOrgChangeRequestId: 0,
+        _devOrgConnectionRequestId: 0,
+      });
+
+      let requestId = save();
+      assert.strictEqual(panel.devOrgChanging, true);
+      assert.strictEqual(panel.showDevOrgModal, true);
+      panel.handleDevOrgChanged({ requestId, error: "refused" });
+      assert.strictEqual(panel.devOrgChanging, false);
+      assert.strictEqual(panel.showDevOrgModal, true);
+      assert.strictEqual(panel.devOrgChangeError, "refused");
+
+      requestId = save();
+      assert.strictEqual(panel.devOrgChangeError, null);
+      panel.handleDevOrgChanged({ requestId, error: null });
+      assert.strictEqual(panel.showDevOrgModal, false);
+
+      // Closed by the user meanwhile, then another org opened: its window is not touched
+      // Remove waits for its answer the same way
+      Object.assign(panel, { showDevOrgModal: true });
+      panel.handleDevOrgRemove({ detail: { orgId: ORG_A } });
+      const removal = sent.pop();
+      assert.strictEqual(removal.type, "removeDevOrg");
+      assert.strictEqual(removal.data.orgId, ORG_A);
+      assert.strictEqual(panel.devOrgChanging, true);
+      assert.strictEqual(panel.showDevOrgModal, true);
+      panel.handleDevOrgChanged({ requestId: removal.data.requestId });
+      assert.strictEqual(panel.showDevOrgModal, false);
+
+      requestId = save();
+      panel.handleCloseDevOrgModal();
+      panel.showDevOrgModal = true;
+      panel.handleDevOrgChanged({ requestId, error: null });
+      assert.strictEqual(panel.showDevOrgModal, true);
+      panel.handleDevOrgChanged({ requestId, error: "refused" });
+      assert.strictEqual(panel.devOrgChangeError, null);
+      assert.deepStrictEqual(sent.pop(), {
+        type: "devOrgChangeErrorNotShown",
+        data: { error: "refused" },
+      });
+    });
+
+    test("Save and Remove run in the background, never in a command tab", () => {
+      const source = fs.readFileSync(
+        path.join(REPO_ROOT, "src", "commands", "showPipeline.ts"),
+        "utf8",
+      );
+      const handler = source.slice(
+        source.indexOf('type === "registerDevOrg"'),
+        source.indexOf('type === "devOrgChangeErrorNotShown"'),
+      );
+      assert.match(handler, /changeDevOrgFromWindow\([\s\S]*devOrgSave\(/);
+      assert.match(handler, /changeDevOrgFromWindow\([\s\S]*devOrgRemoval\(/);
+      assert.doesNotMatch(handler, /execute-command/);
     });
 
     test("the details window is a child component driven by props and events", () => {

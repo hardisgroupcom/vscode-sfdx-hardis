@@ -76,6 +76,10 @@ export interface DevOrgView {
     parentBranch: string;
     pullRequest: number | null;
   } | null;
+  // The default org of its target branch, for the whole team
+  isDefault: boolean;
+  // Null with a sfdx-hardis version that knows neither tags nor default orgs
+  tags: string[] | null;
   isMine: boolean;
   stale: boolean;
   startDate: string;
@@ -99,6 +103,10 @@ export interface DevOrgsError {
   kind: "noGitProvider" | "other";
   message: string;
 }
+
+// What the Dev orgs view tells about its list. loading: never read yet, the answer is coming.
+// failed: the last read failed. done: the list is the one drawn.
+export type DevOrgsReadStatus = "loading" | "failed" | "done";
 
 export type DevOrgsOutcome = { devOrgs: DevOrgsView } | { error: DevOrgsError };
 
@@ -133,6 +141,9 @@ export interface DevOrgEditRequest {
   targetBranch: string;
   owner: string;
   users: string;
+  // Both left out when sfdx-hardis knows neither tags nor default orgs
+  isDefault?: boolean;
+  tags?: string;
 }
 
 const MAX_ORGS = 300;
@@ -173,6 +184,15 @@ export function devOrgTargetBranches(projectConfig: any): string[] {
 }
 
 /**
+ * The tags the project allows on its orgs (devOrgsTags), empty when any tag is accepted. Read from
+ * the project config, not from the last list: a tag added in the settings can be picked at once.
+ */
+export function devOrgsAllowedTags(projectConfig: any): string[] {
+  const tags = sanitizeTags(projectConfig?.devOrgsTags) || [];
+  return [...new Set(tags.map((tag) => tag.toLowerCase()))];
+}
+
+/**
  * Target branches the Edit form of an org offers and accepts: the target branches of the project,
  * or every major branch when the project declares none, and the branch the org targets now.
  */
@@ -199,6 +219,24 @@ export function isDevOrgsRegistryEnabled(projectConfig: any): boolean {
   return projectConfig?.enableDevOrgsRegistry !== false;
 }
 
+/**
+ * What the Dev orgs view tells about its list. No list and no failure is a list still being read,
+ * never a project without development orgs.
+ */
+export function devOrgsReadStatus(
+  registryEnabled: boolean,
+  hasList: boolean,
+  hasFailed: boolean,
+): DevOrgsReadStatus {
+  if (!registryEnabled) {
+    return "done";
+  }
+  if (hasFailed) {
+    return "failed";
+  }
+  return hasList ? "done" : "loading";
+}
+
 /** Key of the last list kept for a workspace */
 export function devOrgsCacheKey(workspaceRoot: string): string {
   return `dev-orgs:${workspaceRoot}`;
@@ -206,10 +244,20 @@ export function devOrgsCacheKey(workspaceRoot: string): string {
 
 /**
  * The command the pipeline reads the list with. --refresh lists again the merged Pull Requests
- * from the git provider: only when the user asks for it, never on a load.
+ * from the git provider: only when the user asks for it, never on a load. The logins to the orgs
+ * are not tested: the window of an org checks its own. Older sfdx-hardis versions never test them
+ * and do not know that flag: skipConnectionCheck is false for them.
  */
-export function buildDevOrgListCommand(refresh: boolean): string {
-  return `sf hardis:project:dev-org:list${refresh ? " --refresh" : ""} --agent`;
+export function buildDevOrgListCommand(
+  refresh: boolean,
+  skipConnectionCheck = true,
+): string {
+  return (
+    "sf hardis:project:dev-org:list" +
+    (refresh ? " --refresh" : "") +
+    (skipConnectionCheck ? " --skip-connection-check" : "") +
+    " --agent"
+  );
 }
 
 /**
@@ -286,6 +334,64 @@ export function sanitizeDevOrgs(devOrgs: any): DevOrgsView {
 }
 
 /**
+ * The list once sf hardis:project:dev-org:register saved an org, so that the pipeline shows it at
+ * once: reading the list again takes several seconds.
+ * @param entry the org as the command answered it (devOrg). It tells since when the org is a
+ * default one, not whether a more recent one replaced it: only what was asked tells it
+ * @param isDefaultAsked what the form asked for, undefined when it did not change
+ */
+export function applySavedDevOrg(
+  devOrgs: DevOrgsView,
+  entry: any,
+  isDefaultAsked?: boolean,
+): DevOrgsView {
+  const previous = devOrgs.orgs.find((org) =>
+    isSameOrgId(org.orgId, entry?.orgId),
+  );
+  if (!previous) {
+    return devOrgs;
+  }
+  const isMoved = entry.targetBranch !== previous.targetBranch;
+  const isDefault =
+    !!entry.defaultSince &&
+    (isDefaultAsked === true || (previous.isDefault && !isMoved));
+  const saved = {
+    ...previous,
+    targetBranch: entry.targetBranch,
+    owner: entry.owner,
+    users: entry.users,
+    // Null with a sfdx-hardis version that knows no tags
+    tags: Array.isArray(entry.tags) ? entry.tags : previous.tags,
+    isDefault,
+    // The Pull Requests it misses are those of its target branch
+    behind: isMoved ? null : previous.behind,
+  };
+  return sanitizeDevOrgs({
+    ...devOrgs,
+    orgs: devOrgs.orgs.map((org) => {
+      if (org === previous) {
+        return saved;
+      }
+      // One default org by target branch
+      return isDefault && org.targetBranch === saved.targetBranch
+        ? { ...org, isDefault: false }
+        : org;
+    }),
+  });
+}
+
+/** The list once sf hardis:project:dev-org:remove removed an org */
+export function withoutDevOrg(
+  devOrgs: DevOrgsView,
+  orgId: string,
+): DevOrgsView {
+  return {
+    ...devOrgs,
+    orgs: devOrgs.orgs.filter((org) => !isSameOrgId(org.orgId, orgId)),
+  };
+}
+
+/**
  * The command the Edit form of the details window runs. Throws with the reason when a value
  * cannot be passed on a command line.
  * @param request what the form holds
@@ -307,7 +413,8 @@ export function buildDevOrgRegisterCommand(
   }
   const owner = normalizePersonText(request?.owner);
   const users = normalizePersonText(request?.users);
-  if (!isSafeQuotedValue(owner) || !isSafeQuotedValue(users)) {
+  const tags = normalizePersonText(request?.tags);
+  if (![owner, users, tags].every(isSafeQuotedValue)) {
     throw new Error("invalidCharacters");
   }
   const parts = [
@@ -322,6 +429,12 @@ export function buildDevOrgRegisterCommand(
   }
   // Users replace the registered ones. A lone comma is a list of nobody that every shell keeps.
   parts.push(`--users "${users !== "" ? users : ","}"`);
+  if (typeof request.isDefault === "boolean") {
+    parts.push(request.isDefault ? "--default" : "--no-default");
+  }
+  if (typeof request.tags === "string") {
+    parts.push(`--tags "${tags !== "" ? tags : ","}"`);
+  }
   parts.push("--agent");
   return parts.join(" ");
 }
@@ -420,6 +533,8 @@ function sanitizeDevOrg(org: any): DevOrgView | null {
             pullRequest: positiveNumber(org.lastBackpromote.pullRequest),
           }
         : null,
+    isDefault: org?.isDefault === true,
+    tags: sanitizeTags(org?.tags),
     isMine: org?.isMine === true,
     stale: org?.stale === true,
     startDate: cleanText(org?.startDate, 50),
@@ -475,7 +590,17 @@ function sanitizePerson(person: any): DevOrgPersonView | null {
   return { name: cleanText(person.name) || email, email };
 }
 
-// The text of an owner or users field on one line, separators kept
+// Null when the answer has no list of tags: it comes from an older sfdx-hardis
+function sanitizeTags(tags: unknown): string[] | null {
+  return Array.isArray(tags)
+    ? tags
+        .slice(0, MAX_ROWS)
+        .map((tag: unknown) => cleanText(tag, 50))
+        .filter((tag: string) => tag !== "")
+    : null;
+}
+
+// The text of an owner, users or tags field on one line, separators kept
 function normalizePersonText(value: unknown): string {
   return String(value ?? "")
     .replace(/[\r\n]+/g, ",")
