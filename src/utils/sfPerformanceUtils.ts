@@ -211,6 +211,20 @@ export function applySfPerformanceEnv(
 }
 
 /**
+ * Keeps the debugger of an Extension Development Host (F5) off a background command. js-debug
+ * attaches to every Node process that inherits VSCODE_INSPECTOR_OPTIONS, which makes an sf command
+ * several times slower. Its bootloader stays in NODE_OPTIONS: without that variable, it does nothing.
+ *
+ * @param env A copy of the environment given to the child process
+ */
+export function detachFromDebugger(
+  env: Record<string, string | undefined>,
+): Record<string, string | undefined> {
+  delete env.VSCODE_INSPECTOR_OPTIONS;
+  return env;
+}
+
+/**
  * The variables to add to a terminal created by the extension: only the flags
  * this extension decides, never a value the user already has in the environment
  * (VS Code overlays this object on the inherited terminal environment).

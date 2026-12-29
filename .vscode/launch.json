@@ -15,6 +15,9 @@
 			"outFiles": [
 				"${workspaceFolder}/out/**/*.js"
 			],
+			// VS Code reads the system certificates in a worker thread, which inherits --inspect-brk:
+			// without a debugger to resume it, no network request of the extension host ever ends
+			"autoAttachChildProcesses": true,
 			"preLaunchTask": "build:dev"
 		},
 		{

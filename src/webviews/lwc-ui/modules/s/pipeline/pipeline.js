@@ -2396,9 +2396,26 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   // Legend entry of the development org nodes: only while they are drawn
   get showDevOrgsLegend() {
     return (
+      this.diagramView === "devOrgs" &&
       !!this.pipelineData?.mermaidDiagramDevOrgs &&
       this.currentDiagram === this.pipelineData.mermaidDiagramDevOrgs
     );
+  }
+
+  // The list is read for the first time: without this note, the view reads as "no org"
+  get showDevOrgsLoading() {
+    return (
+      this.showDevOrgsLegend &&
+      this.pipelineData?.devOrgsReadStatus === "loading"
+    );
+  }
+
+  // Why the last read of the list failed, only while the Dev orgs view is shown
+  get devOrgsReadError() {
+    return this.showDevOrgsLegend &&
+      this.pipelineData?.devOrgsReadStatus === "failed"
+      ? this.pipelineData.devOrgsReadError
+      : null;
   }
 
   get showDevOrgsMenu() {

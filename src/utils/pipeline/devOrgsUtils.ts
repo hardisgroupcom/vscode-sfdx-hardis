@@ -104,6 +104,10 @@ export interface DevOrgsError {
   message: string;
 }
 
+// What the Dev orgs view tells about its list. loading: never read yet, the answer is coming.
+// failed: the last read failed. done: the list is the one drawn.
+export type DevOrgsReadStatus = "loading" | "failed" | "done";
+
 export type DevOrgsOutcome = { devOrgs: DevOrgsView } | { error: DevOrgsError };
 
 // Whether this computer can use a development org: the username of its login, kept even when
@@ -213,6 +217,24 @@ export function devOrgEditBranches(
 /** False only when the project turned the list off (enableDevOrgsRegistry: false) */
 export function isDevOrgsRegistryEnabled(projectConfig: any): boolean {
   return projectConfig?.enableDevOrgsRegistry !== false;
+}
+
+/**
+ * What the Dev orgs view tells about its list. No list and no failure is a list still being read,
+ * never a project without development orgs.
+ */
+export function devOrgsReadStatus(
+  registryEnabled: boolean,
+  hasList: boolean,
+  hasFailed: boolean,
+): DevOrgsReadStatus {
+  if (!registryEnabled) {
+    return "done";
+  }
+  if (hasFailed) {
+    return "failed";
+  }
+  return hasList ? "done" : "loading";
 }
 
 /** Key of the last list kept for a workspace */

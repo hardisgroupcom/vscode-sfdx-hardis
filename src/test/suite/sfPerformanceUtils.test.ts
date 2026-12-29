@@ -1,6 +1,9 @@
 import * as assert from "assert";
+import * as fs from "fs";
+import * as path from "path";
 import {
   applySfPerformanceEnv,
+  detachFromDebugger,
   getLinkedSfdxHardisPreloadArg,
   getSfPerformanceTerminalEnv,
   isSfHardisCommand,
@@ -134,6 +137,25 @@ suite("sfPerformanceUtils Test Suite", () => {
     // Ignored when performance enhancements are disabled
     const disabled = applySfPerformanceEnv({}, "sf hardis:work:new", true, arg);
     assert.strictEqual(disabled.NODE_OPTIONS, undefined);
+  });
+
+  test("a background command does not get the debugger of the extension host", () => {
+    const env = detachFromDebugger({
+      PATH: "x",
+      NODE_OPTIONS: "--require /bootloader.js",
+      VSCODE_INSPECTOR_OPTIONS: ":::{}",
+    });
+    assert.deepStrictEqual(env, {
+      PATH: "x",
+      NODE_OPTIONS: "--require /bootloader.js",
+    });
+    for (const file of ["utils.ts", "command-runner.ts"]) {
+      const source = fs.readFileSync(
+        path.join(__dirname, "..", "..", "..", "src", file),
+        "utf8",
+      );
+      assert.match(source, /detachFromDebugger\(\{\s*\.\.\.process\.env/, file);
+    }
   });
 
   test("terminal env hands over the merged NODE_OPTIONS only when it changed", () => {

@@ -8,6 +8,7 @@ import {
   devOrgNodeName,
   devOrgEditBranches,
   devOrgsAllowedTags,
+  devOrgsReadStatus,
   devOrgTargetBranches,
   DevOrgView,
   isDevOrgsChangeCommand,
@@ -290,13 +291,52 @@ suite("Development orgs", () => {
         source.indexOf("async function readDevOrgsForPipeline("),
         source.indexOf("function readDevOrgsInBackground("),
       );
-      assert.match(read, /void readDevOrgsInBackground\(\)/);
+      assert.match(read, /void readDevOrgsInBackground\(/);
       assert.doesNotMatch(read, /await loadDevOrgs\(/);
       const load = source.slice(source.indexOf("async function loadDevOrgs("));
       assert.match(
         load,
         /collectProviderCredentialEnvVarsWithStatus\(\);\s*if \(credentials\.timedOut\) \{\s*await refreshProviderCredentialEnvCache\(\);/,
       );
+    });
+  });
+
+  suite("list still being read, or not read", () => {
+    test("no list and no failure is a list still loading, never a project without orgs", () => {
+      assert.strictEqual(devOrgsReadStatus(true, false, false), "loading");
+      assert.strictEqual(devOrgsReadStatus(true, true, false), "done");
+      assert.strictEqual(devOrgsReadStatus(true, false, true), "failed");
+      // The last list stays drawn, with the reason it could not be read again
+      assert.strictEqual(devOrgsReadStatus(true, true, true), "failed");
+      assert.strictEqual(devOrgsReadStatus(false, false, false), "done");
+    });
+
+    test("the first load of the panel and a full reload both draw the orgs once they are read", () => {
+      const source = fs.readFileSync(
+        path.join(REPO_ROOT, "src", "commands", "showPipeline.ts"),
+        "utf8",
+      );
+      const staged = source.slice(
+        source.indexOf("const loadPipelineStaged = "),
+        source.indexOf("const loadPipelineFull = "),
+      );
+      const full = source.slice(
+        source.indexOf("const runPipelineFullLoad = "),
+        source.indexOf("function showCommitReminder("),
+      );
+      assert.match(staged, /onDevOrgsChanged: onDevOrgsChanged/);
+      assert.match(full, /onDevOrgsChanged: onDevOrgsChanged/);
+    });
+
+    test("the notes only show in the Dev orgs view", () => {
+      const js = readModuleFile("pipeline", "pipeline.js");
+      const html = readModuleFile("pipeline", "pipeline.html");
+      assert.match(
+        js,
+        /get showDevOrgsLegend\(\) \{\s*return \(\s*this\.diagramView === "devOrgs"/,
+      );
+      assert.match(html, /if:true=\{showDevOrgsLoading\}/);
+      assert.match(html, /if:true=\{devOrgsReadError\}/);
     });
   });
 

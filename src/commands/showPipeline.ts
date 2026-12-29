@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { PipelineDataProvider } from "../pipeline-data-provider";
 import { Logger } from "../logger";
+import { waitAtMost } from "../utils/boundedWait";
 import { GitProvider } from "../utils/gitProviders/gitProvider";
 import { LwcPanelManager } from "../lwc-panel-manager";
 import { LwcUiPanel } from "../webviews/lwc-ui-panel";
@@ -77,6 +78,7 @@ import {
   buildDevOrgRemoveCommand,
   DevOrgConnection,
   devOrgsCacheKey,
+  DevOrgsError,
   DevOrgsOutcome,
   DevOrgsView,
   DevOrgView,
@@ -389,6 +391,8 @@ export function registerShowPipeline(commands: Commands) {
             browseGitProvider: true,
             resetGit: opts?.resetGit ?? false,
             withProgress: false,
+            onLateGitProvider: onLateGitProvider,
+            onDevOrgsChanged: onDevOrgsChanged,
           });
           pipelineProperties = withCurrentReleaseVersions(full);
           Logger.logPerf(
@@ -450,6 +454,31 @@ export function registerShowPipeline(commands: Commands) {
         }
         return fullLoadInFlight;
       };
+      // The load that gave up waiting for the git provider may still run: a reload asked now would
+      // only get its result, without the Pull Requests
+      const reloadAfterCurrentLoad = (opts?: { devOrgsMaxAgeMs?: number }) =>
+        Promise.allSettled([loadInProgress])
+          .then(() => Promise.allSettled([fullLoadInFlight]))
+          .then(() =>
+            panel.isDisposed() ? undefined : loadPipelineFull(opts),
+          );
+      const onLateGitProvider = () => {
+        void reloadAfterCurrentLoad();
+      };
+      // sfdx-hardis read the development orgs in the background, and what the panel shows about
+      // them changed: draw it from that result. Several passes can wait for the same read.
+      let devOrgsRedrawPlanned = false;
+      const onDevOrgsChanged = () => {
+        if (devOrgsRedrawPlanned) {
+          return;
+        }
+        devOrgsRedrawPlanned = true;
+        void reloadAfterCurrentLoad({
+          devOrgsMaxAgeMs: Number.POSITIVE_INFINITY,
+        }).finally(() => {
+          devOrgsRedrawPlanned = false;
+        });
+      };
       const runPipelineFullLoad = async (opts?: {
         resetGit?: boolean;
         devOrgsMaxAgeMs?: number;
@@ -460,15 +489,8 @@ export function registerShowPipeline(commands: Commands) {
             resetGit: opts?.resetGit ?? false,
             withProgress: false,
             devOrgsMaxAgeMs: opts?.devOrgsMaxAgeMs,
-            // sfdx-hardis read the development orgs in the background and the list changed: draw
-            // it, from that result, once the pass that may still run is over
-            onDevOrgsChanged: () => {
-              void (fullLoadInFlight || Promise.resolve()).then(() =>
-                loadPipelineFull({
-                  devOrgsMaxAgeMs: Number.POSITIVE_INFINITY,
-                }),
-              );
-            },
+            onLateGitProvider: onLateGitProvider,
+            onDevOrgsChanged: onDevOrgsChanged,
           });
           pipelineProperties = withCurrentReleaseVersions(full);
           sendPanelData({
@@ -1389,7 +1411,7 @@ export function registerShowPipeline(commands: Commands) {
       return await loadInProgress;
     }
     // Start new load and track it
-    loadInProgress = processLoadAllPipelineInfo(options);
+    loadInProgress = loadWithinTimeLimit(options);
     try {
       const result = await loadInProgress;
       return result;
@@ -1397,6 +1419,22 @@ export function registerShowPipeline(commands: Commands) {
       // Clear the in-progress flag when done
       loadInProgress = null;
     }
+  }
+
+  // A load that never ends would keep the spinner, and every later refresh would wait for it
+  async function loadWithinTimeLimit(
+    options: LoadPipelineOptions,
+  ): Promise<PipelineInfo> {
+    const load = await waitAtMost(
+      processLoadAllPipelineInfo(options),
+      PIPELINE_LOAD_MAX_MS,
+    );
+    if (!load.done) {
+      throw new Error(
+        t("pipelineLoadTooLong", { minutes: PIPELINE_LOAD_MAX_MS / 60000 }),
+      );
+    }
+    return load.value;
   }
 
   async function processLoadAllPipelineInfo(
@@ -1428,10 +1466,15 @@ export function registerShowPipeline(commands: Commands) {
       // Step 2 (browseGitProvider=false) renders the mermaid from local config
       // only — skip the git provider init entirely (its cold detection + token
       // validation costs ~10s on first run). It is initialized in step 3.
-      const gitProvider = browseGitProvider
-        ? await GitProvider.getInstance(resetGit)
-        : null;
-      perfStep("GitProvider.getInstance");
+      // Same rule for the ticketing provider: step 2 only shows it when it is already there.
+      // Both connect at the same time, so a server that does not answer delays the load only once.
+      const [gitProvider, ticketProvider] = browseGitProvider
+        ? await Promise.all([
+            getGitProviderForPipeline(resetGit, options?.onLateGitProvider),
+            TicketProvider.getInstance({ reset: false, authenticate: false }),
+          ])
+        : [null, TicketProvider.instance];
+      perfStep("GitProvider.getInstance + TicketProvider.getInstance");
       let openPullRequests: PullRequest[] = [];
       let gitAuthenticated = false;
       let currentBranchPullRequest: PullRequest | null = null;
@@ -1590,15 +1633,11 @@ export function registerShowPipeline(commands: Commands) {
           featureBranchGroupThreshold: featureBranchGroupThreshold,
           releaseVersions: releaseVersions,
           devOrgs: devOrgs,
+          devOrgsReadError: lastDevOrgsReadError(devOrgs !== null),
         },
       );
       perfStep("getPipelineData (mermaid)");
 
-      const ticketProvider = await TicketProvider.getInstance({
-        reset: false,
-        authenticate: false,
-      });
-      perfStep("TicketProvider.getInstance");
       let ticketAuthenticated = false;
       // Brand name shown in the UI ("Jira", "ServiceNow"), and the separate key
       // of its icon: the label is not always a usable file name ("Azure Boards")
@@ -1691,14 +1730,21 @@ export function registerShowPipeline(commands: Commands) {
   }
 }
 
+// Longest wait for the connection to the git provider: the pipeline is then drawn without it
+const GIT_CONNECTION_WAIT_MS = 15000;
+// Longest load of the pipeline: an error with a Retry button is then shown
+const PIPELINE_LOAD_MAX_MS = 3 * 60 * 1000;
+
 type LoadPipelineOptions = {
   browseGitProvider: boolean;
   resetGit: boolean;
   withProgress?: boolean;
   // Age of the last development orgs result above which sfdx-hardis reads them again
   devOrgsMaxAgeMs?: number;
-  // Called when that background read changed the list
+  // Called when that background read changed what the panel shows: the list, or a failure
   onDevOrgsChanged?: () => void;
+  // Called when the git provider connects after the load stopped waiting for it
+  onLateGitProvider?: () => void;
 };
 
 type PipelineInfo = {
@@ -1739,6 +1785,34 @@ let workflowsFlagRefused = false;
 // ticket shared by several branches, costs nothing
 const TICKET_DETAILS_TTL_MS = 2 * 60 * 1000;
 const ticketDetailsCache = new Map<string, { ticket: Ticket; at: number }>();
+
+/**
+ * The git provider of the pipeline, or null when it does not answer in time. The connection goes
+ * on: if it succeeds later, onLateGitProvider is called so the panel can load the Pull Requests.
+ */
+async function getGitProviderForPipeline(
+  reset: boolean,
+  onLateGitProvider?: () => void,
+): Promise<GitProvider | null> {
+  const connection = GitProvider.getInstance(reset);
+  const connected = await waitAtMost(connection, GIT_CONNECTION_WAIT_MS);
+  if (connected.done) {
+    return connected.value;
+  }
+  Logger.log(
+    `The git provider did not answer after ${GIT_CONNECTION_WAIT_MS / 1000} s: the pipeline is shown without Pull Requests`,
+  );
+  connection
+    .then((gitProvider) => {
+      if (gitProvider?.isActive) {
+        onLateGitProvider?.();
+      }
+    })
+    .catch((e: any) => {
+      Logger.log(`Git provider connection failed: ${e?.message || e}`);
+    });
+  return null;
+}
 
 /**
  * Subject, status and assignee of some tickets, read from the ticketing tool in the batches of
@@ -2346,12 +2420,19 @@ const DEV_ORGS_READ_INTERVAL_MS = 1000 * 60 * 60;
 // waits the same interval as a success before the automatic reloads try again
 const devOrgsFailedAt = new Map<string, number>();
 
+// Longest read of the development orgs: the panel then tells it instead of showing them as loading
+const DEV_ORGS_READ_MAX_MS = 5 * 60 * 1000;
+
+// Why the last read of the development orgs failed, by cache key of the workspace: the Dev orgs
+// view shows it. Forgotten when a new read starts.
+const devOrgsReadErrors = new Map<string, DevOrgsError>();
+
 /**
  * The development orgs a pass of the pipeline draws: the last result, at once. Nothing when the
  * project turned the list off. When the last result (or the last failed read) is older than
- * maxAgeMs, sfdx-hardis reads the list again in the background, and onChanged is called when the
- * new list differs. Never throws: a failure, or no git provider token, only leaves the
- * development orgs out.
+ * maxAgeMs, sfdx-hardis reads the list again in the background, and onChanged is called when what
+ * the panel shows about it is no longer true: another list, or a failure. Never throws: a failure,
+ * or no git provider token, leaves the development orgs out and lastDevOrgsReadError tells why.
  */
 async function readDevOrgsForPipeline(
   maxAgeMs: number,
@@ -2362,7 +2443,7 @@ async function readDevOrgsForPipeline(
       return null;
     }
     if (Math.min(lastDevOrgsAgeMs(), lastDevOrgsFailureAgeMs()) > maxAgeMs) {
-      void readDevOrgsInBackground().then((changed) => {
+      void readDevOrgsInBackground(onChanged).then((changed) => {
         if (changed && onChanged) {
           onChanged();
         }
@@ -2380,18 +2461,51 @@ async function readDevOrgsForPipeline(
 // One background read of the development orgs at a time, for every pass that asks
 let devOrgsBackgroundRead: Promise<boolean> | null = null;
 
-/** Reads the list with sfdx-hardis. True when the last result changed. */
-function readDevOrgsInBackground(): Promise<boolean> {
+/** Reads the list with sfdx-hardis. True when the panel must be drawn again. */
+function readDevOrgsInBackground(onLateAnswer?: () => void): Promise<boolean> {
   if (!devOrgsBackgroundRead) {
-    const before = JSON.stringify(readLastDevOrgs()?.orgs ?? null);
-    devOrgsBackgroundRead = loadDevOrgs(false)
-      .then(() => JSON.stringify(readLastDevOrgs()?.orgs ?? null) !== before)
-      .catch(() => false)
-      .finally(() => {
+    devOrgsBackgroundRead = readDevOrgsWithinTimeLimit(onLateAnswer).finally(
+      () => {
         devOrgsBackgroundRead = null;
-      });
+      },
+    );
   }
   return devOrgsBackgroundRead;
+}
+
+/**
+ * A read that lasts too long counts as failed, so that the panel tells it and Refresh starts
+ * another one. The command is not stopped: onLateAnswer is called if it ends later.
+ */
+async function readDevOrgsWithinTimeLimit(
+  onLateAnswer?: () => void,
+): Promise<boolean> {
+  const cacheKey = devOrgsCacheKey(getWorkspaceRoot());
+  const before = JSON.stringify(readLastDevOrgs()?.orgs ?? null);
+  const read = loadDevOrgs(false).catch((e: any): DevOrgsOutcome => {
+    const error: DevOrgsError = {
+      kind: "other",
+      message: String(e?.message || e),
+    };
+    devOrgsReadErrors.set(cacheKey, error);
+    return { error };
+  });
+  const answer = await waitAtMost(read, DEV_ORGS_READ_MAX_MS);
+  if (!answer.done) {
+    devOrgsFailedAt.set(cacheKey, Date.now());
+    devOrgsReadErrors.set(cacheKey, {
+      kind: "other",
+      message: t("devOrgsReadTooLong", {
+        minutes: DEV_ORGS_READ_MAX_MS / 60000,
+      }),
+    });
+    void read.then(() => onLateAnswer?.());
+    return true;
+  }
+  return (
+    "error" in answer.value ||
+    JSON.stringify(readLastDevOrgs()?.orgs ?? null) !== before
+  );
 }
 
 /**
@@ -2399,6 +2513,8 @@ function readDevOrgsInBackground(): Promise<boolean> {
  * refresh, sfdx-hardis first lists again the Pull Requests merged into the target branches.
  */
 async function loadDevOrgs(refresh: boolean): Promise<DevOrgsOutcome> {
+  const cacheKey = devOrgsCacheKey(getWorkspaceRoot());
+  devOrgsReadErrors.delete(cacheKey);
   // Credentials not read in time: this read runs in the background (or behind the spinner of
   // Refresh), so it waits for them rather than run without them. Without them, sfdx-hardis would
   // answer "no token" after a whole command run, and that answer would delete the last result.
@@ -2411,12 +2527,12 @@ async function loadDevOrgs(refresh: boolean): Promise<DevOrgsOutcome> {
     Logger.log(
       "[vscode-sfdx-hardis] Development orgs not read: provider credentials not read in time",
     );
-    return {
-      error: {
-        kind: "other",
-        message: "provider credentials not read in time",
-      },
+    const error: DevOrgsError = {
+      kind: "other",
+      message: "provider credentials not read in time",
     };
+    devOrgsReadErrors.set(cacheKey, error);
+    return { error };
   }
   let errorMessage = "unknown error";
   let answer: any = null;
@@ -2446,9 +2562,9 @@ async function loadDevOrgs(refresh: boolean): Promise<DevOrgsOutcome> {
   const outcome: DevOrgsOutcome = answer
     ? readDevOrgsOutcome({ status: 0, result: answer })
     : { error: { kind: "other", message: errorMessage } };
-  const cacheKey = devOrgsCacheKey(getWorkspaceRoot());
   if ("devOrgs" in outcome) {
     devOrgsFailedAt.delete(cacheKey);
+    devOrgsReadErrors.delete(cacheKey);
     void CacheManager.set(
       "project",
       cacheKey,
@@ -2461,12 +2577,28 @@ async function loadDevOrgs(refresh: boolean): Promise<DevOrgsOutcome> {
     );
     // The automatic reloads do not start the CLI again before the interval
     devOrgsFailedAt.set(cacheKey, Date.now());
+    devOrgsReadErrors.set(cacheKey, outcome.error);
     // Without a token, the orgs of the last result must not come back at the next fast pass
     if (outcome.error.kind === "noGitProvider") {
       await CacheManager.delete("project", cacheKey);
     }
   }
   return outcome;
+}
+
+// What the Dev orgs view tells about the last read, null when it did not fail
+function lastDevOrgsReadError(hasList: boolean): string | null {
+  const error = devOrgsReadErrors.get(devOrgsCacheKey(getWorkspaceRoot()));
+  if (!error) {
+    return null;
+  }
+  if (error.kind === "noGitProvider") {
+    return t("devOrgsNoGitProvider");
+  }
+  const message = error.message || "unknown error";
+  return hasList
+    ? t("devOrgsRefreshFailed", { message })
+    : t("devOrgsReadFailed", { message });
 }
 
 // Infinity when the last read of the development orgs of this workspace did not fail
