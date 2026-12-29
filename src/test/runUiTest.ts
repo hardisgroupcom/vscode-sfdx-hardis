@@ -1099,6 +1099,7 @@ function devOrgsFixture(now: number): Record<string, any> {
         parentBranch: "integration",
         pullRequest: 124,
       },
+      tags: ["demo", "qa"],
       isMine: true,
       stale: false,
       startDate: daysAgo(0.8),

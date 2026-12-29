@@ -912,6 +912,38 @@ suite("Development orgs", () => {
       );
     });
 
+    test("the node of an org shows the star of the default org and its first tags", () => {
+      const nodeOf = (overrides: any) =>
+        diagram(devOrgs([rawOrg(overrides)]), true)
+          .split("\n")
+          .find((line) =>
+            line.trim().startsWith(`${devOrgNodeName(ORG_A)}([`),
+          ) || "";
+      const chipsOf = (node: string) =>
+        [...node.matchAll(/hardis-dev-org-tag'>([^<]+)</g)].map(
+          (match) => match[1],
+        );
+      const plain = nodeOf({ isDefault: false, tags: [] });
+      assert.ok(plain && !/★|<br\/>|hardis-dev-org-tag/.test(plain), plain);
+      const older = nodeOf({});
+      assert.ok(older && !/★|hardis-dev-org-tag/.test(older), older);
+      const tagged = nodeOf({ isDefault: true, tags: ["agentforce", "qa"] });
+      assert.match(tagged, /★<\/span><br\/>/);
+      assert.deepStrictEqual(chipsOf(tagged), ["agentforce", "qa"]);
+      const many = nodeOf({
+        tags: ["a", "b", "a-very-long-tag-of-a-project", "d", "e"],
+      });
+      assert.doesNotMatch(many, /★/);
+      assert.deepStrictEqual(chipsOf(many), [
+        "a",
+        "b",
+        "a-very-long-tag…",
+        "+2",
+      ]);
+      assert.match(many, /title='a, b, a-very-long-tag-of-a-project, d, e'/);
+      assert.doesNotMatch(nodeOf({ tags: ["<img src=x>'"] }), /<img/);
+    });
+
     test("a stale org and an org whose missing Pull Requests are unknown have their own class", () => {
       const text = diagram(orgs, true);
       assert.match(

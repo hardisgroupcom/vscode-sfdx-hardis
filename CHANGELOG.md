@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- DevOps Pipeline: choose the default development org of each target branch and give tags to the orgs, in the Edit form of a development org, so coding agents find the org to work in. The default org has a star in the Dev orgs view, and the Pipeline Settings hold the tags to choose from
+- DevOps Pipeline: choose the default development org of each target branch and give tags to the orgs, in the Edit form of a development org, so coding agents find the org to work in. The Dev orgs view shows the tags and a star on the default org, the Pipeline Settings hold the tags to choose from
 
 ## [8.25.0] 2026-12-27
 
