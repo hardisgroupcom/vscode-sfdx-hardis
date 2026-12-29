@@ -1594,10 +1594,14 @@ export function registerShowPipeline(commands: Commands) {
       );
       perfStep("getPipelineData (mermaid)");
 
-      const ticketProvider = await TicketProvider.getInstance({
-        reset: false,
-        authenticate: false,
-      });
+      // Same rule as the git provider: step 2 never waits for a connection, it only shows the
+      // ticketing provider when it is already there. It is connected in step 3.
+      const ticketProvider = browseGitProvider
+        ? await TicketProvider.getInstance({
+            reset: false,
+            authenticate: false,
+          })
+        : TicketProvider.instance;
       perfStep("TicketProvider.getInstance");
       let ticketAuthenticated = false;
       // Brand name shown in the UI ("Jira", "ServiceNow"), and the separate key
