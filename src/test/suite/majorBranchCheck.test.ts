@@ -368,10 +368,13 @@ suite("Major branch deployment check", () => {
       jobs?: Record<number, any[]>;
       statuses?: any[];
       statusJobIds?: number[];
+      // What Jobs.show fails with first, before it answers
+      lookupErrors?: number[];
     }) {
       const calls = {
         pipelines: [] as any[],
         jobs: [] as number[],
+        lookups: [] as number[],
         statuses: 0,
       };
       const stub: any = Object.create(GitProviderGitlab.prototype);
@@ -390,8 +393,14 @@ suite("Major branch deployment check", () => {
             return (options.jobs || {})[params.pipelineId] || [];
           },
           show: async (_projectId: number, jobId: number) => {
-            if (!(options.statusJobIds || []).includes(jobId)) {
-              throw new Error("404 Not Found");
+            calls.lookups.push(jobId);
+            const known = (options.statusJobIds || []).includes(jobId);
+            const httpStatus = options.lookupErrors?.shift();
+            if (httpStatus || !known) {
+              // As gitbeaker throws it
+              throw Object.assign(new Error("Refused"), {
+                cause: { response: { status: httpStatus || 404 } },
+              });
             }
             return { id: jobId };
           },
@@ -642,6 +651,95 @@ suite("Major branch deployment check", () => {
         const check = await stub.getMajorBranchDeploymentCheck("main");
         assert.strictEqual(check?.status, "success", `url: ${targetUrl}`);
       }
+    });
+
+    suite("a status of another branch is looked up", () => {
+      const checkOfUat = {
+        id: 71,
+        name: "check_deploy_to_current_branch_org",
+        ref: "uat",
+        status: "failed",
+        target_url: null,
+        finished_at: "2026-11-05T02:03:00Z",
+      };
+      const skipped = [pipeline(1, "push", { status: "skipped" })];
+
+      test("a throttled lookup is tried again", async () => {
+        const { stub, calls } = provider({
+          pipelines: skipped,
+          statuses: [checkOfUat],
+          statusJobIds: [71],
+          lookupErrors: [429],
+        });
+        assert.strictEqual(
+          await stub.getMajorBranchDeploymentCheck("main"),
+          null,
+        );
+        assert.deepStrictEqual(calls.lookups, [71, 71]);
+      });
+
+      test("without an answer the check is not shown, and is asked again next time", async () => {
+        const { stub, calls } = provider({
+          pipelines: skipped,
+          statuses: [checkOfUat],
+          lookupErrors: [500],
+        });
+        assert.strictEqual(
+          await stub.getMajorBranchDeploymentCheck("main"),
+          null,
+        );
+        // Not found this time: an external check
+        const check = await stub.getMajorBranchDeploymentCheck("main");
+        assert.strictEqual(check?.status, "failed");
+        assert.deepStrictEqual(calls.lookups, [71, 71]);
+      });
+
+      test("the check looks up the checks only, once for all the branches", async () => {
+        const others = Array.from({ length: 40 }, (_, index) => ({
+          ...checkOfUat,
+          id: 100 + index,
+          name: `job ${index}`,
+        }));
+        const { stub, calls } = provider({
+          pipelines: skipped,
+          statuses: [...others, checkOfUat],
+          statusJobIds: [71],
+        });
+        await Promise.all(
+          ["main", "preprod"].map((branch) =>
+            stub.getMajorBranchDeploymentCheck(branch),
+          ),
+        );
+        await stub.getMajorBranchDeploymentCheck("main");
+        assert.deepStrictEqual(calls.lookups, [71]);
+      });
+
+      test("the arrow looks up a few statuses at once", async () => {
+        const statuses = Array.from({ length: 35 }, (_, index) => ({
+          ...checkOfUat,
+          id: 100 + index,
+          name: `job ${index}`,
+        }));
+        const { stub } = provider({
+          pipelines: [pipeline(1, "merge_request_event")],
+          statuses,
+        });
+        let running = 0;
+        let most = 0;
+        stub.gitlabClient.Jobs.show = async (
+          _projectId: number,
+          id: number,
+        ) => {
+          running++;
+          most = Math.max(most, running);
+          await new Promise((resolve) => setTimeout(resolve, 1));
+          running--;
+          return { id };
+        };
+        const result = await stub.getJobsForBranchLatestCommit("main");
+        assert.deepStrictEqual(result.jobs, []);
+        assert.strictEqual(most, 10);
+      });
     });
   });
 

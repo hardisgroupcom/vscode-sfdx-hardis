@@ -15,11 +15,17 @@ import {
 } from "./types";
 import type { JobTiming, MajorBranchCheck } from "./types";
 import { mapGitLabMergeStatus } from "./mergeStatus";
+import { isMajorBranchCheckName } from "../pipeline/jobKindUtils";
 import { SecretsManager } from "../secretsManager";
 import { PROVIDER_ENV_VAR_NAMES } from "../envFileCredentials";
 import { CacheManager } from "../cache-manager";
 import { Logger } from "../../logger";
-import { PROVIDER_BATCH_PROFILES, mapWithConcurrency } from "../concurrency";
+import {
+  PROVIDER_BATCH_PROFILES,
+  httpStatusOf,
+  mapWithConcurrency,
+  mapWithConcurrencySettled,
+} from "../concurrency";
 import { t } from "../../i18n/i18n";
 import {
   promptForToken,
@@ -32,9 +38,13 @@ export class GitProviderGitlab extends GitProvider {
   // Pipelines of a branch read for its deployment arrow and its deployment check: enough to reach
   // the last deployment behind two weeks of nightly checks and merge request pipelines
   private static readonly BRANCH_PIPELINES_PAGE_SIZE = 20;
+  // Commit statuses looked up at once, for each major branch of the diagram
+  private static readonly STATUS_LOOKUP_BATCH_SIZE = 10;
   // A merge request is updated when it is merged, but branches live long and clocks drift, so the
   // time bound is widened before it is used
   private static readonly MR_WINDOW_MARGIN_DAYS = 7;
+  // Is a commit status a GitLab job, by status id: see isGitlabJob
+  private gitlabJobByStatusId: Map<number, Promise<boolean>> | undefined;
 
   /**
    * The oldest date among a set of commits, widened by a margin, or undefined when none of them
@@ -987,11 +997,10 @@ export class GitProviderGitlab extends GitProvider {
       if (selection.readCommitStatuses) {
         // Fallback: commit statuses (Jenkins, etc.)
         try {
-          const statusJobs = this.leaveOutMajorBranchChecks(
-            await this.listBranchCommitStatusJobs(
-              branchName,
-              "getJobsForBranchLatestCommit",
-            ),
+          const statusJobs = await this.listBranchCommitStatusJobs(
+            branchName,
+            "getJobsForBranchLatestCommit",
+            (name) => !isMajorBranchCheckName(name),
           );
           return {
             jobs: statusJobs,
@@ -1054,6 +1063,7 @@ export class GitProviderGitlab extends GitProvider {
         await this.listBranchCommitStatusJobs(
           branchName,
           "getMajorBranchDeploymentCheck",
+          isMajorBranchCheckName,
         ),
       );
     } catch (e) {
@@ -1122,21 +1132,28 @@ export class GitProviderGitlab extends GitProvider {
     }
   }
 
-  // The commit statuses of the latest commit of a branch (Jenkins, etc.), as jobs. One call per
-  // refresh, shared like listBranchPipelines.
-  private listBranchCommitStatusJobs(
+  // The commit statuses of the latest commit of a branch (Jenkins, etc.) whose name is wanted, as
+  // jobs, without the GitLab jobs of the other branches
+  private async listBranchCommitStatusJobs(
     branchName: string,
     caller: string,
+    isWanted: (name: string) => boolean,
   ): Promise<Job[]> {
-    return this.shareRecentCall(`gitlab:statuses:${branchName}`, () =>
-      this.fetchBranchCommitStatusJobs(branchName, caller),
+    const statuses = (
+      await this.shareRecentCall(`gitlab:statuses:${branchName}`, () =>
+        this.fetchBranchCommitStatuses(branchName, caller),
+      )
+    ).filter((status) => isWanted(status.name || ""));
+    return this.mapGitLabCommitStatusesToJobs(
+      await this.leaveOutJobsOfOtherBranches(statuses, branchName),
     );
   }
 
-  private async fetchBranchCommitStatusJobs(
+  // One call per refresh, shared like listBranchPipelines
+  private async fetchBranchCommitStatuses(
     branchName: string,
     caller: string,
-  ): Promise<Job[]> {
+  ): Promise<any[]> {
     const projectId = this.gitlabProjectId!;
     const commits = await this.gitlabClient!.Commits.all(projectId, {
       refName: branchName,
@@ -1160,41 +1177,70 @@ export class GitProviderGitlab extends GitProvider {
       caller,
       sha: latestCommitSha,
     });
-    const ofAnotherBranch = await Promise.all(
-      statuses.map((status) =>
-        this.isGitlabJobOfAnotherBranch(status, branchName),
-      ),
-    );
-    return this.mapGitLabCommitStatusesToJobs(
-      statuses.filter((_status, index) => !ofAnotherBranch[index]),
-    );
+    return statuses;
   }
 
   /**
    * GitLab lists its own CI jobs among the statuses of a commit, whatever the branch they ran on: with
    * two major branches on the same commit, the check of one would show on the other. The status of an
    * external CI (Jenkins...) is kept whatever its ref, which GitLab guesses when the CI does not send
-   * it. Only a job answers to the Jobs API: a status that cannot be read there is kept.
+   * it. When GitLab does not tell which one it is, the status is left out: no check is better than
+   * the check of another branch.
    */
-  private async isGitlabJobOfAnotherBranch(
-    status: any,
+  private async leaveOutJobsOfOtherBranches(
+    statuses: any[],
     branchName: string,
-  ): Promise<boolean> {
-    if (status.target_url || !status.ref || status.ref === branchName) {
-      return false;
+  ): Promise<any[]> {
+    const isKept = await mapWithConcurrencySettled(
+      statuses,
+      async (status) =>
+        !!status.target_url ||
+        !status.ref ||
+        status.ref === branchName ||
+        !(await this.isGitlabJob(status.id)),
+      GitProviderGitlab.STATUS_LOOKUP_BATCH_SIZE,
+      (e, status) =>
+        Logger.log(
+          `Commit status ${status.name} left out of branch ${branchName}, GitLab did not tell if it is a job of ${status.ref}: ${String(e)}`,
+        ),
+    );
+    return statuses.filter((_status, index) => isKept[index]);
+  }
+
+  // Only a GitLab job answers to the Jobs API, the status of an external CI is not found there. That
+  // never changes, so it is asked once per status. Any other error is not an answer.
+  private isGitlabJob(statusId: number): Promise<boolean> {
+    if (!this.gitlabJobByStatusId) {
+      this.gitlabJobByStatusId = new Map();
     }
+    const known = this.gitlabJobByStatusId;
+    let answer = known.get(statusId);
+    if (!answer) {
+      answer = this.fetchIsGitlabJob(statusId).catch((e) => {
+        known.delete(statusId);
+        throw e;
+      });
+      known.set(statusId, answer);
+    }
+    return answer;
+  }
+
+  private async fetchIsGitlabJob(statusId: number): Promise<boolean> {
     try {
       const job: any = await this.gitlabClient!.Jobs.show(
         this.gitlabProjectId!,
-        status.id,
+        statusId,
       );
       await this.logApiCall("Jobs.show", {
-        caller: "isGitlabJobOfAnotherBranch",
-        jobId: status.id,
+        caller: "isGitlabJob",
+        jobId: statusId,
       });
-      return job?.id === status.id;
-    } catch {
-      return false;
+      return job?.id === statusId;
+    } catch (e) {
+      if (httpStatusOf(e) === 404) {
+        return false;
+      }
+      throw e;
     }
   }
 
