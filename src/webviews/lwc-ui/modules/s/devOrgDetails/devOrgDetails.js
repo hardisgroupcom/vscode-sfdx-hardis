@@ -32,6 +32,10 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   @api staleDays = 0;
   // Tags of the project (devOrgsTags). Empty when any tag is accepted
   @api allowedTags = [];
+  // sfdx-hardis saves or removes the org
+  @api changing = false;
+  // Why the last save or removal failed, null when it did not
+  @api changeError = null;
 
   // "view", "edit" or "confirmRemove"
   @track mode = "view";
@@ -41,6 +45,8 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   @track editTags = [];
   @track editTagsText = "";
   @track editIsDefault = false;
+  // An error of the form (or removal) opened before is not the one of this one
+  @track changeAsked = false;
 
   // ---- Header ----
 
@@ -326,7 +332,21 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   }
 
   get saveDisabled() {
-    return !this.editTargetBranch;
+    return !this.editTargetBranch || this.changing;
+  }
+
+  get saveLabel() {
+    return this.changing ? this.i18n.devOrgSaving : this.i18n.save;
+  }
+
+  get confirmRemoveLabel() {
+    return this.changing
+      ? this.i18n.devOrgRemoving
+      : this.i18n.devOrgRemoveConfirmButton;
+  }
+
+  get shownChangeError() {
+    return this.changeAsked && !this.changing ? this.changeError : null;
   }
 
   // ---- Handlers ----
@@ -383,6 +403,7 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
       tags: [...this.tags],
       isDefault: this.isDefault,
     };
+    this.changeAsked = false;
     this.mode = "edit";
   }
 
@@ -419,9 +440,10 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   }
 
   handleSave() {
-    if (!this.editTargetBranch || !this.devOrg) {
+    if (!this.editTargetBranch || !this.devOrg || this.changing) {
       return;
     }
+    this.changeAsked = true;
     this.dispatchEvent(
       new CustomEvent("save", {
         detail: {
@@ -436,13 +458,15 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   }
 
   handleRemove() {
+    this.changeAsked = false;
     this.mode = "confirmRemove";
   }
 
   handleConfirmRemove() {
-    if (!this.devOrg) {
+    if (!this.devOrg || this.changing) {
       return;
     }
+    this.changeAsked = true;
     this.dispatchEvent(
       new CustomEvent("remove", { detail: { orgId: this.devOrg.orgId } }),
     );

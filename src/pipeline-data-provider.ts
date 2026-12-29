@@ -318,6 +318,42 @@ export class PipelineDataProvider {
     }
   }
 
+  /**
+   * The same pipeline with this list of development orgs: its diagrams are built again from what
+   * they were built from, without calling the git provider. Returns the data untouched when it
+   * already holds this list, or when the project has none.
+   */
+  public applyDevOrgs(
+    pipelineData: PipelineData,
+    devOrgs: DevOrgsView | null,
+  ): PipelineData {
+    const inputs = pipelineDiagramInputs.get(pipelineData);
+    if (
+      !inputs ||
+      !devOrgs?.enabled ||
+      !pipelineData.devOrgsEnabled ||
+      !pipelineData.devOrgsLoaded ||
+      JSON.stringify(inputs.devOrgsList) === JSON.stringify(devOrgs.orgs)
+    ) {
+      return pipelineData;
+    }
+    try {
+      const newInputs = { ...inputs, devOrgsList: devOrgs.orgs };
+      const updated: PipelineData = {
+        ...pipelineData,
+        ...this.buildVersionedFields(newInputs),
+        devOrgs: devOrgs.orgs,
+      };
+      pipelineDiagramInputs.set(updated, newInputs);
+      return updated;
+    } catch (error: any) {
+      Logger.log(
+        `[vscode-sfdx-hardis] Development orgs not drawn: ${error?.message || error}`,
+      );
+      return pipelineData;
+    }
+  }
+
   checkDevelopmentBranchExists(projectConfig: any, orgs: MajorOrg[]): void {
     if (projectConfig.developmentBranch) {
       const devBranchExists = orgs.some(

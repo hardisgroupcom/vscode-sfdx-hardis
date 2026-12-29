@@ -91,6 +91,10 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   // sfdx-hardis lists again the Pull Requests merged into the target branches (Refresh)
   @track devOrgsRefreshing = false;
   _devOrgConnectionRequestId = 0;
+  // sfdx-hardis saves or removes the org of the details window, and why it could not
+  @track devOrgChanging = false;
+  @track devOrgChangeError = null;
+  _devOrgChangeRequestId = 0;
   devOrgsByNodeName = new Map();
   // Branch modal: promotion and major-to-major Pull Requests are the vehicles that move the
   // User Stories, not stories themselves, so they are hidden unless this toggle is on
@@ -1933,6 +1937,9 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       case "devOrgsRefreshing":
         this.devOrgsRefreshing = data?.refreshing === true;
         break;
+      case "devOrgChanged":
+        this.handleDevOrgChanged(data);
+        break;
       case "devOrgConnection":
         this.handleDevOrgConnection(data);
         break;
@@ -2570,6 +2577,10 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     this.showDevOrgModal = false;
     this.selectedDevOrg = null;
     this._devOrgConnectionRequestId += 1;
+    // A save or removal still running goes on, its answer is not for the next window
+    this._devOrgChangeRequestId += 1;
+    this.devOrgChanging = false;
+    this.devOrgChangeError = null;
   }
 
   handleDevOrgRefresh() {
@@ -2644,6 +2655,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     window.sendMessageToVSCode({
       type: "registerDevOrg",
       data: {
+        requestId: this._startDevOrgChange(),
         orgId: detail.orgId,
         targetBranch: detail.targetBranch,
         owner: detail.owner,
@@ -2653,7 +2665,26 @@ export default class Pipeline extends SharedMixin(LightningElement) {
         tags: detail.tags,
       },
     });
-    this.handleCloseDevOrgModal();
+  }
+
+  // The window closes once the org is saved or removed, else stays open with the reason. The
+  // user may have closed it meanwhile: VS Code then shows the reason.
+  handleDevOrgChanged(data) {
+    const error = data?.error || null;
+    if (data?.requestId !== this._devOrgChangeRequestId) {
+      if (error) {
+        window.sendMessageToVSCode({
+          type: "devOrgChangeErrorNotShown",
+          data: { error },
+        });
+      }
+      return;
+    }
+    this.devOrgChanging = false;
+    this.devOrgChangeError = error;
+    if (!error) {
+      this.handleCloseDevOrgModal();
+    }
   }
 
   handleDevOrgRemove(event) {
@@ -2661,8 +2692,18 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     if (!orgId) {
       return;
     }
-    window.sendMessageToVSCode({ type: "removeDevOrg", data: { orgId } });
-    this.handleCloseDevOrgModal();
+    window.sendMessageToVSCode({
+      type: "removeDevOrg",
+      data: { requestId: this._startDevOrgChange(), orgId },
+    });
+  }
+
+  // The details window waits for the answer to this save or removal, and to no older one
+  _startDevOrgChange() {
+    this._devOrgChangeRequestId += 1;
+    this.devOrgChanging = true;
+    this.devOrgChangeError = null;
+    return this._devOrgChangeRequestId;
   }
 
   // Open, Connect and Backpromote wait for VS Code to check the login to the org of the window

@@ -7,6 +7,7 @@ import {
   buildDevOrgRemoveCommand,
   devOrgNodeName,
   devOrgEditBranches,
+  applySavedDevOrg,
   devOrgsAllowedTags,
   devOrgsReadStatus,
   devOrgTargetBranches,
@@ -17,6 +18,7 @@ import {
   readDevOrgsOutcome,
   resolveDevOrgConnection,
   sanitizeDevOrgs,
+  withoutDevOrg,
 } from "../../utils/pipeline/devOrgsUtils";
 import { BranchStrategyMermaidBuilder } from "../../utils/pipeline/branchStrategyMermaidBuilder";
 import {
@@ -298,6 +300,79 @@ suite("Development orgs", () => {
         load,
         /collectProviderCredentialEnvVarsWithStatus\(\);\s*if \(credentials\.timedOut\) \{\s*await refreshProviderCredentialEnvCache\(\);/,
       );
+    });
+  });
+
+  suite("org just saved", () => {
+    const since = "2026-12-29T10:00:00.000Z";
+    const list = () => ({
+      enabled: true,
+      dashboardUrl: null,
+      staleDays: 30,
+      warnings: [],
+      orgs: devOrgs([
+        rawOrg({ name: "a", isDefault: true, tags: ["qa"] }),
+        rawOrg({ orgId: ORG_B, name: "b", isDefault: false, tags: [] }),
+        rawOrg({
+          orgId: ORG_C,
+          name: "c",
+          targetBranch: "uat",
+          isDefault: true,
+          tags: [],
+        }),
+      ]),
+    });
+    const entry = (overrides: any) => ({
+      ...rawOrg(),
+      orgId: ORG_B,
+      defaultSince: null,
+      tags: [],
+      ...overrides,
+    });
+    const shown = (view: any) =>
+      view.orgs.map((org: DevOrgView) =>
+        [org.name, org.targetBranch, org.isDefault, org.tags?.join("+")].join(),
+      );
+
+    test("its tags and its default show at once, in place of the previous default of the branch", () => {
+      assert.deepStrictEqual(
+        shown(
+          applySavedDevOrg(
+            list(),
+            entry({ defaultSince: since, tags: ["run", "qa"] }),
+            true,
+          ),
+        ),
+        ["a,integration,false,qa", "b,integration,true,run+qa", "c,uat,true,"],
+      );
+    });
+
+    test("an org is not shown as default for an old date a more recent default replaced", () => {
+      const view = applySavedDevOrg(list(), entry({ defaultSince: since }));
+      assert.deepStrictEqual(shown(view), shown(list()));
+    });
+
+    test("an org that moves to another branch forgets what it missed", () => {
+      const view = applySavedDevOrg(
+        list(),
+        entry({ orgId: ORG_A, targetBranch: "uat" }),
+      );
+      assert.strictEqual(shown(view)[0], "a,uat,false,");
+      assert.strictEqual(view.orgs[0].behind, null);
+      assert.ok(view.orgs[1].behind);
+    });
+
+    test("a removed org leaves the list, the others stay as they are", () => {
+      const before = list();
+      const view = withoutDevOrg(before, ORG_B.slice(0, 15));
+      assert.deepStrictEqual(view.orgs, [before.orgs[0], before.orgs[2]]);
+    });
+
+    test("an org that is not in the list changes nothing", () => {
+      const before = list();
+      const orgId = "00D000000000009AAA";
+      assert.strictEqual(applySavedDevOrg(before, entry({ orgId })), before);
+      assert.strictEqual(applySavedDevOrg(before, null), before);
     });
   });
 
@@ -1171,7 +1246,7 @@ suite("Development orgs", () => {
       }
       const parent = new Function(
         "window",
-        `return { handleCloseDevOrgModal() {}, ${extractMember(pipeline, "handleDevOrgSave(event)")} };`,
+        `return { handleCloseDevOrgModal() {}, ${extractMember(pipeline, "handleDevOrgSave(event)")}, ${extractMember(pipeline, "_startDevOrgChange()")} };`,
       )({ sendMessageToVSCode: (message: any) => sent.push(message.data) });
       const members = [
         "handleEdit()",
@@ -1242,6 +1317,83 @@ suite("Development orgs", () => {
       form = openForm({ supportsTags: false });
       form.editIsDefault = false;
       assert.deepStrictEqual(save(form), unchanged);
+    });
+
+    test("the window shows Saving, closes once the org is saved, stays open with the reason when not", () => {
+      const pipeline = readModuleFile("pipeline", "pipeline.js");
+      const sent: any[] = [];
+      const panel = new Function(
+        "window",
+        `return { ${[
+          "handleCloseDevOrgModal()",
+          "handleDevOrgSave(event)",
+          "handleDevOrgRemove(event)",
+          "handleDevOrgChanged(data)",
+          "_startDevOrgChange()",
+        ]
+          .map((signature) => extractMember(pipeline, signature))
+          .join(",\n")} };`,
+      )({ sendMessageToVSCode: (message: any) => sent.push(message) });
+      const save = () => {
+        Object.assign(panel, { showDevOrgModal: true });
+        panel.handleDevOrgSave({ detail: { orgId: ORG_A } });
+        return sent.pop().data.requestId;
+      };
+      Object.assign(panel, {
+        _devOrgChangeRequestId: 0,
+        _devOrgConnectionRequestId: 0,
+      });
+
+      let requestId = save();
+      assert.strictEqual(panel.devOrgChanging, true);
+      assert.strictEqual(panel.showDevOrgModal, true);
+      panel.handleDevOrgChanged({ requestId, error: "refused" });
+      assert.strictEqual(panel.devOrgChanging, false);
+      assert.strictEqual(panel.showDevOrgModal, true);
+      assert.strictEqual(panel.devOrgChangeError, "refused");
+
+      requestId = save();
+      assert.strictEqual(panel.devOrgChangeError, null);
+      panel.handleDevOrgChanged({ requestId, error: null });
+      assert.strictEqual(panel.showDevOrgModal, false);
+
+      // Closed by the user meanwhile, then another org opened: its window is not touched
+      // Remove waits for its answer the same way
+      Object.assign(panel, { showDevOrgModal: true });
+      panel.handleDevOrgRemove({ detail: { orgId: ORG_A } });
+      const removal = sent.pop();
+      assert.strictEqual(removal.type, "removeDevOrg");
+      assert.strictEqual(removal.data.orgId, ORG_A);
+      assert.strictEqual(panel.devOrgChanging, true);
+      assert.strictEqual(panel.showDevOrgModal, true);
+      panel.handleDevOrgChanged({ requestId: removal.data.requestId });
+      assert.strictEqual(panel.showDevOrgModal, false);
+
+      requestId = save();
+      panel.handleCloseDevOrgModal();
+      panel.showDevOrgModal = true;
+      panel.handleDevOrgChanged({ requestId, error: null });
+      assert.strictEqual(panel.showDevOrgModal, true);
+      panel.handleDevOrgChanged({ requestId, error: "refused" });
+      assert.strictEqual(panel.devOrgChangeError, null);
+      assert.deepStrictEqual(sent.pop(), {
+        type: "devOrgChangeErrorNotShown",
+        data: { error: "refused" },
+      });
+    });
+
+    test("Save and Remove run in the background, never in a command tab", () => {
+      const source = fs.readFileSync(
+        path.join(REPO_ROOT, "src", "commands", "showPipeline.ts"),
+        "utf8",
+      );
+      const handler = source.slice(
+        source.indexOf('type === "registerDevOrg"'),
+        source.indexOf('type === "devOrgChangeErrorNotShown"'),
+      );
+      assert.match(handler, /changeDevOrgFromWindow\([\s\S]*devOrgSave\(/);
+      assert.match(handler, /changeDevOrgFromWindow\([\s\S]*devOrgRemoval\(/);
+      assert.doesNotMatch(handler, /execute-command/);
     });
 
     test("the details window is a child component driven by props and events", () => {
