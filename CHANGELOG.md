@@ -4,6 +4,9 @@
 
 - DevOps Pipeline: choose the default development org of each target branch and give tags to the orgs, in the Edit form of a development org, so coding agents find the org to work in. The Dev orgs view shows the tags and a star on the default org, the Pipeline Settings hold the tags to choose from
 - Metadata Retriever: a long metadata name shows its beginning, instead of only `…`, and the full name in its tooltip
+- DevOps Pipeline: the diagram shows without waiting for the ticketing provider (Jira, ServiceNow...), and one that does not answer no longer blocks the panel
+- Status and Dependencies views: no more endless loading when the multithread mode can not start on your computer
+- Contributors: with F5, the Status and Dependencies views load again
 
 ## [8.25.0] 2026-12-27
 

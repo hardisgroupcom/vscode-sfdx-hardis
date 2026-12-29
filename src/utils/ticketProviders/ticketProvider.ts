@@ -14,6 +14,9 @@ const TICKET_PROVIDER_LABELS: Record<string, string> = {
   GENERIC: "Ticketing",
 };
 
+// How long a panel waits for a connection it was not explicitly asked to open
+const PASSIVE_CONNECTION_WAIT_MS = 15000;
+
 export class TicketProvider {
   static instance: TicketProvider | null = null;
   providerName: TicketProviderName | null = null;
@@ -60,8 +63,9 @@ export class TicketProvider {
       // eslint-disable-next-line @typescript-eslint/naming-convention
       const { JiraProvider } = await import("./ticketProviderJira");
       // eslint-disable-next-line @typescript-eslint/naming-convention
-      const { GenericTicketingProvider } =
-        await import("./ticketProviderGeneric");
+      const { GenericTicketingProvider } = await import(
+        "./ticketProviderGeneric"
+      );
       // eslint-disable-next-line @typescript-eslint/naming-convention
       const { AzureBoardsProvider } = await import("./ticketProviderAzure");
       // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -97,8 +101,13 @@ export class TicketProvider {
         ) {
           this.instance.isAuthenticated = false;
         } else {
-          const connectionIsOk = await this.instance.initializeConnection();
-          if (!connectionIsOk && options.authenticate) {
+          const connection = this.instance.initializeConnection();
+          if (!options.authenticate) {
+            await waitForPassiveConnection(
+              this.instance.getProviderLabel(),
+              connection,
+            );
+          } else if (!(await connection)) {
             await this.instance.authenticate();
           }
         }
@@ -262,5 +271,38 @@ export class TicketProvider {
       }
     }
     return tickets;
+  }
+}
+
+/**
+ * Waits for the connection of a ticketing provider, but not forever: a request
+ * that gets no answer never fails by itself, and the panel would stay on its
+ * spinner. Resolves to false when the wait is over.
+ *
+ * The connection is not cancelled: when it ends later, the provider becomes
+ * authenticated and the next refresh of the panel shows it connected.
+ */
+export async function waitForPassiveConnection(
+  providerLabel: string,
+  connection: Promise<unknown>,
+  maxWaitMs = PASSIVE_CONNECTION_WAIT_MS,
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waitIsOver = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), maxWaitMs);
+  });
+  try {
+    const answered = await Promise.race([
+      connection.then(() => true),
+      waitIsOver,
+    ]);
+    if (!answered) {
+      Logger.log(
+        `${providerLabel} did not answer after ${maxWaitMs / 1000} s: going on without waiting for it`,
+      );
+    }
+    return answered;
+  } finally {
+    clearTimeout(timer);
   }
 }

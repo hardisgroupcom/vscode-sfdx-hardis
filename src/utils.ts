@@ -16,6 +16,7 @@ import { applySfPerformanceEnv } from "./utils/sfPerformanceUtils";
 import { disableProviderCliAuth } from "./utils/providerCliAuthEnv";
 import { tryRunSfCommandInProcess } from "./utils/sfCoreInProcess";
 import { findWorkerScript } from "./utils/executableUtils";
+import { createWorker, waitForWorkerOnline } from "./utils/workerStartup";
 import {
   InstalledPluginInfo,
   PluginInstallKind,
@@ -422,7 +423,7 @@ export function isMultithreadActive() {
 }
 
 // --- Single Worker for CLI commands, with requestId mapping ---
-let sharedWorker: Worker | null = null;
+let sharedWorkerPromise: Promise<Worker | null> | null = null;
 let sharedWorkerCallbacks: Map<
   string,
   { resolve: Function; reject: Function }
@@ -442,53 +443,27 @@ export async function execShell(
   const shellWaited = Date.now() - shellWaitT0;
   const shellExecT0 = Date.now();
   try {
-    if (isMultithreadActive()) {
-      if (!sharedWorker) {
-        sharedWorker = new Worker(findWorkerScript(__dirname) as string);
-        sharedWorker.on("message", (result: any) => {
-          const reqId = result && result.requestId;
-          if (!reqId || !sharedWorkerCallbacks.has(reqId)) {
-            return;
-          }
-          const cb = sharedWorkerCallbacks.get(reqId)!;
-          sharedWorkerCallbacks.delete(reqId);
-          if (result && result.error) {
-            cb.reject(result);
-          } else {
-            cb.resolve({ stdout: result.stdout, stderr: result.stderr });
-          }
-        });
-        sharedWorker.on("exit", () => {
-          rejectPendingSharedWorkerCallbacks(
-            new Error("Shared worker exited unexpectedly"),
-          );
-          sharedWorker = null;
-        });
-        sharedWorker.on("error", (error) => {
-          rejectPendingSharedWorkerCallbacks(error);
-          sharedWorker = null;
-        });
-      }
+    const worker = isMultithreadActive() ? await getSharedWorker() : null;
+    if (worker) {
       return await new Promise<any>((resolve, reject) => {
         const requestId = `req_${Date.now()}_${sharedWorkerRequestSeq++}`;
         sharedWorkerCallbacks.set(requestId, { resolve, reject });
-        sharedWorker!.postMessage({
+        worker.postMessage({
           cliCommand: { cmd: cmd, execOptions: JSON.stringify(execOptions) },
           requestId,
           path: "./worker.ts",
         });
       });
-    } else {
-      // Use main process to perform CLI command
-      return await new Promise<any>((resolve, reject) => {
-        childProcess.exec(cmd, execOptions, (error, stdout, stderr) => {
-          if (error) {
-            return reject({ error: error, stdout: stdout, stderr: stderr });
-          }
-          return resolve({ stdout: stdout, stderr: stderr });
-        });
-      });
     }
+    // Use main process to perform CLI command
+    return await new Promise<any>((resolve, reject) => {
+      childProcess.exec(cmd, execOptions, (error, stdout, stderr) => {
+        if (error) {
+          return reject({ error: error, stdout: stdout, stderr: stderr });
+        }
+        return resolve({ stdout: stdout, stderr: stderr });
+      });
+    });
   } finally {
     releaseShellSlot(lowPriority);
     Logger.logPerf(
@@ -511,6 +486,57 @@ async function execInProcessOrShell(
     return { stdout: JSON.stringify(inProcessResult), stderr: "" };
   }
   return await execShell(cmd, execOptions, lowPriority);
+}
+
+// The worker running the CLI commands, started once. Null when it can not run:
+// the commands are then started from the extension host.
+function getSharedWorker(): Promise<Worker | null> {
+  if (!sharedWorkerPromise) {
+    sharedWorkerPromise = startSharedWorker();
+  }
+  return sharedWorkerPromise;
+}
+
+async function startSharedWorker(): Promise<Worker | null> {
+  try {
+    const worker = createWorker(findWorkerScript(__dirname) as string);
+    worker.on("message", (result: any) => {
+      const reqId = result && result.requestId;
+      if (!reqId || !sharedWorkerCallbacks.has(reqId)) {
+        return;
+      }
+      const cb = sharedWorkerCallbacks.get(reqId)!;
+      sharedWorkerCallbacks.delete(reqId);
+      if (result && result.error) {
+        cb.reject(result);
+      } else {
+        cb.resolve({ stdout: result.stdout, stderr: result.stderr });
+      }
+    });
+    worker.on("exit", () => {
+      rejectPendingSharedWorkerCallbacks(
+        new Error("Shared worker exited unexpectedly"),
+      );
+      sharedWorkerPromise = null;
+    });
+    worker.on("error", (error) => {
+      rejectPendingSharedWorkerCallbacks(error);
+      sharedWorkerPromise = null;
+    });
+    if (await waitForWorkerOnline(worker)) {
+      return worker;
+    }
+    void worker.terminate();
+  } catch (e: any) {
+    Logger.log(
+      `[vscode-sfdx-hardis] Could not create the worker: ${e?.message}`,
+    );
+  }
+  MULTITHREAD_ACTIVE = false;
+  Logger.log(
+    "[vscode-sfdx-hardis] The worker did not start: commands are run without multithread",
+  );
+  return null;
 }
 
 function rejectPendingSharedWorkerCallbacks(reason: unknown) {
