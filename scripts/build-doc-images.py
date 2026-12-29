@@ -297,6 +297,11 @@ BOX_CROPS = {
         "dev-orgs/dev-orgs-details",
         (640, 40, 1700, 860),
     ),
+    # Its Edit form: the tags of the project and the default org
+    "dev-orgs-edit.png": (
+        "dev-orgs/dev-orgs-edit",
+        (640, 40, 1700, 860),
+    ),
 }
 
 # --- VS Code user guides -----------------------------------------------------
