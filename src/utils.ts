@@ -12,7 +12,10 @@ import { getConfig } from "./utils/pipeline/sfdxHardisConfig";
 import { RECOMMENDED_MINIMAL_SFDX_HARDIS_VERSION } from "./constants";
 import { resetSfdxHardisConfigCache } from "./utils/sfdx-hardis-config-utils";
 import { getJson, postJson } from "./utils/httpUtils";
-import { applySfPerformanceEnv } from "./utils/sfPerformanceUtils";
+import {
+  applySfPerformanceEnv,
+  detachFromDebugger,
+} from "./utils/sfPerformanceUtils";
 import { disableProviderCliAuth } from "./utils/providerCliAuthEnv";
 import { tryRunSfCommandInProcess } from "./utils/sfCoreInProcess";
 import { findWorkerScript } from "./utils/executableUtils";
@@ -788,12 +791,12 @@ export async function execCommand(
     cwd: options.cwd || vscode.workspace.rootPath,
     env: disableProviderCliAuth(
       applySfPerformanceEnv(
-        {
+        detachFromDebugger({
           ...process.env,
           ...(options.env || {}),
           FORCE_COLOR: "0",
           NO_NEW_COMMAND_TAB: "true",
-        },
+        }),
         command,
       ),
     ),

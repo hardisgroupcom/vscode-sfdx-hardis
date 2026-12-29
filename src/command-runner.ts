@@ -18,6 +18,7 @@ import {
 import { spawn } from "child_process";
 import {
   applySfPerformanceEnv,
+  detachFromDebugger,
   getSfPerformanceTerminalEnv,
 } from "./utils/sfPerformanceUtils";
 import {
@@ -708,7 +709,10 @@ export class CommandRunner {
       shell: true,
       cwd: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || process.cwd(),
       env: disableProviderCliAuth(
-        applySfPerformanceEnv({ ...process.env }, preprocessedCommand),
+        applySfPerformanceEnv(
+          detachFromDebugger({ ...process.env }),
+          preprocessedCommand,
+        ),
       ),
     };
     const config = vscode.workspace.getConfiguration("vsCodeSfdxHardis");

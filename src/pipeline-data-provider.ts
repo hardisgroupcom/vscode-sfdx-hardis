@@ -29,6 +29,8 @@ import {
 import { getConfig } from "./utils/pipeline/sfdxHardisConfig";
 import { isScratchOrgPoolConfigured } from "./utils/scratchOrgPoolUtils";
 import {
+  DevOrgsReadStatus,
+  devOrgsReadStatus,
   DevOrgsView,
   DevOrgView,
   devOrgsAllowedTags,
@@ -98,6 +100,9 @@ export interface PipelineData {
   devOrgsEnabled?: boolean;
   // The list of development orgs was read for this payload (from sfdx-hardis or its last result)
   devOrgsLoaded?: boolean;
+  // Whether that list is still being read, and why its last read failed
+  devOrgsReadStatus?: DevOrgsReadStatus;
+  devOrgsReadError?: string | null;
   // Every registered development org, whatever the display mode: the webview filters and opens them
   devOrgs?: DevOrgView[];
   devOrgsDashboardUrl?: string | null;
@@ -152,6 +157,8 @@ export class PipelineDataProvider {
       releaseVersions?: ReleaseVersionList | null;
       // The list of development orgs to draw, null when it was not read
       devOrgs?: DevOrgsView | null;
+      // Why the last read of that list failed, null when it did not
+      devOrgsReadError?: string | null;
     } = {},
   ): Promise<PipelineData> {
     try {
@@ -204,9 +211,11 @@ export class PipelineDataProvider {
         majorBranchCheckEnabled,
         majorBranchChecks,
         devOrgsList,
-        devOrgAddBranches: devOrgsEnabled
-          ? devOrgTargetBranches(projectConfig)
-          : [],
+        // Only once the list was read: a + node tells that no org targets the branch
+        devOrgAddBranches:
+          devOrgsEnabled && options.devOrgs
+            ? devOrgTargetBranches(projectConfig)
+            : [],
         releaseVersions: options.releaseVersions ?? null,
         // The tag and Release links come from the repository URL the git provider of the
         // extension knows (only in the git provider pass): the CLI is not asked to build them
@@ -247,6 +256,12 @@ export class PipelineDataProvider {
         releaseVersioningDeclared: isReleaseVersioningDeclared(majorOrgs),
         devOrgsEnabled,
         devOrgsLoaded: !!options.devOrgs,
+        devOrgsReadStatus: devOrgsReadStatus(
+          devOrgsEnabled,
+          !!options.devOrgs,
+          !!options.devOrgsReadError,
+        ),
+        devOrgsReadError: options.devOrgsReadError || null,
         devOrgs: devOrgsList,
         devOrgsDashboardUrl: options.devOrgs?.dashboardUrl || null,
         devOrgsStaleDays: options.devOrgs?.staleDays || 0,
