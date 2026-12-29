@@ -850,10 +850,18 @@ export class BranchStrategyMermaidBuilder {
     });
   }
 
-  // Name of the org only. The owner and the users are in the details window and on the
-  // dashboard; what it misses is on the arrow that reaches it.
+  // Name of the org, with a star when it is the default one of its target branch. The owner, the
+  // users and the tags are in the details window and on the dashboard; what it misses is on the
+  // arrow that reaches it.
   private devOrgLabel(devOrg: DevOrgView): string {
-    return `${CLOUD_ICON_SVG} ${this.escapeHtmlLabel(devOrg.name)}`;
+    const label = `${CLOUD_ICON_SVG} ${this.escapeHtmlLabel(devOrg.name)}`;
+    if (!devOrg.isDefault) {
+      return label;
+    }
+    const title = String(
+      t("devOrgDefaultTitle", { branch: devOrg.targetBranch }),
+    ).replace(/['"]/g, "");
+    return `${label} <span title='${title}'>★</span>`;
   }
 
   // Orange chip "↓ 3 PRs" of the Pull Requests to backpromote, nothing when the org has them all

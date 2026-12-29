@@ -2417,6 +2417,10 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     return this.pipelineData?.devOrgsStaleDays || 0;
   }
 
+  get devOrgsAllowedTags() {
+    return this.pipelineData?.devOrgsAllowedTags || [];
+  }
+
   // Target branches offered by the Edit form of the details window: the target branches of the
   // project (every major branch when it declares none), and the branch the org targets now
   get devOrgMajorBranches() {

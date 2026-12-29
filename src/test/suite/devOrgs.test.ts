@@ -101,11 +101,16 @@ suite("Development orgs", () => {
     test("the pipeline reads the list without --refresh, Refresh adds it", () => {
       assert.strictEqual(
         buildDevOrgListCommand(false),
-        "sf hardis:project:dev-org:list --agent",
+        "sf hardis:project:dev-org:list --skip-connection-check --agent",
       );
       assert.strictEqual(
         buildDevOrgListCommand(true),
-        "sf hardis:project:dev-org:list --refresh --agent",
+        "sf hardis:project:dev-org:list --refresh --skip-connection-check --agent",
+      );
+      // An older sfdx-hardis
+      assert.strictEqual(
+        buildDevOrgListCommand(false, false),
+        "sf hardis:project:dev-org:list --agent",
       );
     });
 
@@ -353,6 +358,55 @@ suite("Development orgs", () => {
       assert.ok(!command.includes("--owner"));
       assert.ok(command.includes('--users ","'));
       assert.ok(!command.includes('""'));
+    });
+
+    test("the default org and the tags are passed when sfdx-hardis knows them", () => {
+      const request = {
+        orgId: ORG_A,
+        targetBranch: "uat",
+        owner: "",
+        users: "",
+      };
+      const older = buildDevOrgRegisterCommand(request, branches);
+      assert.ok(!/default|tags/.test(older), older);
+      assert.ok(
+        buildDevOrgRegisterCommand(
+          { ...request, isDefault: true, tags: "agentforce, qa" },
+          branches,
+        ).endsWith('--default --tags "agentforce, qa" --agent'),
+      );
+      assert.ok(
+        buildDevOrgRegisterCommand(
+          { ...request, isDefault: false, tags: " " },
+          branches,
+        ).endsWith('--no-default --tags "," --agent'),
+      );
+      assert.throws(
+        () =>
+          buildDevOrgRegisterCommand(
+            { ...request, isDefault: false, tags: "$(whoami)" },
+            branches,
+          ),
+        /invalidCharacters/,
+      );
+    });
+
+    test("an answer without tags comes from an older sfdx-hardis", () => {
+      assert.deepStrictEqual(sanitizeDevOrgs({ orgs: [] }).allowedTags, []);
+      const view = sanitizeDevOrgs({
+        allowedTags: ["qa", ""],
+        orgs: [
+          rawOrg(),
+          rawOrg({ orgId: ORG_B, isDefault: true, tags: ["qa", 3, ""] }),
+        ],
+      });
+      assert.deepStrictEqual(view.allowedTags, ["qa"]);
+      const [older, current] = view.orgs;
+      assert.strictEqual(older.tags, null);
+      assert.strictEqual(older.isDefault, false);
+      assert.strictEqual(current.isDefault, true);
+      assert.strictEqual(current.tags?.[0], "qa");
+      assert.ok(!current.tags?.includes(""));
     });
 
     test("a target branch outside the pipeline, a bad org id or a shell character is refused", () => {

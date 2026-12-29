@@ -101,6 +101,8 @@ export interface PipelineData {
   devOrgs?: DevOrgView[];
   devOrgsDashboardUrl?: string | null;
   devOrgsStaleDays?: number;
+  // Tags the project allows (devOrgsTags). Empty when any tag is accepted
+  devOrgsAllowedTags?: string[];
   // The "Dev orgs" view: the major branches and every development org, without the feature
   // branches
   mermaidDiagramDevOrgs?: string;
@@ -247,6 +249,7 @@ export class PipelineDataProvider {
         devOrgs: devOrgsList,
         devOrgsDashboardUrl: options.devOrgs?.dashboardUrl || null,
         devOrgsStaleDays: options.devOrgs?.staleDays || 0,
+        devOrgsAllowedTags: options.devOrgs?.allowedTags || [],
         devOrgTargetBranches: devOrgTargetBranchList,
       };
       pipelineDiagramInputs.set(pipelineData, diagramInputs);

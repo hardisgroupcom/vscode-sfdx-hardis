@@ -12,7 +12,7 @@ import { SharedMixin } from "s/sharedMixin";
  * the matching messages to the extension, which runs sfdx-hardis.
  *
  * Events: close, refresh, backpromote, openorg, connectorg, save ({ orgId, targetBranch, owner,
- * users }), remove ({ orgId }).
+ * users, isDefault, tags }), remove ({ orgId }).
  *
  * Open (a working login on this computer) or Connect (none) shows once the extension checked the
  * login, after the window opened.
@@ -30,12 +30,17 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   @api refreshing = false;
   // Days without activity after which an org is stale (devOrgsStaleDays)
   @api staleDays = 0;
+  // Tags of the project (devOrgsTags). Empty when any tag is accepted
+  @api allowedTags = [];
 
   // "view", "edit" or "confirmRemove"
   @track mode = "view";
   @track editTargetBranch = "";
   @track editOwner = "";
   @track editUsers = "";
+  @track editTags = [];
+  @track editTagsText = "";
+  @track editIsDefault = false;
 
   // ---- Header ----
 
@@ -87,7 +92,39 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
     return this.devOrg?.isMine === true;
   }
 
+  get isDefault() {
+    return this.devOrg?.isDefault === true;
+  }
+
+  get defaultTitle() {
+    return this.t("devOrgDefaultTitle", { branch: this.targetBranch });
+  }
+
   // ---- Properties ----
+
+  // Older sfdx-hardis versions know neither tags nor default orgs
+  get supportsTags() {
+    return Array.isArray(this.devOrg?.tags);
+  }
+
+  get tags() {
+    return this.devOrg?.tags || [];
+  }
+
+  get hasTags() {
+    return this.tags.length > 0;
+  }
+
+  // The tags of the project, and those of the org that are not in the list anymore
+  get tagOptions() {
+    return [...new Set([...(this.allowedTags || []), ...this.tags])].map(
+      (tag) => ({ label: tag, value: tag }),
+    );
+  }
+
+  get hasTagOptions() {
+    return (this.allowedTags || []).length > 0;
+  }
 
   get targetBranch() {
     return this.devOrg?.targetBranch || "";
@@ -337,6 +374,9 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
     this.editUsers = (devOrg.users || [])
       .map((person) => this._formatPerson(person))
       .join(", ");
+    this.editTags = [...this.tags];
+    this.editTagsText = this.tags.join(", ");
+    this.editIsDefault = this.isDefault;
     this.mode = "edit";
   }
 
@@ -350,6 +390,18 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
 
   handleUsersChange(event) {
     this.editUsers = event.detail.value;
+  }
+
+  handleTagsChange(event) {
+    this.editTags = event.detail.value;
+  }
+
+  handleTagsTextChange(event) {
+    this.editTagsText = event.detail.value;
+  }
+
+  handleDefaultChange(event) {
+    this.editIsDefault = event.target.checked === true;
   }
 
   handleCancel() {
@@ -367,6 +419,14 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
           targetBranch: this.editTargetBranch,
           owner: this.editOwner || "",
           users: this.editUsers || "",
+          ...(this.supportsTags
+            ? {
+                isDefault: this.editIsDefault,
+                tags: this.hasTagOptions
+                  ? this.editTags.join(", ")
+                  : this.editTagsText || "",
+              }
+            : {}),
         },
       }),
     );

@@ -57,6 +57,9 @@
           <p class="dev-org-subtitle">{subtitle}</p>
           <div class="hardis-chip-row dev-org-badges">
             <span class="hardis-pill hardis-status-info">{typeLabel}</span>
+            <template if:true={isDefault}>
+              <span class="hardis-pill hardis-status-info" title={defaultTitle}>★ {i18n.devOrgDefaultBadge}</span>
+            </template>
             <template if:true={isMine}>
               <span class="hardis-pill hardis-status-success"><span class="hardis-pill-dot"></span>{i18n.devOrgMineBadge}</span>
             </template>
@@ -91,6 +94,21 @@
                   </template>
                 </div>
               </div>
+              <template if:true={supportsTags}>
+                <div class="hardis-prop">
+                  <div class="hardis-prop-key">{i18n.devOrgTags}</div>
+                  <div class="hardis-prop-value hardis-chip-row">
+                    <template if:true={hasTags}>
+                      <template for:each={tags} for:item="tag">
+                        <span key={tag} class="hardis-pill hardis-status-unknown">{tag}</span>
+                      </template>
+                    </template>
+                    <template if:false={hasTags}>
+                      <span class="muted">{i18n.devOrgNotSet}</span>
+                    </template>
+                  </div>
+                </div>
+              </template>
               <div class="hardis-prop">
                 <div class="hardis-prop-key">{i18n.devOrgInstanceUrl}</div>
                 <div class="hardis-prop-value">
@@ -224,6 +242,37 @@
                   onchange={handleUsersChange}
                 ></lightning-textarea>
               </div>
+              <template if:true={supportsTags}>
+                <div class="slds-col slds-size_1-of-1 slds-m-bottom_small">
+                  <!-- The tags of the project to pick from, or free text when it defines none -->
+                  <template if:true={hasTagOptions}>
+                    <lightning-checkbox-group
+                      label={i18n.devOrgTags}
+                      options={tagOptions}
+                      value={editTags}
+                      onchange={handleTagsChange}
+                    ></lightning-checkbox-group>
+                  </template>
+                  <template if:false={hasTagOptions}>
+                    <lightning-input
+                      label={i18n.devOrgTags}
+                      value={editTagsText}
+                      placeholder="agentforce, qa"
+                      field-level-help={i18n.devOrgTagsHelp}
+                      onchange={handleTagsTextChange}
+                    ></lightning-input>
+                  </template>
+                </div>
+                <div class="slds-col slds-size_1-of-1 slds-m-bottom_small">
+                  <lightning-input
+                    type="checkbox"
+                    label={i18n.devOrgDefaultField}
+                    checked={editIsDefault}
+                    field-level-help={i18n.devOrgDefaultHelp}
+                    onchange={handleDefaultChange}
+                  ></lightning-input>
+                </div>
+              </template>
             </div>
           </template>
 
