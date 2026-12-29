@@ -2644,6 +2644,23 @@ suite("Documentation screenshots", function () {
       await sleep(2500);
       await cleanChrome();
       await captureStable("dev-orgs-details");
+      // Its Edit form: the owner, the users, the tags of the project and the default org
+      const editing = await inWebview(`
+        const button = deepAll(panelDocument, "s-dev-org-details lightning-button")
+          .concat(deepAll(panelDocument, "lightning-button"))
+          .find((element) => element.iconName === "utility:edit");
+        if (!button) {
+          return null;
+        }
+        button.click();
+        return true;
+      `);
+      if (editing) {
+        await sleep(1200);
+        await captureStable("dev-orgs-edit");
+      } else {
+        console.log("      [shot] dev-orgs-edit: Edit button not found");
+      }
     } else {
       console.log("      [shot] dev-orgs-details: dev org node not found");
     }

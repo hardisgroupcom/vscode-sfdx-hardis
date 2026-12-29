@@ -7,6 +7,7 @@ import {
   buildDevOrgRemoveCommand,
   devOrgNodeName,
   devOrgEditBranches,
+  devOrgsAllowedTags,
   devOrgTargetBranches,
   DevOrgView,
   isDevOrgsChangeCommand,
@@ -20,6 +21,7 @@ import { BranchStrategyMermaidBuilder } from "../../utils/pipeline/branchStrateg
 import {
   assertFeatureKeysUsedAndClean,
   assertKeysTranslated,
+  extractMember,
   readModuleFile,
   REPO_ROOT,
 } from "./lwcSourceUtils";
@@ -101,11 +103,16 @@ suite("Development orgs", () => {
     test("the pipeline reads the list without --refresh, Refresh adds it", () => {
       assert.strictEqual(
         buildDevOrgListCommand(false),
-        "sf hardis:project:dev-org:list --agent",
+        "sf hardis:project:dev-org:list --skip-connection-check --agent",
       );
       assert.strictEqual(
         buildDevOrgListCommand(true),
-        "sf hardis:project:dev-org:list --refresh --agent",
+        "sf hardis:project:dev-org:list --refresh --skip-connection-check --agent",
+      );
+      // An older sfdx-hardis
+      assert.strictEqual(
+        buildDevOrgListCommand(false, false),
+        "sf hardis:project:dev-org:list --agent",
       );
     });
 
@@ -353,6 +360,61 @@ suite("Development orgs", () => {
       assert.ok(!command.includes("--owner"));
       assert.ok(command.includes('--users ","'));
       assert.ok(!command.includes('""'));
+    });
+
+    test("the default org and the tags are passed when sfdx-hardis knows them", () => {
+      const request = {
+        orgId: ORG_A,
+        targetBranch: "uat",
+        owner: "",
+        users: "",
+      };
+      const older = buildDevOrgRegisterCommand(request, branches);
+      assert.ok(!/default|tags/.test(older), older);
+      assert.ok(
+        buildDevOrgRegisterCommand(
+          { ...request, isDefault: true, tags: "agentforce, qa" },
+          branches,
+        ).endsWith('--default --tags "agentforce, qa" --agent'),
+      );
+      assert.ok(
+        buildDevOrgRegisterCommand(
+          { ...request, isDefault: false, tags: " " },
+          branches,
+        ).endsWith('--no-default --tags "," --agent'),
+      );
+      assert.throws(
+        () =>
+          buildDevOrgRegisterCommand(
+            { ...request, isDefault: false, tags: "$(whoami)" },
+            branches,
+          ),
+        /invalidCharacters/,
+      );
+    });
+
+    test("the tags to pick from come from the project config", () => {
+      assert.deepStrictEqual(devOrgsAllowedTags({}), []);
+      assert.deepStrictEqual(devOrgsAllowedTags({ devOrgsTags: "qa" }), []);
+      assert.deepStrictEqual(
+        devOrgsAllowedTags({ devOrgsTags: ["QA", "", "agent", "qa"] }),
+        ["qa", "agent"],
+      );
+    });
+
+    test("an answer without tags comes from an older sfdx-hardis", () => {
+      const view = sanitizeDevOrgs({
+        orgs: [
+          rawOrg(),
+          rawOrg({ orgId: ORG_B, isDefault: true, tags: ["qa", 3, ""] }),
+        ],
+      });
+      const [older, current] = view.orgs;
+      assert.strictEqual(older.tags, null);
+      assert.strictEqual(older.isDefault, false);
+      assert.strictEqual(current.isDefault, true);
+      assert.strictEqual(current.tags?.[0], "qa");
+      assert.ok(!current.tags?.includes(""));
     });
 
     test("a target branch outside the pipeline, a bad org id or a shell character is refused", () => {
@@ -850,6 +912,38 @@ suite("Development orgs", () => {
       );
     });
 
+    test("the node of an org shows the star of the default org and its first tags", () => {
+      const nodeOf = (overrides: any) =>
+        diagram(devOrgs([rawOrg(overrides)]), true)
+          .split("\n")
+          .find((line) =>
+            line.trim().startsWith(`${devOrgNodeName(ORG_A)}([`),
+          ) || "";
+      const chipsOf = (node: string) =>
+        [...node.matchAll(/hardis-dev-org-tag'>([^<]+)</g)].map(
+          (match) => match[1],
+        );
+      const plain = nodeOf({ isDefault: false, tags: [] });
+      assert.ok(plain && !/★|<br\/>|hardis-dev-org-tag/.test(plain), plain);
+      const older = nodeOf({});
+      assert.ok(older && !/★|hardis-dev-org-tag/.test(older), older);
+      const tagged = nodeOf({ isDefault: true, tags: ["agentforce", "qa"] });
+      assert.match(tagged, /★<\/span><br\/>/);
+      assert.deepStrictEqual(chipsOf(tagged), ["agentforce", "qa"]);
+      const many = nodeOf({
+        tags: ["a", "b", "a-very-long-tag-of-a-project", "d", "e"],
+      });
+      assert.doesNotMatch(many, /★/);
+      assert.deepStrictEqual(chipsOf(many), [
+        "a",
+        "b",
+        "a-very-long-tag…",
+        "+2",
+      ]);
+      assert.match(many, /title='a, b, a-very-long-tag-of-a-project, d, e'/);
+      assert.doesNotMatch(nodeOf({ tags: ["<img src=x>'"] }), /<img/);
+    });
+
     test("a stale org and an org whose missing Pull Requests are unknown have their own class", () => {
       const text = diagram(orgs, true);
       assert.match(
@@ -1023,6 +1117,91 @@ suite("Development orgs", () => {
       const orgRoute = js.indexOf('nodeIdentifier.endsWith("Org")');
       assert.ok(devOrgRoute > 0, "DevOrg route");
       assert.ok(devOrgRoute < orgRoute, "DevOrg route before the Org one");
+    });
+
+    test("the Edit form sends the tags and the default org to sfdx-hardis, only when they changed", () => {
+      const details = readModuleFile("devOrgDetails", "devOrgDetails.js");
+      const pipeline = readModuleFile("pipeline", "pipeline.js");
+      const sent: any[] = [];
+      class CustomEventStub {
+        detail: any;
+        constructor(_name: string, init: any) {
+          this.detail = init?.detail;
+        }
+      }
+      const parent = new Function(
+        "window",
+        `return { handleCloseDevOrgModal() {}, ${extractMember(pipeline, "handleDevOrgSave(event)")} };`,
+      )({ sendMessageToVSCode: (message: any) => sent.push(message.data) });
+      const members = [
+        "handleEdit()",
+        "handleTargetBranchChange(event)",
+        "handleDefaultChange(event)",
+        "handleSave()",
+        "_changedTagsAndDefault()",
+      ].map((signature) => extractMember(details, signature));
+      const openForm = (overrides: any = {}) => {
+        const form = new Function(
+          "CustomEvent",
+          `return { ${members.join(",\n")} };`,
+        )(CustomEventStub);
+        Object.assign(form, {
+          devOrg: rawOrg(),
+          majorBranches: ["integration", "uat"],
+          targetBranch: "integration",
+          tags: ["qa"],
+          isDefault: true,
+          supportsTags: true,
+          hasTagOptions: true,
+          _formatPerson: () => "",
+          dispatchEvent: (event: any) => parent.handleDevOrgSave(event),
+          ...overrides,
+        });
+        form.handleEdit();
+        return form;
+      };
+      const save = (form: any) => {
+        form.handleSave();
+        const { isDefault, tags } = sent.pop();
+        return { isDefault, tags };
+      };
+      const moveTo = (form: any, value: string) =>
+        form.handleTargetBranchChange({ detail: { value } });
+      const unchanged = { isDefault: undefined, tags: undefined };
+
+      assert.deepStrictEqual(save(openForm()), unchanged);
+      let form = openForm();
+      form.editTags = ["qa", "agent"];
+      form.editIsDefault = false;
+      assert.deepStrictEqual(save(form), {
+        isDefault: false,
+        tags: "qa, agent",
+      });
+      form = openForm();
+      form.editTags = [];
+      assert.deepStrictEqual(save(form), { isDefault: undefined, tags: "" });
+      // Free text, when the project defines no tag
+      form = openForm({ hasTagOptions: false });
+      form.editTagsText = "qa , agent";
+      assert.strictEqual(save(form).tags, "qa, agent");
+      // Another target branch: not its default org, unless asked for
+      form = openForm();
+      moveTo(form, "uat");
+      assert.strictEqual(form.editIsDefault, false);
+      assert.notStrictEqual(save(form).isDefault, true);
+      form.handleDefaultChange({ target: { checked: true } });
+      assert.strictEqual(save(form).isDefault, true);
+      moveTo(form, "integration");
+      assert.deepStrictEqual(save(form), unchanged);
+      // The list was read again while the form was open
+      form = openForm();
+      form.tags = ["qa", "added-by-somebody"];
+      form.isDefault = false;
+      assert.deepStrictEqual(save(form), unchanged);
+      // Older sfdx-hardis
+      form = openForm({ supportsTags: false });
+      form.editIsDefault = false;
+      assert.deepStrictEqual(save(form), unchanged);
     });
 
     test("the details window is a child component driven by props and events", () => {

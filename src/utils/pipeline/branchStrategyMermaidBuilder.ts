@@ -51,6 +51,9 @@ export interface FeatureBranchGroup {
 // ones are folded into a single "+N more" group node.
 export const DEFAULT_FEATURE_BRANCH_GROUP_THRESHOLD = 3;
 
+// Tags of a development org drawn on its node
+const DEV_ORG_MAX_TAG_CHIPS = 3;
+
 // Inline SVG icons used inside mermaid HTML labels. Attributes are
 // single-quoted because labels are emitted inside double-quoted mermaid
 // strings; fill='currentColor' makes the icons follow each node's text color
@@ -850,10 +853,41 @@ export class BranchStrategyMermaidBuilder {
     });
   }
 
-  // Name of the org only. The owner and the users are in the details window and on the
-  // dashboard; what it misses is on the arrow that reaches it.
+  // Name of the org, with a star when it is the default one of its target branch, and its tags
+  // under it. The owner and the users are in the details window and on the dashboard; what it
+  // misses is on the arrow that reaches it.
   private devOrgLabel(devOrg: DevOrgView): string {
-    return `${CLOUD_ICON_SVG} ${this.escapeHtmlLabel(devOrg.name)}`;
+    return (
+      `${CLOUD_ICON_SVG} ${this.escapeHtmlLabel(devOrg.name)}` +
+      this.devOrgStar(devOrg) +
+      this.devOrgTagChips(devOrg.tags || [])
+    );
+  }
+
+  private devOrgStar(devOrg: DevOrgView): string {
+    if (!devOrg.isDefault) {
+      return "";
+    }
+    const title = String(
+      t("devOrgDefaultTitle", { branch: devOrg.targetBranch }),
+    ).replace(/['"]/g, "");
+    return ` <span title='${title}'>★</span>`;
+  }
+
+  // The first tags on one line, then the number of the other ones: the tooltip has them all
+  private devOrgTagChips(tags: string[]): string {
+    if (tags.length === 0) {
+      return "";
+    }
+    const chip = (text: string) =>
+      `<span class='hardis-chip hardis-dev-org-tag'>${this.escapeHtmlLabel(text)}</span>`;
+    const chips = tags
+      .slice(0, DEV_ORG_MAX_TAG_CHIPS)
+      .map((tag) => chip(tag.length > 16 ? tag.slice(0, 15) + "…" : tag));
+    if (tags.length > DEV_ORG_MAX_TAG_CHIPS) {
+      chips.push(chip(`+${tags.length - DEV_ORG_MAX_TAG_CHIPS}`));
+    }
+    return `<br/><span class='hardis-dev-org-tags' title='${this.escapeTitle(tags.join(", "))}'>${chips.join(" ")}</span>`;
   }
 
   // Orange chip "↓ 3 PRs" of the Pull Requests to backpromote, nothing when the org has them all

@@ -1,0 +1,32 @@
+# Betterleaks configuration for vscode-sfdx-hardis, used by MegaLinter.
+# It extends the default ruleset and drops the known false positives.
+# Check it with: betterleaks fs . --config .betterleaks.toml --redact
+
+filter = '''
+(
+  finding["rule_id"] in ["generic-password", "generic-credential-uri"] &&
+  matchesAny(attributes["path"], [
+    // Every translation key with "Password" in its name (enterJiraPassword...), and the label key
+    // map of the Browserforce setting editor: UI labels and key names, never values
+    `(?:^|/)src/i18n/[A-Za-z-]+\.json$`,
+    `(?:^|/)browserforceSettingEditor\.js$`,
+    // Fake credentials written on purpose as test inputs
+    `(?:^|/)src/test/suite/(?:envFileCredentials|gitUrlUtils|scratchOrgPoolUtils)\.test\.ts$`,
+    // Branch names listed under a variable named PAYMENT_API_PASSWORD
+    `(?:^|/)test/fixtures/sf-shim/replacement-rules\.json$`
+  ])
+)
+// The text the Salesforce CLI shows instead of a password
+|| finding["secret"] startsWith "[REDACTED] Use 'sf org auth"
+// Key NAMES of the custom functions labels: 32 letters look like a Box API token
+|| (
+  matchesAny(attributes["path"], [`(?:^|/)src/i18n/[A-Za-z-]+\.json$`]) &&
+  matchesAny(finding["secret"], [`customFunction[A-Za-z]+`])
+)
+// Application Insights key: public by design, it only routes anonymous telemetry
+// (https://code.visualstudio.com/api/extension-guides/telemetry)
+|| finding["secret"] == "cf83e6dc-2621-4cb6-b92b-30905d1c8476"
+'''
+
+[extend]
+useDefault = true

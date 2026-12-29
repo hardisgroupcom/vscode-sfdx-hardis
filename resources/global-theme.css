@@ -727,6 +727,18 @@ lightning-helptext::part(icon) {
   color: var(--hardis-version-text) !important;
 }
 
+/* Tags of a development org, under its name in the diagram: quieter than the
+   chips that count something. #graphDiv for the reason given above. */
+.slds-scope[data-theme] .hardis-chip.hardis-dev-org-tag {
+  display: inline-block;
+  font-size: 0.62rem;
+  line-height: 1.3;
+  padding: 0 6px;
+}
+#graphDiv .hardis-chip.hardis-dev-org-tag {
+  color: var(--slds-g-color-neutral-base-40) !important;
+}
+
 /* ------------------------------------------------------------------ */
 /* Modal polish (all webviews)                                        */
 /* Brand accent strip on top of the modal container + optional title  */

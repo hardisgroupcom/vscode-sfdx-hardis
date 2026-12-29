@@ -2421,13 +2421,18 @@ async function loadDevOrgs(refresh: boolean): Promise<DevOrgsOutcome> {
   let errorMessage = "unknown error";
   let answer: any = null;
   try {
-    const result = await execSfdxJson(buildDevOrgListCommand(refresh), {
-      fail: false,
-      output: false,
-      debug: false,
-      reuseRecentResult: false,
-      env: credentials.env,
-    });
+    const readList = (skipConnectionCheck: boolean) =>
+      execSfdxJson(buildDevOrgListCommand(refresh, skipConnectionCheck), {
+        fail: false,
+        output: false,
+        debug: false,
+        reuseRecentResult: false,
+        env: credentials.env,
+      });
+    let result = await readList(true);
+    if (isUnknownFlagError(result?.errorMessage || result?.message)) {
+      result = await readList(false);
+    }
     if (result?.status === 0 && result?.result) {
       answer = result.result;
     } else {

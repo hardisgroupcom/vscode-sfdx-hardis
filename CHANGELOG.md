@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- DevOps Pipeline: choose the default development org of each target branch and give tags to the orgs, in the Edit form of a development org, so coding agents find the org to work in. The Dev orgs view shows the tags and a star on the default org, the Pipeline Settings hold the tags to choose from
+
 ## [8.25.0] 2026-12-27
 
 - DevOps Pipeline: the package files menu has a Deploy On Change Only entry, to view and edit the metadata that is deployed only when it differs from the target org (Profiles are not allowed in it)
