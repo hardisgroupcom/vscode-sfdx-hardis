@@ -187,6 +187,26 @@ suite("Datatable colored pills contract", () => {
     }
   });
 
+  test("metadata names truncate inside the button and keep the full tooltip", () => {
+    const retriever = readModuleFile(
+      "metadataRetriever",
+      "metadataRetriever.js",
+    );
+    assert.match(retriever, /OperationCellClass: .*metadata-name-button/);
+    assert.match(retriever, /title:\s*\{\s*fieldName: "MemberNameTitle"/);
+
+    // Truncating only the cell can replace the whole inline-flex button with "…".
+    const button = globalTheme.match(
+      /\.metadata-name-button\s+\.slds-button\s*\{([^}]+)\}/,
+    )?.[1];
+    assert.ok(button, "the name button needs its own truncation rule");
+    assert.match(button, /display:\s*(inline-)?block/);
+    assert.match(button, /max-width:\s*100%/);
+    assert.match(button, /overflow:\s*hidden/);
+    assert.match(button, /text-overflow:\s*ellipsis/);
+    assert.match(button, /white-space:\s*nowrap/);
+  });
+
   test("metadata retriever computes the pill class of each metadata type", () => {
     const retriever = readModuleFile(
       "metadataRetriever",

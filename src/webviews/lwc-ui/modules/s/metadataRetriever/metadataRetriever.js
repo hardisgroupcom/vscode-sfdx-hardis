@@ -175,7 +175,7 @@ export default class MetadataRetriever extends SharedMixin(LightningElement) {
       fieldName: "MemberName",
       type: "button",
       sortable: true,
-      wrapText: true,
+      wrapText: false,
       typeAttributes: {
         label: { fieldName: "MemberName" },
         title: { fieldName: "MemberNameTitle" },
