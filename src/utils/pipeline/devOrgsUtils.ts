@@ -380,6 +380,17 @@ export function applySavedDevOrg(
   });
 }
 
+/** The list once sf hardis:project:dev-org:remove removed an org */
+export function withoutDevOrg(
+  devOrgs: DevOrgsView,
+  orgId: string,
+): DevOrgsView {
+  return {
+    ...devOrgs,
+    orgs: devOrgs.orgs.filter((org) => !isSameOrgId(org.orgId, orgId)),
+  };
+}
+
 /**
  * The command the Edit form of the details window runs. Throws with the reason when a value
  * cannot be passed on a command line.

@@ -220,7 +220,7 @@
                   label={i18n.devOrgTargetBranch}
                   value={editTargetBranch}
                   options={branchOptions}
-                  disabled={saving}
+                  disabled={changing}
                   onchange={handleTargetBranchChange}
                   required
                 ></lightning-combobox>
@@ -231,7 +231,7 @@
                   value={editOwner}
                   placeholder="Jane Doe <jane.doe@example.com>"
                   field-level-help={i18n.devOrgOwnerHelp}
-                  disabled={saving}
+                  disabled={changing}
                   onchange={handleOwnerChange}
                 ></lightning-input>
               </div>
@@ -241,7 +241,7 @@
                   value={editUsers}
                   placeholder="Jane Doe <jane.doe@example.com>, john.smith@example.com"
                   field-level-help={i18n.devOrgUsersHelp}
-                  disabled={saving}
+                  disabled={changing}
                   onchange={handleUsersChange}
                 ></lightning-textarea>
               </div>
@@ -253,7 +253,7 @@
                       label={i18n.devOrgTags}
                       options={tagOptions}
                       value={editTags}
-                      disabled={saving}
+                      disabled={changing}
                       onchange={handleTagsChange}
                     ></lightning-checkbox-group>
                   </template>
@@ -263,7 +263,7 @@
                       value={editTagsText}
                       placeholder="agentforce, qa"
                       field-level-help={i18n.devOrgTagsHelp}
-                      disabled={saving}
+                      disabled={changing}
                       onchange={handleTagsTextChange}
                     ></lightning-input>
                   </template>
@@ -274,7 +274,7 @@
                     label={i18n.devOrgDefaultField}
                     checked={editIsDefault}
                     field-level-help={i18n.devOrgDefaultHelp}
-                    disabled={saving}
+                    disabled={changing}
                     onchange={handleDefaultChange}
                   ></lightning-input>
                 </div>
@@ -328,11 +328,11 @@
           </template>
           <template if:true={isEditMode}>
             <!-- In the footer: the form scrolls, the reason of a failed save must be seen -->
-            <template if:true={shownSaveError}>
-              <div class="hardis-note error dev-org-save-error" role="alert">{shownSaveError}</div>
+            <template if:true={shownChangeError}>
+              <div class="hardis-note error dev-org-change-error" role="alert">{shownChangeError}</div>
             </template>
             <div class="dev-org-footer-actions"></div>
-            <lightning-button variant="neutral" label={i18n.cancel} disabled={saving} onclick={handleCancel}></lightning-button>
+            <lightning-button variant="neutral" label={i18n.cancel} disabled={changing} onclick={handleCancel}></lightning-button>
             <lightning-button
               variant="neutral"
               class="hardis-btn-tinted-blue"
@@ -342,12 +342,16 @@
             ></lightning-button>
           </template>
           <template if:true={isConfirmRemoveMode}>
+            <template if:true={shownChangeError}>
+              <div class="hardis-note error dev-org-change-error" role="alert">{shownChangeError}</div>
+            </template>
             <div class="dev-org-footer-actions"></div>
-            <lightning-button variant="neutral" label={i18n.cancel} onclick={handleCancel}></lightning-button>
+            <lightning-button variant="neutral" label={i18n.cancel} disabled={changing} onclick={handleCancel}></lightning-button>
             <lightning-button
               variant="neutral"
               class="hardis-btn-tinted-red"
-              label={i18n.devOrgRemoveConfirmButton}
+              label={confirmRemoveLabel}
+              disabled={changing}
               onclick={handleConfirmRemove}
             ></lightning-button>
           </template>

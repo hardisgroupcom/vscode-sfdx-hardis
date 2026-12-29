@@ -93,6 +93,7 @@ import {
   readDevOrgsOutcome,
   resolveDevOrgConnection,
   sanitizeDevOrgs,
+  withoutDevOrg,
 } from "../utils/pipeline/devOrgsUtils";
 
 const GIT_PULL_REFUSAL_COOLDOWN_MS = 60 * 60 * 1000;
@@ -285,7 +286,8 @@ export function registerShowPipeline(commands: Commands) {
         );
         return info;
       };
-      // Same for a load started before an org was saved: it must not bring its old values back
+      // Same for a load started before an org was saved or removed: it must not bring the old
+      // list back
       const withCurrentAnswers = (info: PipelineInfo): PipelineInfo => {
         withCurrentReleaseVersions(info);
         info.pipelineData = new PipelineDataProvider().applyDevOrgs(
@@ -490,6 +492,31 @@ export function registerShowPipeline(commands: Commands) {
         }).finally(() => {
           devOrgsRedrawPlanned = false;
         });
+      };
+      // Save and Remove of the details window. The change is drawn at once, then the list is read
+      // again
+      const changeDevOrgFromWindow = async (
+        requestId: unknown,
+        change: DevOrgChange,
+      ) => {
+        const error = await changeDevOrg(change, () => {
+          if (panel.isDisposed()) {
+            return;
+          }
+          if (pipelineProperties) {
+            pipelineProperties = withCurrentAnswers(pipelineProperties);
+            sendPanelData(pipelineProperties);
+          }
+          void loadPipelineFull({ devOrgsMaxAgeMs: 0 });
+        });
+        if (!panel.isDisposed()) {
+          panel.sendMessage({
+            type: "devOrgChanged",
+            data: { requestId, error },
+          });
+        } else if (error) {
+          vscode.window.showErrorMessage(error);
+        }
       };
       const runPipelineFullLoad = async (opts?: {
         resetGit?: boolean;
@@ -1190,41 +1217,25 @@ export function registerShowPipeline(commands: Commands) {
           const registered = (pipelineData?.devOrgs || []).find((org: any) =>
             isSameOrgId(org?.orgId, data?.orgId),
           );
-          // The org as saved is drawn at once, then the list is read again
-          const drawSavedDevOrg = () => {
-            if (panel.isDisposed()) {
-              return;
-            }
-            if (pipelineProperties) {
-              pipelineProperties = withCurrentAnswers(pipelineProperties);
-              sendPanelData(pipelineProperties);
-            }
-            void loadPipelineFull({ devOrgsMaxAgeMs: 0 });
-          };
-          const error = await saveDevOrg(
-            data || {},
-            devOrgEditBranches(
-              pipelineData?.devOrgTargetBranches || [],
-              (pipelineData?.orgs || []).map((org: any) => org?.name),
-              registered?.targetBranch,
+          await changeDevOrgFromWindow(
+            data?.requestId,
+            devOrgSave(
+              data || {},
+              devOrgEditBranches(
+                pipelineData?.devOrgTargetBranches || [],
+                (pipelineData?.orgs || []).map((org: any) => org?.name),
+                registered?.targetBranch,
+              ),
             ),
-            drawSavedDevOrg,
           );
-          if (panel.isDisposed()) {
-            if (error) {
-              vscode.window.showErrorMessage(error);
-            }
-            return;
-          }
-          panel.sendMessage({
-            type: "devOrgSaved",
-            data: { requestId: data?.requestId, error },
-          });
-        } else if (type === "devOrgSaveErrorNotShown") {
-          // The details window was closed before the save failed
-          vscode.window.showErrorMessage(String(data?.error || ""));
         } else if (type === "removeDevOrg") {
-          runDevOrgCommand(() => buildDevOrgRemoveCommand(data?.orgId));
+          await changeDevOrgFromWindow(
+            data?.requestId,
+            devOrgRemoval(data?.orgId),
+          );
+        } else if (type === "devOrgChangeErrorNotShown") {
+          // The details window was closed before the change failed
+          vscode.window.showErrorMessage(String(data?.error || ""));
         }
         // Update VS Code configuration
         else if (type === "updateVsCodeSfdxHardisConfiguration") {
@@ -2458,11 +2469,11 @@ const devOrgsFailedAt = new Map<string, number>();
 // Longest read of the development orgs: the panel then tells it instead of showing them as loading
 const DEV_ORGS_READ_MAX_MS = 5 * 60 * 1000;
 
-// Longest wait for a development org to be saved: the details window then stops showing Saving
-const DEV_ORG_SAVE_MAX_MS = 5 * 60 * 1000;
+// Longest wait for a development org to be saved or removed: the details window then tells it
+const DEV_ORG_CHANGE_MAX_MS = 5 * 60 * 1000;
 
-// Counts the orgs saved from the panel: a read started before a save holds the old values
-let devOrgsSaved = 0;
+// Counts the orgs saved or removed from the panel: a read started before holds the old list
+let devOrgsChanges = 0;
 
 // Why the last read of the development orgs failed, by cache key of the workspace: the Dev orgs
 // view shows it. Forgotten when a new read starts.
@@ -2559,7 +2570,7 @@ async function loadDevOrgs(refresh: boolean): Promise<DevOrgsOutcome> {
   // Credentials not read in time: this read runs in the background (or behind the spinner of
   // Refresh), so it waits for them rather than run without them. Without them, sfdx-hardis would
   // answer "no token" after a whole command run, and that answer would delete the last result.
-  const savedBefore = devOrgsSaved;
+  const changesBefore = devOrgsChanges;
   let credentials = await collectProviderCredentialEnvVarsWithStatus();
   if (credentials.timedOut) {
     await refreshProviderCredentialEnvCache();
@@ -2601,7 +2612,7 @@ async function loadDevOrgs(refresh: boolean): Promise<DevOrgsOutcome> {
   } catch (e: any) {
     errorMessage = String(e?.message || e);
   }
-  if (savedBefore !== devOrgsSaved) {
+  if (changesBefore !== devOrgsChanges) {
     return loadDevOrgs(refresh);
   }
   const outcome: DevOrgsOutcome = answer
@@ -2809,42 +2820,76 @@ async function openOrgOrInstanceUrl(
   }
 }
 
-/**
- * Saves the Edit form of the details window with sfdx-hardis, in the background: the window shows
- * that it is saving, then closes or shows the error.
- * @param onSaved called once the org is saved, with its new values in the last result. It can be
- * called after this function gave up waiting
- * @returns why the org was not saved, null when it was
- */
-async function saveDevOrg(
+// A change the details window asks sfdx-hardis for: the command, whether its answer tells it was
+// done, the last list with that change, and the text of a failure
+interface DevOrgChange {
+  buildCommand: () => string;
+  isDone: (answer: any) => boolean;
+  apply: (devOrgs: DevOrgsView, answer: any) => DevOrgsView;
+  failure: (message: string) => string;
+}
+
+/** The Edit form of the details window */
+function devOrgSave(
   request: DevOrgEditRequest,
   targetBranches: string[],
-  onSaved: () => void,
+): DevOrgChange {
+  return {
+    buildCommand: () => buildDevOrgRegisterCommand(request, targetBranches),
+    isDone: (answer) => !!answer?.devOrg,
+    apply: (devOrgs, answer) =>
+      applySavedDevOrg(devOrgs, answer.devOrg, request.isDefault),
+    failure: (message) => t("devOrgSaveFailed", { message }),
+  };
+}
+
+/** The Remove button of the details window, confirmed there */
+function devOrgRemoval(orgId: string): DevOrgChange {
+  return {
+    buildCommand: () => buildDevOrgRemoveCommand(orgId),
+    isDone: (answer) => !!answer?.removed,
+    apply: (devOrgs) => withoutDevOrg(devOrgs, orgId),
+    failure: (message) => t("devOrgRemoveFailed", { message }),
+  };
+}
+
+/**
+ * Changes a development org with sfdx-hardis, in the background: the details window shows that it
+ * is running, then closes or shows the error.
+ * @param onChanged called once it is done, with the change in the last result. It can be called
+ * after this function gave up waiting
+ * @returns why it was not done, null when it was
+ */
+async function changeDevOrg(
+  change: DevOrgChange,
+  onChanged: () => void,
 ): Promise<string | null> {
   let command: string;
   try {
-    command = buildDevOrgRegisterCommand(request, targetBranches);
+    command = change.buildCommand();
   } catch (e: any) {
-    return devOrgCommandRefusal(e);
+    return String(e?.message || e) === "invalidCharacters"
+      ? t("devOrgEditInvalidCharacters")
+      : t("devOrgEditInvalid");
   }
-  const save = runDevOrgSave(command, request).catch((e: any) =>
-    t("devOrgSaveFailed", { message: String(e?.message || e) }),
+  const run = runDevOrgChange(command, change).catch((e: any) =>
+    change.failure(String(e?.message || e)),
   );
-  void save.then((error) => {
+  void run.then((error) => {
     if (error === null) {
-      onSaved();
+      onChanged();
     }
   });
-  const answer = await waitAtMost(save, DEV_ORG_SAVE_MAX_MS);
+  const answer = await waitAtMost(run, DEV_ORG_CHANGE_MAX_MS);
   return answer.done
     ? answer.value
-    : t("devOrgSaveTooLong", { minutes: DEV_ORG_SAVE_MAX_MS / 60000 });
+    : t("devOrgChangeTooLong", { minutes: DEV_ORG_CHANGE_MAX_MS / 60000 });
 }
 
-/** Runs the command that saves an org, and puts the org it answers in the last result */
-async function runDevOrgSave(
+/** Runs the command of a change, and puts the change in the last result */
+async function runDevOrgChange(
   command: string,
-  request: DevOrgEditRequest,
+  change: DevOrgChange,
 ): Promise<string | null> {
   let credentials = await collectProviderCredentialEnvVarsWithStatus();
   if (credentials.timedOut) {
@@ -2855,53 +2900,27 @@ async function runDevOrgSave(
     fail: false,
     output: false,
     debug: false,
-    // Saving twice the same values is two runs
+    // Asking twice for the same change is two runs
     shareInFlightRun: false,
     env: credentials.env,
   });
-  const entry = result?.result?.devOrg;
-  if (result?.status !== 0 || !entry) {
-    return t("devOrgSaveFailed", {
-      message: failedCommandMessage(result, 2000) || "unknown error",
-    });
+  if (result?.status !== 0 || !change.isDone(result.result)) {
+    return change.failure(
+      failedCommandMessage(result, 2000) || "unknown error",
+    );
   }
-  devOrgsSaved++;
+  devOrgsChanges++;
   const last = readLastDevOrgs();
   if (last) {
     void CacheManager.set(
       "project",
       devOrgsCacheKey(getWorkspaceRoot()),
       {
-        devOrgs: applySavedDevOrg(last, entry, request.isDefault),
+        devOrgs: change.apply(last, result.result),
         readAt: new Date().toISOString(),
       },
       DEV_ORGS_LAST_RESULT_TTL_MS,
     );
   }
   return null;
-}
-
-/** Why a command of the details window was not built, for the user */
-function devOrgCommandRefusal(e: any): string {
-  return String(e?.message || e) === "invalidCharacters"
-    ? t("devOrgEditInvalidCharacters")
-    : t("devOrgEditInvalid");
-}
-
-/**
- * Runs a command of the details window in the command runner. The pipeline is drawn again when
- * sfdx-hardis says the command ended (see onCommandCompleted in registerShowPipeline).
- */
-function runDevOrgCommand(buildCommand: () => string): void {
-  let command: string;
-  try {
-    command = buildCommand();
-  } catch (e: any) {
-    vscode.window.showErrorMessage(devOrgCommandRefusal(e));
-    return;
-  }
-  void vscode.commands.executeCommand(
-    "vscode-sfdx-hardis.execute-command",
-    command,
-  );
 }
