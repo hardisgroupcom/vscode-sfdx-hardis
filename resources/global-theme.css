@@ -2958,6 +2958,23 @@ lightning-helptext::part(icon) {
   white-space: normal;
 }
 
+/* Reserve space for the optional change icon. Truncate the label inside the
+   button so the cell never replaces the entire inline-flex button with an ellipsis. */
+.slds-scope[data-theme] .metadata-name-button .slds-truncate {
+  display: flex;
+  align-items: center;
+}
+.slds-scope[data-theme] .metadata-name-button lightning-primitive-cell-button {
+  min-width: 0;
+}
+.slds-scope[data-theme] .metadata-name-button .slds-button {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* JSON and one-value-per-line editors (Org Initialization scratch org definition): editor-style
    monospace text. Lives here because a component stylesheet cannot reach the textarea inside
    lightning-textarea. */
