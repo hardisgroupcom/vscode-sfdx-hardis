@@ -2358,6 +2358,7 @@
   "pickFolderHint": "Należy wybrać folder, aby wyświetlić jego zawartość",
   "pipelineConfig": "Ustawienia pipeline",
   "pipelineDevOpsComparison": "Zobacz, jak sfdx-hardis może pomóc Ci zautomatyzować i zabezpieczyć wdrożenia Salesforce oraz porównaj z innymi rozwiązaniami DevOps.",
+  "pipelineLoadTooLong": "Ładowanie pipeline'u trwało dłużej niż {{minutes}} min. Sprawdź połączenie z serwerem git i narzędziem do obsługi zgłoszeń, a następnie spróbuj ponownie.",
   "pipelineSection": "Pipeline",
   "pipelineSettingsBranch": "Ustawienia - {{branchName}}",
   "pipelineSettingsForBranch": "Ustawienia pipeline dla głównej gałęzi git",

@@ -2358,6 +2358,7 @@
   "pickFolderHint": "フォルダを選択すると中身が一覧表示されます",
   "pipelineConfig": "パイプライン設定",
   "pipelineDevOpsComparison": "sfdx-hardis が Salesforce デプロイの自動化と保護にどのように役立つかを確認し、他の DevOps ソリューションと比較してください。",
+  "pipelineLoadTooLong": "パイプラインの読み込みに {{minutes}} 分以上かかりました。git サーバーとチケット管理ツールへの接続を確認してから、もう一度お試しください。",
   "pipelineSection": "パイプライン",
   "pipelineSettingsBranch": "設定 - {{branchName}}",
   "pipelineSettingsForBranch": "主要 git branch の Pipeline Settings",
