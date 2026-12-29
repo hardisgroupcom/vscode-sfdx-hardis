@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { PipelineDataProvider } from "../pipeline-data-provider";
 import { Logger } from "../logger";
+import { waitAtMost } from "../utils/boundedWait";
 import { GitProvider } from "../utils/gitProviders/gitProvider";
 import { LwcPanelManager } from "../lwc-panel-manager";
 import { LwcUiPanel } from "../webviews/lwc-ui-panel";
@@ -389,6 +390,7 @@ export function registerShowPipeline(commands: Commands) {
             browseGitProvider: true,
             resetGit: opts?.resetGit ?? false,
             withProgress: false,
+            onLateGitProvider: reloadAfterCurrentLoad,
           });
           pipelineProperties = withCurrentReleaseVersions(full);
           Logger.logPerf(
@@ -450,6 +452,13 @@ export function registerShowPipeline(commands: Commands) {
         }
         return fullLoadInFlight;
       };
+      // The load that gave up waiting for the git provider may still run: a reload asked now would
+      // only get its result, without the Pull Requests
+      const reloadAfterCurrentLoad = () => {
+        void Promise.allSettled([loadInProgress])
+          .then(() => Promise.allSettled([fullLoadInFlight]))
+          .then(() => loadPipelineFull());
+      };
       const runPipelineFullLoad = async (opts?: {
         resetGit?: boolean;
         devOrgsMaxAgeMs?: number;
@@ -460,6 +469,7 @@ export function registerShowPipeline(commands: Commands) {
             resetGit: opts?.resetGit ?? false,
             withProgress: false,
             devOrgsMaxAgeMs: opts?.devOrgsMaxAgeMs,
+            onLateGitProvider: reloadAfterCurrentLoad,
             // sfdx-hardis read the development orgs in the background and the list changed: draw
             // it, from that result, once the pass that may still run is over
             onDevOrgsChanged: () => {
@@ -1389,7 +1399,7 @@ export function registerShowPipeline(commands: Commands) {
       return await loadInProgress;
     }
     // Start new load and track it
-    loadInProgress = processLoadAllPipelineInfo(options);
+    loadInProgress = loadWithinTimeLimit(options);
     try {
       const result = await loadInProgress;
       return result;
@@ -1397,6 +1407,22 @@ export function registerShowPipeline(commands: Commands) {
       // Clear the in-progress flag when done
       loadInProgress = null;
     }
+  }
+
+  // A load that never ends would keep the spinner, and every later refresh would wait for it
+  async function loadWithinTimeLimit(
+    options: LoadPipelineOptions,
+  ): Promise<PipelineInfo> {
+    const load = await waitAtMost(
+      processLoadAllPipelineInfo(options),
+      PIPELINE_LOAD_MAX_MS,
+    );
+    if (!load.done) {
+      throw new Error(
+        t("pipelineLoadTooLong", { minutes: PIPELINE_LOAD_MAX_MS / 60000 }),
+      );
+    }
+    return load.value;
   }
 
   async function processLoadAllPipelineInfo(
@@ -1428,10 +1454,15 @@ export function registerShowPipeline(commands: Commands) {
       // Step 2 (browseGitProvider=false) renders the mermaid from local config
       // only — skip the git provider init entirely (its cold detection + token
       // validation costs ~10s on first run). It is initialized in step 3.
-      const gitProvider = browseGitProvider
-        ? await GitProvider.getInstance(resetGit)
-        : null;
-      perfStep("GitProvider.getInstance");
+      // Same rule for the ticketing provider: step 2 only shows it when it is already there.
+      // Both connect at the same time, so a server that does not answer delays the load only once.
+      const [gitProvider, ticketProvider] = browseGitProvider
+        ? await Promise.all([
+            getGitProviderForPipeline(resetGit, options?.onLateGitProvider),
+            TicketProvider.getInstance({ reset: false, authenticate: false }),
+          ])
+        : [null, TicketProvider.instance];
+      perfStep("GitProvider.getInstance + TicketProvider.getInstance");
       let openPullRequests: PullRequest[] = [];
       let gitAuthenticated = false;
       let currentBranchPullRequest: PullRequest | null = null;
@@ -1594,11 +1625,6 @@ export function registerShowPipeline(commands: Commands) {
       );
       perfStep("getPipelineData (mermaid)");
 
-      const ticketProvider = await TicketProvider.getInstance({
-        reset: false,
-        authenticate: false,
-      });
-      perfStep("TicketProvider.getInstance");
       let ticketAuthenticated = false;
       // Brand name shown in the UI ("Jira", "ServiceNow"), and the separate key
       // of its icon: the label is not always a usable file name ("Azure Boards")
@@ -1691,6 +1717,11 @@ export function registerShowPipeline(commands: Commands) {
   }
 }
 
+// Longest wait for the connection to the git provider: the pipeline is then drawn without it
+const GIT_CONNECTION_WAIT_MS = 15000;
+// Longest load of the pipeline: an error with a Retry button is then shown
+const PIPELINE_LOAD_MAX_MS = 3 * 60 * 1000;
+
 type LoadPipelineOptions = {
   browseGitProvider: boolean;
   resetGit: boolean;
@@ -1699,6 +1730,8 @@ type LoadPipelineOptions = {
   devOrgsMaxAgeMs?: number;
   // Called when that background read changed the list
   onDevOrgsChanged?: () => void;
+  // Called when the git provider connects after the load stopped waiting for it
+  onLateGitProvider?: () => void;
 };
 
 type PipelineInfo = {
@@ -1739,6 +1772,34 @@ let workflowsFlagRefused = false;
 // ticket shared by several branches, costs nothing
 const TICKET_DETAILS_TTL_MS = 2 * 60 * 1000;
 const ticketDetailsCache = new Map<string, { ticket: Ticket; at: number }>();
+
+/**
+ * The git provider of the pipeline, or null when it does not answer in time. The connection goes
+ * on: if it succeeds later, onLateGitProvider is called so the panel can load the Pull Requests.
+ */
+async function getGitProviderForPipeline(
+  reset: boolean,
+  onLateGitProvider?: () => void,
+): Promise<GitProvider | null> {
+  const connection = GitProvider.getInstance(reset);
+  const connected = await waitAtMost(connection, GIT_CONNECTION_WAIT_MS);
+  if (connected.done) {
+    return connected.value;
+  }
+  Logger.log(
+    `The git provider did not answer after ${GIT_CONNECTION_WAIT_MS / 1000} s: the pipeline is shown without Pull Requests`,
+  );
+  connection
+    .then((gitProvider) => {
+      if (gitProvider?.isActive) {
+        onLateGitProvider?.();
+      }
+    })
+    .catch((e: any) => {
+      Logger.log(`Git provider connection failed: ${e?.message || e}`);
+    });
+  return null;
+}
 
 /**
  * Subject, status and assignee of some tickets, read from the ticketing tool in the batches of

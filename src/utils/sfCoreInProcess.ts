@@ -34,6 +34,7 @@ import {
 } from "./executableUtils";
 import { parseSfCommand } from "./sfCoreCommands";
 import { isSfPerformanceEnhancementDisabled } from "./sfPerformanceUtils";
+import { createWorker, waitForWorkerOnline } from "./workerStartup";
 import * as vscode from "vscode";
 
 // The spawned CLI receives NODE_TLS_REJECT_UNAUTHORIZED=0 when the user opted
@@ -135,6 +136,7 @@ type PendingRequest = {
 };
 
 let coreWorker: Worker | null = null;
+let coreWorkerPromise: Promise<Worker | null> | null = null;
 let coreWorkerFailed = false;
 const pendingRequests = new Map<string, PendingRequest>();
 let requestSeq = 0;
@@ -148,13 +150,17 @@ function rejectAllPending(reason: Error): void {
   }
 }
 
-function getCoreWorker(): Worker | null {
-  if (coreWorker) {
-    return coreWorker;
-  }
+function getCoreWorker(): Promise<Worker | null> {
   if (coreWorkerFailed) {
-    return null;
+    return Promise.resolve(null);
   }
+  if (!coreWorkerPromise) {
+    coreWorkerPromise = startCoreWorker();
+  }
+  return coreWorkerPromise;
+}
+
+async function startCoreWorker(): Promise<Worker | null> {
   try {
     // src/worker.ts, bundled next to extension.js. The worker gets a copy of
     // process.env: the log file of core is disabled there without touching the
@@ -167,7 +173,7 @@ function getCoreWorker(): Worker | null {
       coreWorkerFailed = true;
       return null;
     }
-    const worker = new Worker(workerScript, {
+    const worker = createWorker(workerScript, {
       env: { ...process.env, SF_DISABLE_LOG_FILE: "true" },
     });
     worker.on("message", (message: any) => {
@@ -193,12 +199,14 @@ function getCoreWorker(): Worker | null {
         `[sfdx-hardis][in-process] worker error, using the CLI for every command: ${error?.message}`,
       );
       coreWorker = null;
+      coreWorkerPromise = null;
       coreWorkerFailed = true;
       rejectAllPending(error);
     });
     worker.on("exit", (code) => {
       coreWorker = null;
-      if (code !== 0) {
+      coreWorkerPromise = null;
+      if (code !== 0 && !coreWorkerFailed) {
         Logger.log(
           `[sfdx-hardis][in-process] worker exited with code ${code}, using the CLI for every command`,
         );
@@ -207,7 +215,17 @@ function getCoreWorker(): Worker | null {
       rejectAllPending(new Error(`in-process worker exited (${code})`));
     });
     coreWorker = worker;
-    return worker;
+    if (await waitForWorkerOnline(worker)) {
+      return worker;
+    }
+    if (!coreWorkerFailed) {
+      Logger.log(
+        "[sfdx-hardis][in-process] the worker did not start, using the CLI for every command",
+      );
+      coreWorkerFailed = true;
+      void worker.terminate();
+    }
+    return null;
   } catch (e: any) {
     Logger.log(
       `[sfdx-hardis][in-process] could not start the worker, using the CLI for every command: ${e?.message}`,
@@ -253,11 +271,11 @@ export function prewarmSfCoreWorker(): void {
     return;
   }
   resolveSalesforceCoreDir()
-    .then((coreDir) => {
+    .then(async (coreDir) => {
       if (!coreDir) {
         return;
       }
-      const worker = getCoreWorker();
+      const worker = await getCoreWorker();
       if (worker) {
         worker.postMessage({ sfCore: { coreDir, preload: true } });
       }
@@ -286,7 +304,7 @@ export async function tryRunSfCommandInProcess(
   if (!coreDir) {
     return null;
   }
-  const worker = getCoreWorker();
+  const worker = await getCoreWorker();
   if (!worker) {
     return null;
   }
@@ -313,6 +331,7 @@ export async function tryRunSfCommandInProcess(
 export function resetSalesforceCoreForTests(): void {
   coreDirPromise = null;
   coreWorkerFailed = false;
+  coreWorkerPromise = null;
   if (coreWorker) {
     void coreWorker.terminate();
     coreWorker = null;
