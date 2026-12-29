@@ -212,7 +212,7 @@
             </template>
           </template>
 
-          <!-- Edit form: written by sfdx-hardis in the command runner -->
+          <!-- Edit form: written by sfdx-hardis in the background, the window stays open meanwhile -->
           <template if:true={isEditMode}>
             <div class="slds-grid slds-wrap slds-gutters">
               <div class="slds-col slds-size_1-of-1 slds-m-bottom_small">
@@ -220,6 +220,7 @@
                   label={i18n.devOrgTargetBranch}
                   value={editTargetBranch}
                   options={branchOptions}
+                  disabled={saving}
                   onchange={handleTargetBranchChange}
                   required
                 ></lightning-combobox>
@@ -230,6 +231,7 @@
                   value={editOwner}
                   placeholder="Jane Doe <jane.doe@example.com>"
                   field-level-help={i18n.devOrgOwnerHelp}
+                  disabled={saving}
                   onchange={handleOwnerChange}
                 ></lightning-input>
               </div>
@@ -239,6 +241,7 @@
                   value={editUsers}
                   placeholder="Jane Doe <jane.doe@example.com>, john.smith@example.com"
                   field-level-help={i18n.devOrgUsersHelp}
+                  disabled={saving}
                   onchange={handleUsersChange}
                 ></lightning-textarea>
               </div>
@@ -250,6 +253,7 @@
                       label={i18n.devOrgTags}
                       options={tagOptions}
                       value={editTags}
+                      disabled={saving}
                       onchange={handleTagsChange}
                     ></lightning-checkbox-group>
                   </template>
@@ -259,6 +263,7 @@
                       value={editTagsText}
                       placeholder="agentforce, qa"
                       field-level-help={i18n.devOrgTagsHelp}
+                      disabled={saving}
                       onchange={handleTagsTextChange}
                     ></lightning-input>
                   </template>
@@ -269,6 +274,7 @@
                     label={i18n.devOrgDefaultField}
                     checked={editIsDefault}
                     field-level-help={i18n.devOrgDefaultHelp}
+                    disabled={saving}
                     onchange={handleDefaultChange}
                   ></lightning-input>
                 </div>
@@ -321,12 +327,16 @@
             <lightning-button variant="neutral" label={i18n.close} onclick={handleClose}></lightning-button>
           </template>
           <template if:true={isEditMode}>
+            <!-- In the footer: the form scrolls, the reason of a failed save must be seen -->
+            <template if:true={shownSaveError}>
+              <div class="hardis-note error dev-org-save-error" role="alert">{shownSaveError}</div>
+            </template>
             <div class="dev-org-footer-actions"></div>
-            <lightning-button variant="neutral" label={i18n.cancel} onclick={handleCancel}></lightning-button>
+            <lightning-button variant="neutral" label={i18n.cancel} disabled={saving} onclick={handleCancel}></lightning-button>
             <lightning-button
               variant="neutral"
               class="hardis-btn-tinted-blue"
-              label={i18n.save}
+              label={saveLabel}
               disabled={saveDisabled}
               onclick={handleSave}
             ></lightning-button>

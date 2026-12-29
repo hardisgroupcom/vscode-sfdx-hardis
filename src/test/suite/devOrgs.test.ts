@@ -7,6 +7,7 @@ import {
   buildDevOrgRemoveCommand,
   devOrgNodeName,
   devOrgEditBranches,
+  applySavedDevOrg,
   devOrgsAllowedTags,
   devOrgsReadStatus,
   devOrgTargetBranches,
@@ -298,6 +299,73 @@ suite("Development orgs", () => {
         load,
         /collectProviderCredentialEnvVarsWithStatus\(\);\s*if \(credentials\.timedOut\) \{\s*await refreshProviderCredentialEnvCache\(\);/,
       );
+    });
+  });
+
+  suite("org just saved", () => {
+    const since = "2026-12-29T10:00:00.000Z";
+    const list = () => ({
+      enabled: true,
+      dashboardUrl: null,
+      staleDays: 30,
+      warnings: [],
+      orgs: devOrgs([
+        rawOrg({ name: "a", isDefault: true, tags: ["qa"] }),
+        rawOrg({ orgId: ORG_B, name: "b", isDefault: false, tags: [] }),
+        rawOrg({
+          orgId: ORG_C,
+          name: "c",
+          targetBranch: "uat",
+          isDefault: true,
+          tags: [],
+        }),
+      ]),
+    });
+    const entry = (overrides: any) => ({
+      ...rawOrg(),
+      orgId: ORG_B,
+      defaultSince: null,
+      tags: [],
+      ...overrides,
+    });
+    const shown = (view: any) =>
+      view.orgs.map((org: DevOrgView) =>
+        [org.name, org.targetBranch, org.isDefault, org.tags?.join("+")].join(),
+      );
+
+    test("its tags and its default show at once, in place of the previous default of the branch", () => {
+      assert.deepStrictEqual(
+        shown(
+          applySavedDevOrg(
+            list(),
+            entry({ defaultSince: since, tags: ["run", "qa"] }),
+            true,
+          ),
+        ),
+        ["a,integration,false,qa", "b,integration,true,run+qa", "c,uat,true,"],
+      );
+    });
+
+    test("an org is not shown as default for an old date a more recent default replaced", () => {
+      const view = applySavedDevOrg(list(), entry({ defaultSince: since }));
+      assert.deepStrictEqual(shown(view), shown(list()));
+    });
+
+    test("an org that moves to another branch forgets what it missed", () => {
+      const view = applySavedDevOrg(
+        list(),
+        entry({ orgId: ORG_A, targetBranch: "uat" }),
+      );
+      assert.strictEqual(shown(view)[0], "a,uat,false,");
+      assert.strictEqual(view.orgs[0].behind, null);
+      assert.ok(view.orgs[1].behind);
+    });
+
+    test("an org that is not in the list changes nothing", () => {
+      const before = list();
+      const orgId = "00D000000000009AAA";
+      assert.strictEqual(applySavedDevOrg(before, entry({ orgId })), before);
+      assert.strictEqual(applySavedDevOrg(before, null), before);
     });
   });
 
@@ -1242,6 +1310,69 @@ suite("Development orgs", () => {
       form = openForm({ supportsTags: false });
       form.editIsDefault = false;
       assert.deepStrictEqual(save(form), unchanged);
+    });
+
+    test("the window shows Saving, closes once the org is saved, stays open with the reason when not", () => {
+      const pipeline = readModuleFile("pipeline", "pipeline.js");
+      const sent: any[] = [];
+      const panel = new Function(
+        "window",
+        `return { ${[
+          "handleCloseDevOrgModal()",
+          "handleDevOrgSave(event)",
+          "handleDevOrgSaved(data)",
+        ]
+          .map((signature) => extractMember(pipeline, signature))
+          .join(",\n")} };`,
+      )({ sendMessageToVSCode: (message: any) => sent.push(message) });
+      const save = () => {
+        Object.assign(panel, { showDevOrgModal: true });
+        panel.handleDevOrgSave({ detail: { orgId: ORG_A } });
+        return sent.pop().data.requestId;
+      };
+      Object.assign(panel, {
+        _devOrgSaveRequestId: 0,
+        _devOrgConnectionRequestId: 0,
+      });
+
+      let requestId = save();
+      assert.strictEqual(panel.devOrgSaving, true);
+      assert.strictEqual(panel.showDevOrgModal, true);
+      panel.handleDevOrgSaved({ requestId, error: "refused" });
+      assert.strictEqual(panel.devOrgSaving, false);
+      assert.strictEqual(panel.showDevOrgModal, true);
+      assert.strictEqual(panel.devOrgSaveError, "refused");
+
+      requestId = save();
+      assert.strictEqual(panel.devOrgSaveError, null);
+      panel.handleDevOrgSaved({ requestId, error: null });
+      assert.strictEqual(panel.showDevOrgModal, false);
+
+      // Closed by the user meanwhile, then another org opened: its window is not touched
+      requestId = save();
+      panel.handleCloseDevOrgModal();
+      panel.showDevOrgModal = true;
+      panel.handleDevOrgSaved({ requestId, error: null });
+      assert.strictEqual(panel.showDevOrgModal, true);
+      panel.handleDevOrgSaved({ requestId, error: "refused" });
+      assert.strictEqual(panel.devOrgSaveError, null);
+      assert.deepStrictEqual(sent.pop(), {
+        type: "devOrgSaveErrorNotShown",
+        data: { error: "refused" },
+      });
+    });
+
+    test("Save runs in the background, never in a command tab", () => {
+      const source = fs.readFileSync(
+        path.join(REPO_ROOT, "src", "commands", "showPipeline.ts"),
+        "utf8",
+      );
+      const handler = source.slice(
+        source.indexOf('type === "registerDevOrg"'),
+        source.indexOf('type === "removeDevOrg"'),
+      );
+      assert.match(handler, /await saveDevOrg\(/);
+      assert.doesNotMatch(handler, /runDevOrgCommand|execute-command/);
     });
 
     test("the details window is a child component driven by props and events", () => {

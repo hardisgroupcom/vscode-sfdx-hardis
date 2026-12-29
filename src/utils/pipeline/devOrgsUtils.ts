@@ -334,6 +334,53 @@ export function sanitizeDevOrgs(devOrgs: any): DevOrgsView {
 }
 
 /**
+ * The list once sf hardis:project:dev-org:register saved an org, so that the pipeline shows it at
+ * once: reading the list again takes several seconds.
+ * @param entry the org as the command answered it (devOrg). It tells since when the org is a
+ * default one, not whether a more recent one replaced it: only what was asked tells it
+ * @param isDefaultAsked what the form asked for, undefined when it did not change
+ */
+export function applySavedDevOrg(
+  devOrgs: DevOrgsView,
+  entry: any,
+  isDefaultAsked?: boolean,
+): DevOrgsView {
+  const previous = devOrgs.orgs.find((org) =>
+    isSameOrgId(org.orgId, entry?.orgId),
+  );
+  if (!previous) {
+    return devOrgs;
+  }
+  const isMoved = entry.targetBranch !== previous.targetBranch;
+  const isDefault =
+    !!entry.defaultSince &&
+    (isDefaultAsked === true || (previous.isDefault && !isMoved));
+  const saved = {
+    ...previous,
+    targetBranch: entry.targetBranch,
+    owner: entry.owner,
+    users: entry.users,
+    // Null with a sfdx-hardis version that knows no tags
+    tags: Array.isArray(entry.tags) ? entry.tags : previous.tags,
+    isDefault,
+    // The Pull Requests it misses are those of its target branch
+    behind: isMoved ? null : previous.behind,
+  };
+  return sanitizeDevOrgs({
+    ...devOrgs,
+    orgs: devOrgs.orgs.map((org) => {
+      if (org === previous) {
+        return saved;
+      }
+      // One default org by target branch
+      return isDefault && org.targetBranch === saved.targetBranch
+        ? { ...org, isDefault: false }
+        : org;
+    }),
+  });
+}
+
+/**
  * The command the Edit form of the details window runs. Throws with the reason when a value
  * cannot be passed on a command line.
  * @param request what the form holds

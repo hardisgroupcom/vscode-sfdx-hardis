@@ -91,6 +91,10 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   // sfdx-hardis lists again the Pull Requests merged into the target branches (Refresh)
   @track devOrgsRefreshing = false;
   _devOrgConnectionRequestId = 0;
+  // sfdx-hardis saves the Edit form of the details window, and why it could not
+  @track devOrgSaving = false;
+  @track devOrgSaveError = null;
+  _devOrgSaveRequestId = 0;
   devOrgsByNodeName = new Map();
   // Branch modal: promotion and major-to-major Pull Requests are the vehicles that move the
   // User Stories, not stories themselves, so they are hidden unless this toggle is on
@@ -1933,6 +1937,9 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       case "devOrgsRefreshing":
         this.devOrgsRefreshing = data?.refreshing === true;
         break;
+      case "devOrgSaved":
+        this.handleDevOrgSaved(data);
+        break;
       case "devOrgConnection":
         this.handleDevOrgConnection(data);
         break;
@@ -2570,6 +2577,10 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     this.showDevOrgModal = false;
     this.selectedDevOrg = null;
     this._devOrgConnectionRequestId += 1;
+    // A save still running goes on, its answer is not for the next window
+    this._devOrgSaveRequestId += 1;
+    this.devOrgSaving = false;
+    this.devOrgSaveError = null;
   }
 
   handleDevOrgRefresh() {
@@ -2641,9 +2652,13 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   // The Edit form: sfdx-hardis writes it in the command runner, the pipeline reloads after
   handleDevOrgSave(event) {
     const detail = event?.detail || {};
+    this._devOrgSaveRequestId += 1;
+    this.devOrgSaving = true;
+    this.devOrgSaveError = null;
     window.sendMessageToVSCode({
       type: "registerDevOrg",
       data: {
+        requestId: this._devOrgSaveRequestId,
         orgId: detail.orgId,
         targetBranch: detail.targetBranch,
         owner: detail.owner,
@@ -2653,7 +2668,26 @@ export default class Pipeline extends SharedMixin(LightningElement) {
         tags: detail.tags,
       },
     });
-    this.handleCloseDevOrgModal();
+  }
+
+  // The window closes once the org is saved, and stays open with the reason when it is not. The
+  // user may have closed it meanwhile: VS Code then shows the reason.
+  handleDevOrgSaved(data) {
+    const error = data?.error || null;
+    if (data?.requestId !== this._devOrgSaveRequestId) {
+      if (error) {
+        window.sendMessageToVSCode({
+          type: "devOrgSaveErrorNotShown",
+          data: { error },
+        });
+      }
+      return;
+    }
+    this.devOrgSaving = false;
+    this.devOrgSaveError = error;
+    if (!error) {
+      this.handleCloseDevOrgModal();
+    }
   }
 
   handleDevOrgRemove(event) {

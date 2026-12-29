@@ -32,6 +32,10 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   @api staleDays = 0;
   // Tags of the project (devOrgsTags). Empty when any tag is accepted
   @api allowedTags = [];
+  // sfdx-hardis saves the Edit form
+  @api saving = false;
+  // Why the last save failed, null when it did not
+  @api saveError = null;
 
   // "view", "edit" or "confirmRemove"
   @track mode = "view";
@@ -41,6 +45,8 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   @track editTags = [];
   @track editTagsText = "";
   @track editIsDefault = false;
+  // An error of the form opened before is not the one of this form
+  @track savedOnce = false;
 
   // ---- Header ----
 
@@ -326,7 +332,15 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   }
 
   get saveDisabled() {
-    return !this.editTargetBranch;
+    return !this.editTargetBranch || this.saving;
+  }
+
+  get saveLabel() {
+    return this.saving ? this.i18n.devOrgSaving : this.i18n.save;
+  }
+
+  get shownSaveError() {
+    return this.savedOnce && !this.saving ? this.saveError : null;
   }
 
   // ---- Handlers ----
@@ -383,6 +397,7 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
       tags: [...this.tags],
       isDefault: this.isDefault,
     };
+    this.savedOnce = false;
     this.mode = "edit";
   }
 
@@ -419,9 +434,10 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   }
 
   handleSave() {
-    if (!this.editTargetBranch || !this.devOrg) {
+    if (!this.editTargetBranch || !this.devOrg || this.saving) {
       return;
     }
+    this.savedOnce = true;
     this.dispatchEvent(
       new CustomEvent("save", {
         detail: {
