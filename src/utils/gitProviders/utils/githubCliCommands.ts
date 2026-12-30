@@ -77,12 +77,15 @@ export function githubCliInstallAndLoginCommand(
     return null;
   }
   if (platform === "win32") {
-    // The terminal keeps the PATH it started with: gh is called with the path of its installer
+    // The terminal keeps the PATH it started with: gh is called with its full path, the machine
+    // one or the per-user one, whichever winget used. The exit code of winget is not trusted
+    // (it fails when gh is already installed): gh logs in as soon as it is there.
     return {
       shell: "powershell",
       command:
         "winget install --id GitHub.cli --exact --source winget --accept-package-agreements --accept-source-agreements; " +
-        `if ($?) { & "$env:ProgramFiles\\GitHub CLI\\gh.exe" ${loginArguments(host)} }`,
+        '$gh = @("$env:ProgramFiles\\GitHub CLI\\gh.exe", "$env:LOCALAPPDATA\\Programs\\GitHub CLI\\gh.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1; ' +
+        `if ($gh) { & $gh ${loginArguments(host)} }`,
     };
   }
   if (platform === "darwin" && hasHomebrew) {

@@ -41,8 +41,13 @@ suite("GitHub CLI commands typed in a terminal", () => {
     assert.strictEqual(command?.shell, "powershell");
     assert.ok(command?.command.startsWith("winget install --id GitHub.cli"));
     assert.ok(
+      command?.command.includes(
+        '"$env:ProgramFiles\\GitHub CLI\\gh.exe", "$env:LOCALAPPDATA\\Programs\\GitHub CLI\\gh.exe"',
+      ),
+    );
+    assert.ok(
       command?.command.endsWith(
-        'if ($?) { & "$env:ProgramFiles\\GitHub CLI\\gh.exe" auth login --hostname acme.ghe.com --web --git-protocol https }',
+        "if ($gh) { & $gh auth login --hostname acme.ghe.com --web --git-protocol https }",
       ),
     );
   });

@@ -20,6 +20,7 @@ import { Logger } from "../../logger";
 import { PROVIDER_BATCH_PROFILES, mapWithConcurrency } from "../concurrency";
 import { SecretsManager, SecretSource } from "../secretsManager";
 import { PROVIDER_ENV_VAR_NAMES } from "../envFileCredentials";
+import { isPipelineConfigured } from "../pipeline/sfdxHardisConfig";
 import { t } from "../../i18n/i18n";
 import {
   promptForToken,
@@ -383,12 +384,19 @@ export class GitProviderGitHub extends GitProvider {
       await this.gitHubClient.request("GET /user");
       await this.logApiCall("GET /user", { caller: "initialize" });
       this.isActive = true;
-    } catch {
+    } catch (e) {
       this.gitHubClient = null;
       this.isActive = false;
       if (this.authMethod === "cli") {
-        // gh was asked again by the client before giving up: its login is no longer valid
-        this.warnNoValidCliLogin(this.repoInfo.host);
+        if ((e as { status?: number })?.status === 401) {
+          // gh was asked again by the client before giving up: its login is no longer valid
+          void this.warnNoValidCliLogin(this.repoInfo.host);
+        } else {
+          // Network error, rate limit, server error: the login itself is not in question
+          Logger.log(
+            `Could not reach GitHub with the GitHub CLI login of ${this.repoInfo.host}: ${e instanceof Error ? e.message : String(e)}`,
+          );
+        }
         return;
       }
       const isEnterprise =
@@ -411,14 +419,25 @@ export class GitProviderGitHub extends GitProvider {
       return result.token;
     }
     Logger.log(`No GitHub CLI token for ${host}: ${result.reason}`);
-    this.warnNoValidCliLogin(host);
+    // "failed" (gh timed out, or answered something else) does not mean the login is gone
+    if (result.reason !== "failed") {
+      void this.warnNoValidCliLogin(host);
+    }
     return undefined;
   }
 
   // The GitHub CLI login is gone or refused: offers to log in again right from the warning
-  private warnNoValidCliLogin(host: string): void {
+  private async warnNoValidCliLogin(host: string): Promise<void> {
+    // The GitHub CLI choice is remembered for the whole host: like the other sign-in prompts,
+    // say nothing in a project that defines no sfdx-hardis pipeline
+    if (!(await isPipelineConfigured())) {
+      Logger.log(
+        `No valid GitHub CLI login for ${host}, but this project does not define an sfdx-hardis pipeline: not prompting to log in again`,
+      );
+      return;
+    }
     const loginLabel = t("githubCliLogInAgain");
-    vscode.window
+    void vscode.window
       .showWarningMessage(t("githubCliNoValidLogin", { host }), loginLabel)
       .then(async (action) => {
         if (action !== loginLabel) {
@@ -453,7 +472,10 @@ export class GitProviderGitHub extends GitProvider {
       };
       const cached = (await getToken(host)).token;
       if (!cached) {
-        throw new Error(`No GitHub CLI login for ${host}`);
+        // Same status as a refused token: callers handle both as a lost login
+        throw Object.assign(new Error(`No GitHub CLI login for ${host}`), {
+          status: 401,
+        });
       }
       try {
         return await send(cached);

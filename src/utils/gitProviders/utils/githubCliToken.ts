@@ -95,6 +95,27 @@ export function getFoundGitHubCliExecutable(): string | null {
   return foundGhExecutable;
 }
 
+/** What the output of `gh auth token --hostname <host>` means */
+export function parseGitHubCliTokenOutput(
+  error: (Error & { code?: number | string }) | null,
+  stdout: string,
+  stderr: string,
+): GitHubCliTokenResult {
+  if (error?.code === "ENOENT") {
+    return { token: null, reason: "notInstalled" };
+  }
+  const token = stdout.trim();
+  if (!error && token && !/\s/.test(token)) {
+    return { token, reason: null };
+  }
+  return {
+    token: null,
+    reason: /not logged|no oauth token|gh auth login/i.test(stderr)
+      ? "notLoggedIn"
+      : "failed",
+  };
+}
+
 let foundGhExecutable: string | null = null;
 
 function runGhAuthToken(
@@ -122,25 +143,4 @@ function runGhAuthToken(
       resolve({ token: null, reason: "notInstalled" });
     }
   });
-}
-
-/** What the output of `gh auth token --hostname <host>` means */
-export function parseGitHubCliTokenOutput(
-  error: (Error & { code?: number | string }) | null,
-  stdout: string,
-  stderr: string,
-): GitHubCliTokenResult {
-  if (error?.code === "ENOENT") {
-    return { token: null, reason: "notInstalled" };
-  }
-  const token = stdout.trim();
-  if (!error && token && !/\s/.test(token)) {
-    return { token, reason: null };
-  }
-  return {
-    token: null,
-    reason: /not logged|no oauth token|gh auth login/i.test(stderr)
-      ? "notLoggedIn"
-      : "failed",
-  };
 }
