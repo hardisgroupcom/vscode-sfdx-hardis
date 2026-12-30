@@ -19,7 +19,7 @@ import { getConfig } from "../pipeline/sfdxHardisConfig";
 import {
   parseForcedGitProvider,
   providerNameFromHost,
-} from "./gitProviderHost";
+} from "./utils/gitProviderHost";
 import { Logger } from "../../logger";
 import { mapWithConcurrencySettled } from "../concurrency";
 import {

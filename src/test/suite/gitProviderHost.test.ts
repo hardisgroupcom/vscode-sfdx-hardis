@@ -4,7 +4,7 @@ import {
   isGheComHost,
   parseForcedGitProvider,
   providerNameFromHost,
-} from "../../utils/gitProviders/gitProviderHost";
+} from "../../utils/gitProviders/utils/gitProviderHost";
 
 suite("Git provider from the remote host", () => {
   test("recognizes GitHub Enterprise Cloud with data residency (*.ghe.com)", () => {

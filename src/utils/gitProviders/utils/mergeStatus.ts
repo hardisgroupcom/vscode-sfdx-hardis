@@ -1,4 +1,4 @@
-import { PullRequest, PullRequestMergeStatus } from "./types";
+import { PullRequest, PullRequestMergeStatus } from "../types";
 
 /**
  * Merge conflict detection for open Pull Requests, shown on the DevOps Pipeline diagram.

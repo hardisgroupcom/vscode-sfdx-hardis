@@ -552,8 +552,14 @@ async function collectProviderCredentialEnvVarsNow(): Promise<CollectedCredentia
             hostKey + "_TOKEN",
             PROVIDER_ENV_VAR_NAMES.githubToken,
           );
+          // The GitHub CLI login, when the provider is connected with it
+          const cliToken = storedToken
+            ? null
+            : await gitProvider.getNativeSessionToken();
           if (storedToken) {
             env.GITHUB_TOKEN = storedToken;
+          } else if (cliToken) {
+            env.GITHUB_TOKEN = cliToken;
           } else {
             const session = await vscode.authentication.getSession(
               "github",

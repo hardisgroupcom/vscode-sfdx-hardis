@@ -14,7 +14,7 @@ import {
   JobStatus,
 } from "./types";
 import type { JobTiming, MajorBranchCheck } from "./types";
-import { mapGitLabMergeStatus } from "./mergeStatus";
+import { mapGitLabMergeStatus } from "./utils/mergeStatus";
 import { isMajorBranchCheckName } from "../pipeline/jobKindUtils";
 import { SecretsManager } from "../secretsManager";
 import { PROVIDER_ENV_VAR_NAMES } from "../envFileCredentials";

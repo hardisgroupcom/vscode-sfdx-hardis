@@ -3,7 +3,9 @@
 ## Unreleased
 
 - Pipeline Settings: a Git provider setting, Autodetect by default, declares the provider of a repository whose host does not name it
-- GitHub: repositories on GitHub Enterprise Cloud with data residency (`*.ghe.com`) are detected and connect to their own API, and enterprise hosts go straight to the personal access token, as the VS Code sign-in only works for github.com
+- GitHub:
+  - Connect with your GitHub CLI (gh) login, no token to create: the extension installs the GitHub CLI and opens its login in a terminal when needed, then connects as soon as you confirm in the browser
+  - Repositories on GitHub Enterprise Cloud with data residency (`*.ghe.com`) are detected and connect to their own API. The VS Code sign-in is no longer offered for enterprise hosts, as it only works for github.com
 - Security: bump minimatch to fix a security advisory
 
 ## [8.26.0] 2026-12-29
