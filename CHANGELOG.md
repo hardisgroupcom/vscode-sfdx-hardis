@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Pipeline Settings: a Git provider setting, Autodetect by default, declares the provider of a repository whose host does not name it
-- GitHub: repositories on GitHub Enterprise Cloud with data residency (`*.ghe.com`) are detected and connect to their own API
+- GitHub: repositories on GitHub Enterprise Cloud with data residency (`*.ghe.com`) are detected and connect to their own API, and enterprise hosts go straight to the personal access token, as the VS Code sign-in only works for github.com
 
 ## [8.26.0] 2026-12-29
 

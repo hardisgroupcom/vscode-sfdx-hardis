@@ -129,6 +129,11 @@ export class GitProviderGitHub extends GitProvider {
   }
 
   async authenticate(): Promise<boolean | null> {
+    // The VS Code GitHub session is a github.com one: an enterprise host (GitHub Enterprise
+    // Server, *.ghe.com) refuses it, so only a personal access token can connect there
+    if (this.repoInfo?.host && githubApiBaseUrl(this.repoInfo.host)) {
+      return await this.authenticateWithToken();
+    }
     const builtInLabel = t("githubAuthBuiltIn");
     const tokenLabel = t("githubAuthToken");
     const choice = await vscode.window.showInformationMessage(
