@@ -552,8 +552,27 @@ async function collectProviderCredentialEnvVarsNow(): Promise<CollectedCredentia
             hostKey + "_TOKEN",
             PROVIDER_ENV_VAR_NAMES.githubToken,
           );
+          // The GitHub CLI login, when the provider is connected with it
+          const cliAuth = storedToken
+            ? null
+            : await SecretsManager.getSecret(hostKey + "_GITHUB_CLI_AUTH");
+          const cliToken = cliAuth
+            ? await gitProvider.getNativeSessionToken()
+            : null;
           if (storedToken) {
             env.GITHUB_TOKEN = storedToken;
+          } else if (cliAuth) {
+            // Never the VS Code session instead: the user did not choose it, and it is a
+            // github.com one, refused by an enterprise host
+            if (cliToken) {
+              env.GITHUB_TOKEN = cliToken;
+              // gh may hand out a new token after GitHub refused the cached one: read it again
+              // each time the cache is served
+              sessionToken = {
+                provider: gitProvider,
+                envKeys: ["GITHUB_TOKEN"],
+              };
+            }
           } else {
             const session = await vscode.authentication.getSession(
               "github",

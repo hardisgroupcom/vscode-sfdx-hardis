@@ -20,13 +20,29 @@ import { Logger } from "../../logger";
 import { PROVIDER_BATCH_PROFILES, mapWithConcurrency } from "../concurrency";
 import { SecretsManager, SecretSource } from "../secretsManager";
 import { PROVIDER_ENV_VAR_NAMES } from "../envFileCredentials";
+import { isPipelineConfigured } from "../pipeline/sfdxHardisConfig";
 import { t } from "../../i18n/i18n";
 import {
   promptForToken,
   showAuthFailureGuidance,
 } from "../providerCredentials";
-import { mapGitHubMergeable } from "./mergeStatus";
-import { githubApiBaseUrl } from "./gitProviderHost";
+import { mapGitHubMergeable } from "./utils/mergeStatus";
+import { githubApiBaseUrl } from "./utils/gitProviderHost";
+import {
+  forgetGitHubCliToken,
+  getFoundGitHubCliExecutable,
+  getGitHubCliToken,
+} from "./utils/githubCliToken";
+import {
+  GITHUB_CLI_DOWNLOAD_URL,
+  githubCliInstallAndLoginCommand,
+  githubCliLoginCommand,
+} from "./utils/githubCliCommands";
+import {
+  hasHomebrew,
+  openGitHubCliTerminal,
+  waitForGitHubCliLogin,
+} from "./utils/githubCliSetup";
 
 type WorkflowRun =
   Endpoints["GET /repos/{owner}/{repo}/actions/runs"]["response"]["data"]["workflow_runs"][0];
@@ -65,6 +81,9 @@ export class GitProviderGitHub extends GitProvider {
   }
 
   gitHubClient: InstanceType<typeof Octokit> | null = null;
+  // How the provider is connected: a stored token, the VS Code GitHub session, or the login of
+  // the GitHub CLI (gh)
+  private authMethod: "token" | "builtIn" | "cli" | null = null;
 
   handlesNativeGitAuth(): boolean {
     return true;
@@ -103,10 +122,17 @@ export class GitProviderGitHub extends GitProvider {
     } catch {
       // Ignore if secret doesn't exist
     }
-    // Forget the explicit built-in sign-in so the native session is no longer reused.
+    // Forget the explicit built-in or GitHub CLI sign-in so they are no longer reused.
     await SecretsManager.deleteSecret(
       this.hostKey + "_GITHUB_BUILTIN_AUTH",
     ).catch(() => {});
+    await SecretsManager.deleteSecret(this.hostKey + "_GITHUB_CLI_AUTH").catch(
+      () => {},
+    );
+    if (this.repoInfo?.host) {
+      forgetGitHubCliToken(this.repoInfo.host);
+    }
+    this.authMethod = null;
     // The native VS Code session cannot be removed programmatically, so remember the
     // explicit disconnect to prevent initialize() from silently re-connecting from it.
     await SecretsManager.setSecret(this.hostKey + "_DISCONNECTED", "true");
@@ -129,26 +155,129 @@ export class GitProviderGitHub extends GitProvider {
   }
 
   async authenticate(): Promise<boolean | null> {
+    const host = this.repoInfo?.host || "github.com";
     // The VS Code GitHub session is a github.com one: an enterprise host (GitHub Enterprise
-    // Server, *.ghe.com) refuses it, so only a personal access token can connect there
-    if (this.repoInfo?.host && githubApiBaseUrl(this.repoInfo.host)) {
-      return await this.authenticateWithToken();
-    }
+    // Server, *.ghe.com) refuses it
+    const isEnterprise = githubApiBaseUrl(host) !== undefined;
+    // The GitHub CLI choice depends on what gh has for this host: a login to use, no login yet
+    // (log in from a terminal), or gh missing (install it)
+    const cliToken = await getGitHubCliToken(host, { refresh: true });
+    const cliLabel = cliToken.token
+      ? t("githubAuthCli")
+      : cliToken.reason === "notInstalled"
+        ? t("githubAuthCliInstall")
+        : t("githubAuthCliLogin");
     const builtInLabel = t("githubAuthBuiltIn");
     const tokenLabel = t("githubAuthToken");
+    const builtIn = isEnterprise ? [] : [builtInLabel];
+    // A login gh already has comes first. Otherwise, on github.com, the VS Code sign-in is the
+    // simplest way and comes first.
+    const choices = cliToken.token
+      ? [cliLabel, ...builtIn, tokenLabel]
+      : [...builtIn, cliLabel, tokenLabel];
     const choice = await vscode.window.showInformationMessage(
       t("githubAuthMethod"),
-      { modal: true },
-      builtInLabel,
-      tokenLabel,
+      { modal: true, detail: t("githubAuthMethodDetail") },
+      ...choices,
     );
     if (!choice) {
       return null;
+    }
+    if (choice === cliLabel) {
+      if (cliToken.token) {
+        return await this.authenticateWithCli();
+      }
+      return cliToken.reason === "notInstalled"
+        ? await this.installCliAndConnect(host)
+        : await this.loginWithCliAndConnect(host);
     }
     if (choice === tokenLabel) {
       return await this.authenticateWithToken();
     }
     return await this.authenticateWithBuiltIn();
+  }
+
+  /**
+   * The token the commands run from the extension get, when the provider is connected with the
+   * GitHub CLI login: the cached gh token (collectProviderCredentialEnvVars). Null otherwise.
+   */
+  async getNativeSessionToken(): Promise<string | null> {
+    if (!this.isActive || this.authMethod !== "cli" || !this.repoInfo?.host) {
+      return null;
+    }
+    return (await getGitHubCliToken(this.repoInfo.host)).token;
+  }
+
+  private async authenticateWithCli(): Promise<boolean> {
+    // Remember the choice: initialize() reads the gh token again on later loads. Nothing else is
+    // stored, the token stays in gh.
+    await SecretsManager.setSecret(this.hostKey + "_GITHUB_CLI_AUTH", "true");
+    for (const suffix of ["_TOKEN", "_GITHUB_BUILTIN_AUTH", "_DISCONNECTED"]) {
+      await SecretsManager.deleteSecret(this.hostKey + suffix).catch(() => {});
+    }
+    await this.initialize();
+    return this.isActive;
+  }
+
+  /**
+   * gh is installed but has no login for the host: types `gh auth login` in a terminal (the user
+   * confirms in the browser gh opens), then connects as soon as the login is there.
+   */
+  private async loginWithCliAndConnect(host: string): Promise<boolean | null> {
+    const command = githubCliLoginCommand(
+      host,
+      getFoundGitHubCliExecutable() || "gh",
+    );
+    if (!command) {
+      return await this.authenticateWithToken();
+    }
+    openGitHubCliTerminal(command);
+    return await this.connectWhenCliLoggedIn(host, 10 * 60 * 1000);
+  }
+
+  /**
+   * gh is not installed: says what it is for and how to get it, then installs it and logs it in
+   * from a terminal when the extension can (winget, Homebrew), or opens its download page.
+   */
+  private async installCliAndConnect(host: string): Promise<boolean | null> {
+    const command = githubCliInstallAndLoginCommand(
+      host,
+      process.platform,
+      process.platform === "darwin" && hasHomebrew(),
+    );
+    const installLabel = t("githubCliInstallInTerminal");
+    const downloadLabel = t("githubCliOpenDownloadPage");
+    const choice = await vscode.window.showInformationMessage(
+      t("githubCliInstallTitle"),
+      {
+        modal: true,
+        detail: command
+          ? t("githubCliInstallDetail", { host })
+          : t("githubCliInstallDetailDownload", { host }),
+      },
+      ...(command ? [installLabel] : []),
+      downloadLabel,
+    );
+    if (choice === installLabel && command) {
+      openGitHubCliTerminal(command);
+      return await this.connectWhenCliLoggedIn(host, 20 * 60 * 1000);
+    }
+    if (choice === downloadLabel) {
+      await vscode.env.openExternal(vscode.Uri.parse(GITHUB_CLI_DOWNLOAD_URL));
+      vscode.window.showInformationMessage(t("githubCliDownloadThenConnect"));
+    }
+    return null;
+  }
+
+  private async connectWhenCliLoggedIn(
+    host: string,
+    timeoutMs: number,
+  ): Promise<boolean | null> {
+    if (!(await waitForGitHubCliLogin(host, timeoutMs))) {
+      vscode.window.showInformationMessage(t("githubCliLoginNotFinished"));
+      return null;
+    }
+    return await this.authenticateWithCli();
   }
 
   private async authenticateWithBuiltIn(): Promise<boolean> {
@@ -165,12 +294,11 @@ export class GitProviderGitHub extends GitProvider {
       );
       // Drop any stored PAT so initialize() relies on the native VS Code session,
       // and clear the disconnect flag so initialize() may use the session again.
-      await SecretsManager.deleteSecret(this.hostKey + "_TOKEN").catch(
-        () => {},
-      );
-      await SecretsManager.deleteSecret(this.hostKey + "_DISCONNECTED").catch(
-        () => {},
-      );
+      for (const suffix of ["_TOKEN", "_GITHUB_CLI_AUTH", "_DISCONNECTED"]) {
+        await SecretsManager.deleteSecret(this.hostKey + suffix).catch(
+          () => {},
+        );
+      }
       await this.initialize();
       return this.isActive;
     }
@@ -187,9 +315,9 @@ export class GitProviderGitHub extends GitProvider {
       return null;
     }
     await SecretsManager.setSecret(this.hostKey + "_TOKEN", token);
-    await SecretsManager.deleteSecret(this.hostKey + "_DISCONNECTED").catch(
-      () => {},
-    );
+    for (const suffix of ["_GITHUB_CLI_AUTH", "_DISCONNECTED"]) {
+      await SecretsManager.deleteSecret(this.hostKey + suffix).catch(() => {});
+    }
     await this.initialize();
     return this.isActive;
   }
@@ -207,6 +335,7 @@ export class GitProviderGitHub extends GitProvider {
     );
     let accessToken = resolvedToken?.value;
     const credentialSource: SecretSource | undefined = resolvedToken?.source;
+    this.authMethod = accessToken ? "token" : null;
     if (!accessToken) {
       const disconnected = await SecretsManager.getSecret(
         this.hostKey + "_DISCONNECTED",
@@ -214,38 +343,62 @@ export class GitProviderGitHub extends GitProvider {
       if (disconnected) {
         return;
       }
-      // Only reuse the native VS Code GitHub session when the user explicitly chose
-      // the built-in sign-in. Otherwise an ambient VS Code session (often present for
-      // unrelated reasons) would make GitHub appear connected before the user opted
-      // in — unlike the PAT-only providers, which stay disconnected until connected.
-      const builtInAuth = await SecretsManager.getSecret(
-        this.hostKey + "_GITHUB_BUILTIN_AUTH",
+      const cliAuth = await SecretsManager.getSecret(
+        this.hostKey + "_GITHUB_CLI_AUTH",
       );
-      if (!builtInAuth) {
-        return;
+      if (cliAuth) {
+        accessToken = await this.getCliTokenOrWarn(this.repoInfo.host);
+        this.authMethod = accessToken ? "cli" : null;
+      } else {
+        // Only reuse the native VS Code GitHub session when the user explicitly chose
+        // the built-in sign-in. Otherwise an ambient VS Code session (often present for
+        // unrelated reasons) would make GitHub appear connected before the user opted
+        // in — unlike the PAT-only providers, which stay disconnected until connected.
+        const builtInAuth = await SecretsManager.getSecret(
+          this.hostKey + "_GITHUB_BUILTIN_AUTH",
+        );
+        if (!builtInAuth) {
+          return;
+        }
+        const session = await vscode.authentication.getSession(
+          "github",
+          ["repo"],
+          { createIfNone: false },
+        );
+        accessToken = session?.accessToken;
+        this.authMethod = accessToken ? "builtIn" : null;
       }
-      const session = await vscode.authentication.getSession(
-        "github",
-        ["repo"],
-        { createIfNone: false },
-      );
-      accessToken = session?.accessToken;
     }
     if (!accessToken) {
       return;
     }
     try {
-      this.gitHubClient = new Octokit({
-        auth: accessToken,
-        baseUrl: githubApiBaseUrl(this.repoInfo.host),
-      });
+      this.gitHubClient =
+        this.authMethod === "cli"
+          ? this.createCliClient(this.repoInfo.host)
+          : new Octokit({
+              auth: accessToken,
+              baseUrl: githubApiBaseUrl(this.repoInfo.host),
+            });
       // validate token by calling GET /user
       await this.gitHubClient.request("GET /user");
       await this.logApiCall("GET /user", { caller: "initialize" });
       this.isActive = true;
-    } catch {
+    } catch (e) {
       this.gitHubClient = null;
       this.isActive = false;
+      if (this.authMethod === "cli") {
+        if ((e as { status?: number })?.status === 401) {
+          // gh was asked again by the client before giving up: its login is no longer valid
+          void this.warnNoValidCliLogin(this.repoInfo.host);
+        } else {
+          // Network error, rate limit, server error: the login itself is not in question
+          Logger.log(
+            `Could not reach GitHub with the GitHub CLI login of ${this.repoInfo.host}: ${e instanceof Error ? e.message : String(e)}`,
+          );
+        }
+        return;
+      }
       const isEnterprise =
         this.repoInfo?.host && this.repoInfo.host !== "github.com";
       await showAuthFailureGuidance({
@@ -258,6 +411,89 @@ export class GitProviderGitHub extends GitProvider {
         credentialSource,
       });
     }
+  }
+
+  private async getCliTokenOrWarn(host: string): Promise<string | undefined> {
+    const result = await getGitHubCliToken(host);
+    if (result.token) {
+      return result.token;
+    }
+    Logger.log(`No GitHub CLI token for ${host}: ${result.reason}`);
+    // "failed" (gh timed out, or answered something else) does not mean the login is gone
+    if (result.reason !== "failed") {
+      void this.warnNoValidCliLogin(host);
+    }
+    return undefined;
+  }
+
+  // The GitHub CLI login is gone or refused: offers to log in again right from the warning
+  private async warnNoValidCliLogin(host: string): Promise<void> {
+    // The GitHub CLI choice is remembered for the whole host: like the other sign-in prompts,
+    // say nothing in a project that defines no sfdx-hardis pipeline
+    if (!(await isPipelineConfigured())) {
+      Logger.log(
+        `No valid GitHub CLI login for ${host}, but this project does not define an sfdx-hardis pipeline: not prompting to log in again`,
+      );
+      return;
+    }
+    const loginLabel = t("githubCliLogInAgain");
+    void vscode.window
+      .showWarningMessage(t("githubCliNoValidLogin", { host }), loginLabel)
+      .then(async (action) => {
+        if (action !== loginLabel) {
+          return;
+        }
+        const connected = getFoundGitHubCliExecutable()
+          ? await this.loginWithCliAndConnect(host)
+          : await this.installCliAndConnect(host);
+        if (connected) {
+          await vscode.commands.executeCommand(
+            "vscode-sfdx-hardis.showPipeline",
+          );
+        }
+      });
+  }
+
+  /**
+   * Octokit client authenticated with the cached gh token. When GitHub refuses it (401: revoked,
+   * expired, or gh logged in to another account since), gh is asked again once and the request is
+   * sent again with the new token, which replaces the cached one for every later call.
+   */
+  private createCliClient(
+    host: string,
+    getToken: typeof getGitHubCliToken = getGitHubCliToken,
+  ): InstanceType<typeof Octokit> {
+    const client = new Octokit({ baseUrl: githubApiBaseUrl(host) });
+    client.hook.wrap("request", async (request, options) => {
+      // Octokit only reads a header set on the options it hands to the hook, not on a copy
+      const send = (token: string) => {
+        options.headers.authorization = `token ${token}`;
+        return request(options);
+      };
+      const cached = (await getToken(host)).token;
+      if (!cached) {
+        // Same status as a refused token: callers handle both as a lost login
+        throw Object.assign(new Error(`No GitHub CLI login for ${host}`), {
+          status: 401,
+        });
+      }
+      try {
+        return await send(cached);
+      } catch (e) {
+        if ((e as { status?: number })?.status !== 401) {
+          throw e;
+        }
+        const fresh = (await getToken(host, { refresh: true })).token;
+        if (!fresh || fresh === cached) {
+          throw e;
+        }
+        Logger.log(
+          `GitHub refused the cached GitHub CLI token of ${host}: using the new one from gh`,
+        );
+        return await send(fresh);
+      }
+    });
+    return client;
   }
 
   async listOpenPullRequests(): Promise<PullRequest[]> {

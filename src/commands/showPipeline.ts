@@ -45,7 +45,7 @@ import {
   execSfdxJsonWithProviderCredentials,
   refreshProviderCredentialEnvCache,
 } from "../utils/providerCredentials";
-import { connectGitProvider } from "../utils/gitProviders/connectGitProvider";
+import { connectGitProvider } from "../utils/gitProviders/utils/connectGitProvider";
 import { isSafeJobUrl } from "../utils/pullRequestUrlUtils";
 import { t } from "../i18n/i18n";
 import path from "path";

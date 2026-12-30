@@ -111,7 +111,7 @@ export function registerShowDoraMetrics(commands: Commands) {
         } else if (type === "connectToGit") {
           // Heavy module: loaded when the button is clicked, not with the panel
           const { connectGitProvider } =
-            await import("../utils/gitProviders/connectGitProvider");
+            await import("../utils/gitProviders/utils/connectGitProvider");
           if (await connectGitProvider()) {
             await loadDoraMetrics(current, false);
           }

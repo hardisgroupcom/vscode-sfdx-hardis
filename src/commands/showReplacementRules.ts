@@ -428,7 +428,7 @@ async function runApply(
 async function connectToGit(current: ReplacementRulesSession): Promise<void> {
   // Heavy module: loaded when the button is clicked, not with the panel
   const { connectGitProvider } =
-    await import("../utils/gitProviders/connectGitProvider");
+    await import("../utils/gitProviders/utils/connectGitProvider");
   if (
     (await connectGitProvider()) &&
     session === current &&

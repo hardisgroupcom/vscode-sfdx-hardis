@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
-import { GitProvider } from "./gitProvider";
-import { Logger } from "../../logger";
-import { t } from "../../i18n/i18n";
+import { GitProvider } from "../gitProvider";
+import { Logger } from "../../../logger";
+import { t } from "../../../i18n/i18n";
 
 /**
  * Connects to the git provider of the repository, asking the user for what it needs (VS Code

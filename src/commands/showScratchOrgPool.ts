@@ -168,7 +168,7 @@ function readLastResult(): LastScratchOrgPoolResult | null {
 async function connectToGit(current: ScratchOrgPoolSession): Promise<void> {
   // Heavy module: loaded when the button is clicked, not with the panel
   const { connectGitProvider } =
-    await import("../utils/gitProviders/connectGitProvider");
+    await import("../utils/gitProviders/utils/connectGitProvider");
   let connected: boolean;
   current.changingSecret = true;
   try {

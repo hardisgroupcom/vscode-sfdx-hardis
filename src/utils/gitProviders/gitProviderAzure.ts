@@ -14,7 +14,7 @@ import {
   isMajorBranchCheckName,
   pickJobTiming,
 } from "../pipeline/jobKindUtils";
-import { mapAzureMergeStatus } from "./mergeStatus";
+import { mapAzureMergeStatus } from "./utils/mergeStatus";
 import * as azdev from "azure-devops-node-api";
 import { GitApi } from "azure-devops-node-api/GitApi";
 import {

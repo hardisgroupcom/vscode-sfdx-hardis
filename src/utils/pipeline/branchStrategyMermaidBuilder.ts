@@ -10,7 +10,7 @@ import { PullRequest, JobStatus } from "../gitProviders/types";
 import {
   anyMergeConflict,
   hasMergeConflicts,
-} from "../gitProviders/mergeStatus";
+} from "../gitProviders/utils/mergeStatus";
 import { GitProvider } from "../gitProviders/gitProvider";
 import {
   isBackpromoteBranchName,

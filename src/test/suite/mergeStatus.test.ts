@@ -6,7 +6,7 @@ import {
   mapAzureMergeStatus,
   mapGitHubMergeable,
   mapGitLabMergeStatus,
-} from "../../utils/gitProviders/mergeStatus";
+} from "../../utils/gitProviders/utils/mergeStatus";
 import { BranchStrategyMermaidBuilder } from "../../utils/pipeline/branchStrategyMermaidBuilder";
 import { extractMember, readModuleFile } from "./lwcSourceUtils";
 
