@@ -263,11 +263,18 @@ suite("ServiceNow records collected from a string", () => {
   function buildProvider(options: {
     connected: boolean;
     regexes: RegExp[];
+    instanceUrl?: string;
   }): ServiceNowProvider {
     const provider = new ServiceNowProvider();
     (provider as any).loadStoredCredentials = async () => options.connected;
     provider.getTicketIdentifierRegexes = async () => options.regexes;
-    (provider as any).instanceUrl = "https://acme.service-now.com";
+    const instanceUrl =
+      options.instanceUrl === undefined
+        ? "https://acme.service-now.com"
+        : options.instanceUrl;
+    (provider as any).instanceUrl = instanceUrl;
+    (provider as any).readInstanceUrl = async () => instanceUrl;
+    provider.isExplicitlyDisconnected = async () => false;
     return provider;
   }
 
@@ -314,15 +321,46 @@ suite("ServiceNow records collected from a string", () => {
     );
   });
 
-  test("nothing is collected while the connector is not configured", async () => {
+  test("nothing is collected while no instance URL is known", async () => {
     // TASK1234 and REQ1234 are ordinary words followed by digits: a project that
-    // has not connected must never see them turn into tickets
+    // has not configured ServiceNow must never see them turn into tickets
     const provider = buildProvider({
       connected: false,
       regexes: [/((?:INC|TASK)[0-9]{4,})/gim],
+      instanceUrl: "",
     });
     assert.deepStrictEqual(
       await provider.getTicketsFromString("INC0012345 and TASK1234"),
+      [],
+    );
+  });
+
+  test("the instance URL alone is enough to link the record numbers, like the CLI", async () => {
+    // serviceNowUrl in .sfdx-hardis.yml, no credentials, or credentials refused
+    const provider = buildProvider({
+      connected: false,
+      regexes: [/((?:INC|CHG)[0-9]{4,})/gim],
+    });
+    provider.isAuthenticated = false;
+    const tickets = await provider.getTicketsFromString("fix INC0012345");
+    assert.deepStrictEqual(tickets, [
+      {
+        provider: "SERVICENOW",
+        id: "INC0012345",
+        url: "https://acme.service-now.com/incident.do?sysparm_query=number%3DINC0012345",
+      },
+    ]);
+  });
+
+  test("nothing is collected after an explicit Disconnect", async () => {
+    const provider = buildProvider({
+      connected: false,
+      regexes: [/((?:INC|CHG)[0-9]{4,})/gim],
+    });
+    provider.isAuthenticated = false;
+    provider.isExplicitlyDisconnected = async () => true;
+    assert.deepStrictEqual(
+      await provider.getTicketsFromString("fix INC0012345"),
       [],
     );
   });

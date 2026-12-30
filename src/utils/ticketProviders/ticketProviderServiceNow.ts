@@ -219,9 +219,7 @@ export class ServiceNowProvider extends TicketProvider {
 
   async getTicketingWebUrl(): Promise<string | null> {
     if (!this.instanceUrl) {
-      this.instanceUrl = ServiceNowProvider.completeInstanceUrl(
-        (await SecretsManager.getSecret(SERVICENOW_URL_KEY)) || "",
-      );
+      this.instanceUrl = await this.readInstanceUrl();
     }
     return this.instanceUrl || null;
   }
@@ -229,9 +227,9 @@ export class ServiceNowProvider extends TicketProvider {
   /**
    * Reads the three stored values into the instance.
    *
-   * They are only complete together: the CLI connector activates on the same three
-   * variables, and an instance URL alone (exported in the shell for
-   * `sf hardis misc:servicenow-report`, for example) is not a configured connector.
+   * They are only complete together to connect: the CLI connector calls the API on
+   * the same three values. The instance URL alone is enough to link the record
+   * numbers, see getTicketsFromString().
    */
   private async loadStoredCredentials(): Promise<boolean> {
     // Already loaded: getTicketsFromString() runs once per Pull Request of the
@@ -241,13 +239,24 @@ export class ServiceNowProvider extends TicketProvider {
     if (this.instanceUrl && this.user && this.password) {
       return true;
     }
-    this.instanceUrl = ServiceNowProvider.completeInstanceUrl(
-      (await SecretsManager.getSecret(SERVICENOW_URL_KEY)) || "",
-    );
+    this.instanceUrl = await this.readInstanceUrl();
     this.user = (await SecretsManager.getSecret(SERVICENOW_USERNAME_KEY)) || "";
     this.password =
       (await SecretsManager.getSecret(SERVICENOW_PASSWORD_KEY)) || "";
     return Boolean(this.instanceUrl && this.user && this.password);
+  }
+
+  /**
+   * The instance URL: SERVICENOW_URL first (environment, .env file or stored by a
+   * Connect), then serviceNowUrl of .sfdx-hardis.yml, in the order the CLI reads them.
+   */
+  private async readInstanceUrl(projectConfig?: any): Promise<string> {
+    const fromSecrets = await SecretsManager.getSecret(SERVICENOW_URL_KEY);
+    if (fromSecrets) {
+      return ServiceNowProvider.completeInstanceUrl(fromSecrets);
+    }
+    const config = projectConfig || (await getConfig("project"));
+    return ServiceNowProvider.completeInstanceUrl(config?.serviceNowUrl || "");
   }
 
   async initializeConnection(): Promise<boolean | null> {
@@ -270,9 +279,7 @@ export class ServiceNowProvider extends TicketProvider {
    * already stored so a password change does not mean retyping everything.
    */
   async authenticate(): Promise<boolean | null> {
-    const currentUrl = ServiceNowProvider.completeInstanceUrl(
-      (await SecretsManager.getSecret(SERVICENOW_URL_KEY)) || "",
-    );
+    const currentUrl = await this.readInstanceUrl();
     const instanceUrl = await vscode.window.showInputBox({
       prompt: t("enterServiceNowUrl"),
       placeHolder: t("serviceNowUrlPlaceholder"),
@@ -436,17 +443,25 @@ export class ServiceNowProvider extends TicketProvider {
    */
   async getTicketsFromString(str: string): Promise<Ticket[]> {
     // An explicit Disconnect must stop the detection too, and it cannot delete
-    // credentials the developer exported in their own shell: getInstance() has
-    // already forced isAuthenticated to false for a disconnected provider, which
-    // is the only trace of that decision the collection can see.
-    if (this.isAuthenticated === false) {
+    // credentials the developer exported in their own shell. Only a provider that
+    // is not authenticated can be a disconnected one, so the flag is not read for
+    // every Pull Request of a connected provider.
+    if (
+      this.isAuthenticated === false &&
+      (await this.isExplicitlyDisconnected())
+    ) {
       return [];
     }
-    if (!(await this.loadStoredCredentials())) {
-      return [];
-    }
+    // Like the CLI and like Jira: the instance URL is enough to link the record
+    // numbers, credentials missing or refused. Only reading the records needs them.
     const config = await getConfig("project");
+    if (!this.instanceUrl) {
+      this.instanceUrl = await this.readInstanceUrl(config);
+    }
     const instanceUrl = this.instanceUrl;
+    if (!instanceUrl) {
+      return [];
+    }
     const tickets: Ticket[] = [];
     const seenIds = new Set<string>();
     for (const regex of await this.getTicketIdentifierRegexes(config)) {
