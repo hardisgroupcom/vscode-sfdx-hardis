@@ -36,8 +36,8 @@ suite("ServiceNow ticketing provider", () => {
     // A host that starts with "http" is still a bare host, and the scheme is
     // recognized whatever its case, like the CLI does
     assert.strictEqual(
-      ServiceNowProvider.completeInstanceUrl("httpacme.service-now.com"),
-      "https://httpacme.service-now.com",
+      ServiceNowProvider.completeInstanceUrl("http-acme.service-now.com"),
+      "https://http-acme.service-now.com",
     );
     assert.strictEqual(
       ServiceNowProvider.completeInstanceUrl("HTTPS://acme.service-now.com"),
