@@ -197,6 +197,7 @@ export class SfdxHardisConfigHelper {
     { name: "enableSplitDeploymentJobs", scopes: ["global"] },
     { name: "anonymization", scopes: ["global"] },
     { name: "monitoringRepository", scopes: ["global"] },
+    { name: "gitProvider", scopes: ["global"] },
   ];
   static readonly SECTIONS = [
     {
@@ -274,6 +275,7 @@ export class SfdxHardisConfigHelper {
         "autoRetrieveWhenPull",
         "autoRemoveUserPermissions",
         "monitoringRepository",
+        "gitProvider",
       ],
     },
     {

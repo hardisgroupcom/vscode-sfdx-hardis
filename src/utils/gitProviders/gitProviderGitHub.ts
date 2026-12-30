@@ -26,6 +26,7 @@ import {
   showAuthFailureGuidance,
 } from "../providerCredentials";
 import { mapGitHubMergeable } from "./mergeStatus";
+import { githubApiBaseUrl } from "./gitProviderHost";
 
 type WorkflowRun =
   Endpoints["GET /repos/{owner}/{repo}/actions/runs"]["response"]["data"]["workflow_runs"][0];
@@ -128,6 +129,11 @@ export class GitProviderGitHub extends GitProvider {
   }
 
   async authenticate(): Promise<boolean | null> {
+    // The VS Code GitHub session is a github.com one: an enterprise host (GitHub Enterprise
+    // Server, *.ghe.com) refuses it, so only a personal access token can connect there
+    if (this.repoInfo?.host && githubApiBaseUrl(this.repoInfo.host)) {
+      return await this.authenticateWithToken();
+    }
     const builtInLabel = t("githubAuthBuiltIn");
     const tokenLabel = t("githubAuthToken");
     const choice = await vscode.window.showInformationMessage(
@@ -231,10 +237,7 @@ export class GitProviderGitHub extends GitProvider {
     try {
       this.gitHubClient = new Octokit({
         auth: accessToken,
-        baseUrl:
-          this.repoInfo.host === "github.com"
-            ? undefined
-            : `https://${this.repoInfo.host}/api/v3`,
+        baseUrl: githubApiBaseUrl(this.repoInfo.host),
       });
       // validate token by calling GET /user
       await this.gitHubClient.request("GET /user");
