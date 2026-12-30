@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [8.26.1] 2026-12-30
+
 - Pipeline Settings: a Git provider setting, Autodetect by default, declares the provider of a repository whose host does not name it
 - GitHub:
   - Connect with your GitHub CLI (gh) login, no token to create: the extension installs the GitHub CLI and opens its login in a terminal when needed, then connects as soon as you confirm in the browser
