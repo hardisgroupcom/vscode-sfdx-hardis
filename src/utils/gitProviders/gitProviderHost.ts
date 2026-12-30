@@ -1,6 +1,6 @@
 import type { ProviderName } from "./types";
 
-const FORCEABLE_PROVIDERS: ProviderName[] = [
+const CONFIGURABLE_PROVIDERS: ProviderName[] = [
   "gitlab",
   "github",
   "azure",
@@ -17,7 +17,7 @@ export function parseForcedGitProvider(value: unknown): ProviderName | null {
     .trim()
     .toLowerCase();
   return (
-    FORCEABLE_PROVIDERS.find((provider) => provider === configured) || null
+    CONFIGURABLE_PROVIDERS.find((provider) => provider === configured) || null
   );
 }
 
