@@ -84,6 +84,12 @@ export class ServiceNowProvider extends TicketProvider {
   private instanceUrl: string = "";
   private user: string = "";
   private password: string = "";
+  // The instance URL came from serviceNowUrl of .sfdx-hardis.yml: it is read again
+  // from the configuration, so an edit in Pipeline Settings is seen without a reload
+  private instanceUrlFromConfig: boolean = false;
+  // The explicit Disconnect flag, read once: a provider whose credentials were
+  // refused would otherwise read the OS keychain for every Pull Request
+  private explicitlyDisconnected: boolean | null = null;
 
   constructor() {
     super();
@@ -96,7 +102,8 @@ export class ServiceNowProvider extends TicketProvider {
     if (!raw) {
       return "";
     }
-    const withScheme = raw.startsWith("http") ? raw : `https://${raw}`;
+    // Same test as the CLI: a host starting with "http" is still a bare host
+    const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     return withScheme.replace(/\/+$/, "");
   }
 
@@ -218,10 +225,7 @@ export class ServiceNowProvider extends TicketProvider {
   }
 
   async getTicketingWebUrl(): Promise<string | null> {
-    if (!this.instanceUrl) {
-      this.instanceUrl = await this.readInstanceUrl();
-    }
-    return this.instanceUrl || null;
+    return (await this.currentInstanceUrl()) || null;
   }
 
   /**
@@ -239,24 +243,11 @@ export class ServiceNowProvider extends TicketProvider {
     if (this.instanceUrl && this.user && this.password) {
       return true;
     }
-    this.instanceUrl = await this.readInstanceUrl();
+    await this.loadInstanceUrl();
     this.user = (await SecretsManager.getSecret(SERVICENOW_USERNAME_KEY)) || "";
     this.password =
       (await SecretsManager.getSecret(SERVICENOW_PASSWORD_KEY)) || "";
     return Boolean(this.instanceUrl && this.user && this.password);
-  }
-
-  /**
-   * The instance URL: SERVICENOW_URL first (environment, .env file or stored by a
-   * Connect), then serviceNowUrl of .sfdx-hardis.yml, in the order the CLI reads them.
-   */
-  private async readInstanceUrl(projectConfig?: any): Promise<string> {
-    const fromSecrets = await SecretsManager.getSecret(SERVICENOW_URL_KEY);
-    if (fromSecrets) {
-      return ServiceNowProvider.completeInstanceUrl(fromSecrets);
-    }
-    const config = projectConfig || (await getConfig("project"));
-    return ServiceNowProvider.completeInstanceUrl(config?.serviceNowUrl || "");
   }
 
   async initializeConnection(): Promise<boolean | null> {
@@ -279,7 +270,7 @@ export class ServiceNowProvider extends TicketProvider {
    * already stored so a password change does not mean retyping everything.
    */
   async authenticate(): Promise<boolean | null> {
-    const currentUrl = await this.readInstanceUrl();
+    const currentUrl = (await this.readInstanceUrl()).url;
     const instanceUrl = await vscode.window.showInputBox({
       prompt: t("enterServiceNowUrl"),
       placeHolder: t("serviceNowUrlPlaceholder"),
@@ -308,10 +299,12 @@ export class ServiceNowProvider extends TicketProvider {
     }
     const previous = {
       instanceUrl: this.instanceUrl,
+      instanceUrlFromConfig: this.instanceUrlFromConfig,
       user: this.user,
       password: this.password,
     };
     this.instanceUrl = ServiceNowProvider.completeInstanceUrl(instanceUrl);
+    this.instanceUrlFromConfig = false;
     this.user = user;
     this.password = password;
     const connected = await this.checkCredentials({
@@ -326,6 +319,7 @@ export class ServiceNowProvider extends TicketProvider {
     await SecretsManager.setSecret(SERVICENOW_URL_KEY, this.instanceUrl);
     await SecretsManager.setSecret(SERVICENOW_USERNAME_KEY, this.user);
     await SecretsManager.setSecret(SERVICENOW_PASSWORD_KEY, this.password);
+    this.explicitlyDisconnected = false;
     return true;
   }
 
@@ -342,8 +336,10 @@ export class ServiceNowProvider extends TicketProvider {
       }
     }
     await this.markDisconnected();
+    this.explicitlyDisconnected = true;
     this.isAuthenticated = false;
     this.instanceUrl = "";
+    this.instanceUrlFromConfig = false;
     this.user = "";
     this.password = "";
     Logger.log("Disconnected from ServiceNow");
@@ -436,29 +432,28 @@ export class ServiceNowProvider extends TicketProvider {
    * Collects the record numbers of a commit message, a branch name or a Pull
    * Request body.
    *
-   * Nothing is returned when the instance is unknown: several ServiceNow
-   * prefixes are ordinary words followed by digits (`TASK1234`, `REQ1234`), and
-   * a project that has not connected yet must not see them turn into tickets
-   * pointing nowhere.
+   * Nothing is returned when the instance URL is unknown (no SERVICENOW_URL, no
+   * serviceNowUrl): several ServiceNow prefixes are ordinary words followed by
+   * digits (`TASK1234`, `REQ1234`), and a project that has not configured
+   * ServiceNow must not see them turn into tickets pointing nowhere.
    */
   async getTicketsFromString(str: string): Promise<Ticket[]> {
     // An explicit Disconnect must stop the detection too, and it cannot delete
     // credentials the developer exported in their own shell. Only a provider that
     // is not authenticated can be a disconnected one, so the flag is not read for
-    // every Pull Request of a connected provider.
-    if (
-      this.isAuthenticated === false &&
-      (await this.isExplicitlyDisconnected())
-    ) {
-      return [];
+    // every Pull Request of a connected provider, and it is read only once.
+    if (this.isAuthenticated === false) {
+      if (this.explicitlyDisconnected === null) {
+        this.explicitlyDisconnected = await this.isExplicitlyDisconnected();
+      }
+      if (this.explicitlyDisconnected) {
+        return [];
+      }
     }
     // Like the CLI and like Jira: the instance URL is enough to link the record
     // numbers, credentials missing or refused. Only reading the records needs them.
     const config = await getConfig("project");
-    if (!this.instanceUrl) {
-      this.instanceUrl = await this.readInstanceUrl(config);
-    }
-    const instanceUrl = this.instanceUrl;
+    const instanceUrl = await this.currentInstanceUrl(config);
     if (!instanceUrl) {
       return [];
     }
@@ -617,5 +612,51 @@ export class ServiceNowProvider extends TicketProvider {
       ticket.foundOnServer = false;
     }
     return ticket;
+  }
+
+  /**
+   * The instance URL to link the records with. A URL read from serviceNowUrl is read
+   * again from the configuration each time, which costs no keychain read; a URL from
+   * SERVICENOW_URL or a Connect is kept until a Disconnect or a provider reset.
+   */
+  private async currentInstanceUrl(projectConfig?: any): Promise<string> {
+    if (this.instanceUrl && this.instanceUrlFromConfig) {
+      const config = projectConfig || (await getConfig("project"));
+      this.instanceUrl = ServiceNowProvider.completeInstanceUrl(
+        config?.serviceNowUrl || "",
+      );
+    }
+    if (!this.instanceUrl) {
+      await this.loadInstanceUrl(projectConfig);
+    }
+    return this.instanceUrl;
+  }
+
+  /** Reads the instance URL into the instance, remembering where it came from */
+  private async loadInstanceUrl(projectConfig?: any): Promise<void> {
+    const { url, fromConfig } = await this.readInstanceUrl(projectConfig);
+    this.instanceUrl = url;
+    this.instanceUrlFromConfig = fromConfig;
+  }
+
+  /**
+   * The instance URL: SERVICENOW_URL first (stored by a Connect, environment or
+   * .env file), then serviceNowUrl of .sfdx-hardis.yml, like the CLI. Each one is
+   * trimmed on its own: a blank variable must not hide the project configuration.
+   */
+  private async readInstanceUrl(
+    projectConfig?: any,
+  ): Promise<{ url: string; fromConfig: boolean }> {
+    const fromSecrets = ServiceNowProvider.completeInstanceUrl(
+      (await SecretsManager.getSecret(SERVICENOW_URL_KEY)) || "",
+    );
+    if (fromSecrets) {
+      return { url: fromSecrets, fromConfig: false };
+    }
+    const config = projectConfig || (await getConfig("project"));
+    return {
+      url: ServiceNowProvider.completeInstanceUrl(config?.serviceNowUrl || ""),
+      fromConfig: true,
+    };
   }
 }

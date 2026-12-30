@@ -33,6 +33,16 @@ suite("ServiceNow ticketing provider", () => {
       "https://acme.service-now.com",
     );
     assert.strictEqual(ServiceNowProvider.completeInstanceUrl(""), "");
+    // A host that starts with "http" is still a bare host, and the scheme is
+    // recognized whatever its case, like the CLI does
+    assert.strictEqual(
+      ServiceNowProvider.completeInstanceUrl("httpacme.service-now.com"),
+      "https://httpacme.service-now.com",
+    );
+    assert.strictEqual(
+      ServiceNowProvider.completeInstanceUrl("HTTPS://acme.service-now.com"),
+      "HTTPS://acme.service-now.com",
+    );
   });
 
   test("a record link opens the form of its table, by sys_id or by number", () => {
@@ -273,7 +283,10 @@ suite("ServiceNow records collected from a string", () => {
         ? "https://acme.service-now.com"
         : options.instanceUrl;
     (provider as any).instanceUrl = instanceUrl;
-    (provider as any).readInstanceUrl = async () => instanceUrl;
+    (provider as any).readInstanceUrl = async () => ({
+      url: instanceUrl,
+      fromConfig: false,
+    });
     provider.isExplicitlyDisconnected = async () => false;
     return provider;
   }
@@ -350,6 +363,44 @@ suite("ServiceNow records collected from a string", () => {
         url: "https://acme.service-now.com/incident.do?sysparm_query=number%3DINC0012345",
       },
     ]);
+  });
+
+  test("an instance URL from serviceNowUrl follows an edit of the configuration", async () => {
+    // Pipeline Settings saves .sfdx-hardis.yml without resetting the provider
+    const provider = buildProvider({ connected: false, regexes: [] });
+    (provider as any).instanceUrlFromConfig = true;
+    assert.strictEqual(
+      await (provider as any).currentInstanceUrl({
+        serviceNowUrl: "other.service-now.com",
+      }),
+      "https://other.service-now.com",
+    );
+  });
+
+  test("an instance URL from SERVICENOW_URL or a Connect is kept", async () => {
+    const provider = buildProvider({ connected: false, regexes: [] });
+    assert.strictEqual(
+      await (provider as any).currentInstanceUrl({
+        serviceNowUrl: "other.service-now.com",
+      }),
+      "https://acme.service-now.com",
+    );
+  });
+
+  test("the Disconnect flag is read once, not for every Pull Request", async () => {
+    const provider = buildProvider({
+      connected: false,
+      regexes: [/((?:INC|CHG)[0-9]{4,})/gim],
+    });
+    provider.isAuthenticated = false;
+    let reads = 0;
+    provider.isExplicitlyDisconnected = async () => {
+      reads++;
+      return false;
+    };
+    await provider.getTicketsFromString("fix INC0012345");
+    await provider.getTicketsFromString("fix CHG0012345");
+    assert.strictEqual(reads, 1);
   });
 
   test("nothing is collected after an explicit Disconnect", async () => {
@@ -468,8 +519,9 @@ suite("Provider-specific settings visibility", () => {
     }
   });
 
-  test("the four ServiceNow settings depend on the ticketing provider", () => {
+  test("the ServiceNow settings depend on the ticketing provider", () => {
     for (const key of [
+      "serviceNowUrl",
       "serviceNowTicketRegex",
       "serviceNowTablePrefixes",
       "serviceNowCommentField",
