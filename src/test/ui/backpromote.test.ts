@@ -1347,6 +1347,44 @@ suite("Backpromote panel UI tests", function () {
     assert.strictEqual(initData.summary.canRun, true);
   });
 
+  test("opened for an org it does not know, the panel selects no other org", async function () {
+    const plans = () =>
+      backpromoteCalls().filter((entry) => entry.args.includes("--plan"))
+        .length;
+    const openFor = (targetOrgUsername: string) =>
+      vscode.commands.executeCommand("vscode-sfdx-hardis.showBackpromote", {
+        targetOrgUsername,
+        parentBranch: "integration",
+      });
+    const waitForNoOrg = (label: string) =>
+      waitFor(
+        () => {
+          const data = panelManager.getPanel(LWC_ID)?.getInitializationData();
+          return data?.loading === false && data.setup && !data.targetOrg
+            ? data
+            : null;
+        },
+        20000,
+        label,
+      );
+    panelManager.disposePanel(LWC_ID);
+    let before = plans();
+    await openFor("someone@mycompany.com.other");
+    const opened = await waitForNoOrg("a new panel without org");
+    assert.strictEqual(opened.parentBranch, "integration");
+    assert.ok(!opened.plan);
+    assert.strictEqual(plans(), before, "no plan on another org");
+
+    // The same with a panel already open on the default org
+    await openPanel();
+    assert.ok(initData.targetOrg);
+    before = plans();
+    await openFor("someone@mycompany.com.other");
+    assert.ok(!(await waitForNoOrg("the open panel without org")).plan);
+    assert.strictEqual(plans(), before);
+    panelManager.disposePanel(LWC_ID);
+  });
+
   test("the commands tree and the DevOps Pipeline open the panel", async function () {
     // The commands tree entry runs the command of the panel
     const commands = await vscode.commands.getCommands(true);

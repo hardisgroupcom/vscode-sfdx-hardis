@@ -483,7 +483,12 @@ suite("Release versioning", () => {
       const html = readModuleFile("pipeline", "pipeline.html");
       assert.match(
         html,
-        /aria-busy=\{versionsToggleBusy\} onclick=\{handleToggleVersions\}><template if:true=\{isLoadingReleaseVersions\}><span class="hardis-button-spinner" aria-hidden="true"><\/span><\/template>\{i18n\.pipelineViewVersions\}<\/button>/,
+        /class="pipeline-versions-switch" aria-busy=\{versionsToggleBusy\}[^>]*>\s*<template if:true=\{isLoadingReleaseVersions\}><span class="hardis-button-spinner" aria-hidden="true"><\/span><\/template>\s*<lightning-input type="toggle" label=\{i18n\.pipelineViewVersions\} checked=\{showReleaseVersions\}/,
+      );
+      // The legend is closed by default: a failure is told in the toolbar
+      assert.ok(
+        html.indexOf("pipeline-versions-status") <
+          html.indexOf('<div class="pipeline-legend">'),
       );
       const legend = html.slice(
         html.indexOf('<div class="pipeline-legend">'),

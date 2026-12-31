@@ -233,6 +233,40 @@ async function recordHorizontalScrollbarsAt(
 }
 
 /**
+ * Opens the window of a major branch from the diagram. The node is found by its
+ * id: where mermaid puts it depends on the branches of the fixture.
+ */
+async function clickBranchNode(branch: string): Promise<void> {
+  const clicked = await inWebview(`
+    const node = deepAll(panelDocument, "g.node").find((element) =>
+      (element.id || "").includes("flowchart-${branch}Branch-"),
+    );
+    if (!node) {
+      return null;
+    }
+    const shape = node.querySelector("rect, path, polygon") || node;
+    shape.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    return true;
+  `);
+  assert.ok(clicked, `${branch} is in the diagram`);
+}
+
+/** Opens a Pull Request from the feature branches list of the diagram */
+async function clickListedPullRequest(number: number): Promise<void> {
+  const clicked = await inWebview(`
+    const row = deepAll(panelDocument, '[data-list-action="pullRequest"]').find(
+      (element) => element.textContent.includes("#${number}"),
+    );
+    if (!row) {
+      return null;
+    }
+    row.click();
+    return true;
+  `);
+  assert.ok(clicked, `Pull Request #${number} is listed in the diagram`);
+}
+
+/**
  * Captures the window once the panel stopped changing.
  *
  * Panels finish rendering asynchronously (the pipeline builds its mermaid
@@ -538,17 +572,9 @@ function parsePoint(
   };
 }
 
-const BRANCH_NODE = (() => {
-  // The universe carries the point, so a fixture that changes the diagram
-  // updates it in the same commit rather than in an environment variable
-  // somebody has to remember. The variable still wins, for a one-off run.
-  const raw =
-    process.env.SFDX_HARDIS_DOC_SCREENSHOTS_BRANCH_NODE ||
-    universeSetting("branchNode") ||
-    "850,446";
-  const [x, y] = raw.split(",").map((part) => Number(part.trim()));
-  return { x: Number.isFinite(x) ? x : 850, y: Number.isFinite(y) ? y : 446 };
-})();
+/** Major branch whose window the branch modal captures open */
+const MODAL_BRANCH =
+  process.env.SFDX_HARDIS_DOC_SCREENSHOTS_BRANCH_NODE || "integration";
 
 /**
  * Feature branch the contribution cards and the deployment action editors are
@@ -568,16 +594,6 @@ const FEATURE_BRANCH =
  */
 const PROMOTION_VARIANT =
   process.env.SFDX_HARDIS_DOC_SCREENSHOTS_PROMOTION === "true";
-/**
- * uat branch node of the diagram, in the coordinates of the captured PNG.
- * Mermaid lays it out from the branches the fixture carries, so a universe
- * names its own point through `promotionNode` in its universe.json.
- */
-const PROMOTION_UAT_NODE = parsePoint(
-  universeSetting("promotionNode"),
-  1097,
-  407,
-);
 /** Promotion branch of the fixture, source of the open promotion it carries */
 const PROMOTION_BRANCH =
   universeSetting("promotionBranch") || "promotion/uat/preprod/2026-08-20-0930";
@@ -1594,6 +1610,28 @@ suite("Documentation screenshots", function () {
     });
   });
 
+  test("devops pipeline: legend", async function () {
+    if (!shouldTake("pipeline-legend")) {
+      this.skip();
+    }
+    await shootPanel(panelManager, {
+      name: "devops-pipeline",
+      command: "vscode-sfdx-hardis.showPipeline",
+      lwcId: "s-pipeline",
+      ready: pipelineFullyLoaded,
+      settleMs: 9000,
+      force: true,
+    });
+    await inWebview(`
+      deepAll(panelDocument, "button[aria-expanded]")
+        .find((button) => button.textContent.trim() === "Legend")
+        .click();
+      return true;
+    `);
+    await sleep(800);
+    await captureStable("pipeline-legend");
+  });
+
   // The two menus of the DevOps Pipeline header, opened, then the package
   // viewer each entry of the second one opens. The course sends learners to
   // manifest/package.xml through this viewer, never through the Explorer, and
@@ -1825,13 +1863,7 @@ suite("Documentation screenshots", function () {
       force: true,
     });
     await sleep(1000);
-    // Click the major branch node of the diagram to open its window. The node is
-    // laid out by mermaid, so where it lands depends on how many feature
-    // branches the fixture carries: an alternate universe names its own point
-    // through SFDX_HARDIS_DOC_SCREENSHOTS_BRANCH_NODE ("x,y"). With the wrong
-    // point the click hits empty canvas and the capture is a pipeline with no
-    // window, which is what happened before this was configurable.
-    await click(BRANCH_NODE.x, BRANCH_NODE.y);
+    await clickBranchNode(MODAL_BRANCH);
     await sleep(2500);
     await cleanChrome();
     await captureStable("pipeline-branch-modal");
@@ -2358,7 +2390,7 @@ suite("Documentation screenshots", function () {
       force: true,
     });
     await sleep(1000);
-    await click(BRANCH_NODE.x, BRANCH_NODE.y);
+    await clickBranchNode(MODAL_BRANCH);
     await sleep(2500);
     await click(958, 227); // "Deployment Actions" tab of the modal
     // The statuses come from the mocked CLI after the tab is filled
@@ -2437,7 +2469,7 @@ suite("Documentation screenshots", function () {
     // Window of uat: the User Stories waiting there, with the checkbox column
     // and the "Create promotion" button the release manager uses
     await sleep(1000);
-    await click(PROMOTION_UAT_NODE.x, PROMOTION_UAT_NODE.y);
+    await clickBranchNode("uat");
     await sleep(2500);
     await cleanChrome();
     for (const row of PROMOTION_TICKED_ROWS) {
@@ -2510,20 +2542,8 @@ suite("Documentation screenshots", function () {
       force: true,
     });
     // Window of preprod: its last check failed and is older than the validity.
-    // The node is clicked by its id rather than at a point, since the layout
-    // depends on the branches of the fixture
     await sleep(1000);
-    await inWebview(`
-      const node = deepAll(panelDocument, "g.node").find((element) =>
-        /flowchart-preprodBranch-/.test(element.id || ""),
-      );
-      if (!node) {
-        return null;
-      }
-      const shape = node.querySelector("rect, path, polygon") || node;
-      shape.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      return true;
-    `);
+    await clickBranchNode("preprod");
     await sleep(2500);
     // The check is the last tab of the window (the last role="tab" element is
     // the overflow menu of the tab bar, so the tab is found by its value)
@@ -2588,7 +2608,7 @@ suite("Documentation screenshots", function () {
       lwcId: "s-pipeline",
       ready: (data: any) =>
         // The list is read in the background, after the first draw: wait for the orgs (the
-        // empty list variant waits out the timeout and captures its + nodes)
+        // empty list variant waits out the timeout and captures its empty lists)
         pipelineFullyLoaded(data) &&
         (data?.pipelineData?.devOrgs || []).length > 0,
       settleMs: 9000,
@@ -2611,13 +2631,13 @@ suite("Documentation screenshots", function () {
     }
     await sleep(3000);
     // The list arrives in the background after the first draw: unless the run
-    // serves an empty list, wait until the webview has drawn an org (not only a +)
+    // serves an empty list, wait until the webview has drawn an org (not only empty lists)
     const expectsOrgs =
       process.env.SFDX_HARDIS_DOC_SCREENSHOTS_DEV_ORGS_EMPTY !== "true";
     for (let attempt = 0; expectsOrgs && attempt < 90; attempt++) {
       const drawn = await inWebview(`
-        return deepAll(panelDocument, "g.node").some((node) =>
-          /DevOrg-\\d/.test(node.id || ""),
+        return (
+          deepAll(panelDocument, '[data-list-action="devOrg"]').length > 0
         );
       `);
       if (drawn) {
@@ -2627,17 +2647,18 @@ suite("Documentation screenshots", function () {
     }
     await cleanChrome();
     await captureStable("dev-orgs-pipeline");
-    // Details window of the sandbox missing three Pull Requests. The node is
-    // clicked by its id, since the layout depends on the orgs of the fixture
+    // Details window of the sandbox missing three Pull Requests. Its row is
+    // found by the id of the org, since the order depends on the fixture
+    const devOrgNode = "org00D5f0000012XycEAEDevOrg";
     const opened = await inWebview(`
-      const node = deepAll(panelDocument, "g.node").find((element) =>
-        /flowchart-org00D5f0000012XycEAEDevOrg-/.test(element.id || ""),
-      );
-      if (!node) {
+      const row = deepAll(
+        panelDocument,
+        '[data-list-action="devOrg"]',
+      ).find((element) => element.dataset.listKey === "${devOrgNode}");
+      if (!row) {
         return null;
       }
-      const shape = node.querySelector("rect, path, polygon") || node;
-      shape.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      row.click();
       return true;
     `);
     if (opened) {
@@ -5374,7 +5395,7 @@ suite("Documentation screenshots", function () {
             [501, 228, 1334, 48],
             "above",
           );
-          await click(603, 457); // feature branch of Pull Request #130
+          await clickListedPullRequest(130);
           await sleep(2300);
           caption("Its tickets", [505, 350, 1326, 56]);
           await click(TABS.tickets, TAB_Y);
@@ -5442,7 +5463,7 @@ suite("Documentation screenshots", function () {
             "below",
             "end",
           );
-          await click(852, 403); // integration branch
+          await clickBranchNode("integration");
           await sleep(2300);
           caption("");
           await click(SHOWCASE_MERGED_ROW.x, SHOWCASE_MERGED_ROW.y);

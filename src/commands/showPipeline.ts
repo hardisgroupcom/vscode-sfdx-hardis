@@ -109,6 +109,8 @@ let devOrgsLoginListener: vscode.Disposable | undefined;
 // The last connection check of each development org: Open and Connect use it, never a username
 // sent by the webview
 const devOrgConnections = new Map<string, DevOrgConnection>();
+// The backpromote that waits for the login to its development org
+let backpromoteAfterLogin: DevOrgBackpromote | null = null;
 // Same rule for the listener of the setting behind the Versions toggle
 let showReleaseVersionsListener: vscode.Disposable | undefined;
 // Raised each time the command runs: release versions asked by an earlier run are not sent
@@ -571,9 +573,12 @@ export function registerShowPipeline(commands: Commands) {
       // read again with the pipeline. One listener, replaced like the focus one when the command
       // runs again over a panel that is still open.
       devOrgsCommandListener?.dispose();
-      devOrgsCommandListener = onCommandCompleted((command) => {
+      devOrgsCommandListener = onCommandCompleted((command, status) => {
         if (isDevOrgsChangeCommand(command) && !panel.isDisposed()) {
           void loadPipelineFull({ devOrgsMaxAgeMs: 0 });
+        }
+        if (command === "hardis:org:select") {
+          void resumeDevOrgBackpromote(status);
         }
       });
       panel.addDisposable(devOrgsCommandListener);
@@ -1149,20 +1154,19 @@ export function registerShowPipeline(commands: Commands) {
             loadPipelineFull({ devOrgsMaxAgeMs: Number.POSITIVE_INFINITY }),
           );
         } else if (type === "backpromoteDevOrg") {
-          // The chip on the line of an org: its backpromote, from its target branch. An org not
-          // connected on this computer opens the panel on the branch, which asks for the org.
-          const parentBranch =
-            typeof data?.parentBranch === "string" &&
-            /^[\w./-]+$/.test(data.parentBranch)
-              ? data.parentBranch
-              : null;
-          const targetOrgUsername = await findDevOrgUsername(data?.orgId);
-          await vscode.commands.executeCommand(
-            "vscode-sfdx-hardis.showBackpromote",
-            targetOrgUsername
-              ? { targetOrgUsername, parentBranch }
-              : { parentBranch },
-          );
+          // The chip on the line of an org: its backpromote, from its target branch
+          await backpromoteDevOrg({
+            orgId: data?.orgId,
+            devOrg: findDevOrgView(
+              pipelineProperties?.pipelineData?.devOrgs,
+              data?.orgId,
+            ),
+            parentBranch:
+              typeof data?.parentBranch === "string" &&
+              /^[\w./-]+$/.test(data.parentBranch)
+                ? data.parentBranch
+                : null,
+          });
         } else if (type === "getDevOrgConnection") {
           const connection = await checkDevOrgConnection(data?.orgId);
           panel.sendMessage({
@@ -1193,24 +1197,13 @@ export function registerShowPipeline(commands: Commands) {
             devOrg?.instanceUrl,
           );
         } else if (type === "connectDevOrg") {
-          // The Connect button: a new login through the instance URL of the org, replacing the
-          // login the last check found when it no longer works. A scratch org login is never
-          // replaced: sfdx-hardis would delete it first, and its user rarely has a password.
-          const devOrg = findDevOrgView(
-            pipelineProperties?.pipelineData?.devOrgs,
+          // The Connect button
+          connectDevOrg(
             data?.orgId,
-          );
-          const connection = rememberedDevOrgConnection(data?.orgId);
-          const isScratch =
-            connection?.scratch === true || devOrg?.orgType === "scratch";
-          // No setDefault: sfdx-hardis asks whether the org becomes the default one
-          const command = buildOrgReconnectCommand({
-            instanceUrl: devOrg?.instanceUrl,
-            username: isScratch ? null : connection?.username,
-          });
-          void vscode.commands.executeCommand(
-            "vscode-sfdx-hardis.execute-command",
-            command,
+            findDevOrgView(
+              pipelineProperties?.pipelineData?.devOrgs,
+              data?.orgId,
+            ),
           );
         } else if (type === "registerDevOrg") {
           const pipelineData = pipelineProperties?.pipelineData;
@@ -1668,7 +1661,7 @@ export function registerShowPipeline(commands: Commands) {
       }
       const featureBranchGroupThreshold = config.get<number>(
         "pipelineFeatureBranchGroupThreshold",
-        3,
+        5,
       );
       const devOrgs = await devOrgsPromise;
       perfStep("devOrgs");
@@ -2720,24 +2713,77 @@ async function refreshDevOrgs(
   }
 }
 
+// A backpromote asked on the line of a development org
+interface DevOrgBackpromote {
+  orgId: unknown;
+  devOrg: DevOrgView | null;
+  parentBranch: string | null;
+}
+
 /**
- * Username of the development org among the orgs authenticated on this computer, from the cached
- * org list, null when it is not one of them: the Backpromote chip of the line of an org needs it,
- * and opens its panel at once (no connection check, the details window does that one).
+ * Opens the Backpromote panel on a development org. Without a working login on this computer, the
+ * user is asked to connect to the org first: the panel opens once the login ends.
  */
-async function findDevOrgUsername(orgId: unknown): Promise<string | null> {
-  try {
-    const orgs = await listAllOrgs(false, true);
-    const match = orgs.find(
-      (org) => org.username && isSameOrgId(org.orgId, orgId),
-    );
-    return match?.username || null;
-  } catch (e: any) {
-    Logger.log(
-      `[vscode-sfdx-hardis] Orgs not listed for a development org: ${e?.message || e}`,
-    );
-    return null;
+async function backpromoteDevOrg(request: DevOrgBackpromote): Promise<void> {
+  backpromoteAfterLogin = null;
+  const connection = await vscode.window.withProgress(
+    {
+      location: vscode.ProgressLocation.Notification,
+      title: t("devOrgConnectionChecking"),
+    },
+    () => checkDevOrgConnection(request.orgId),
+  );
+  if (connection.connected && connection.username) {
+    await vscode.commands.executeCommand("vscode-sfdx-hardis.showBackpromote", {
+      targetOrgUsername: connection.username,
+      parentBranch: request.parentBranch,
+    });
+    return;
   }
+  const connect = t("devOrgConnect");
+  const choice = await vscode.window.showWarningMessage(
+    t("devOrgBackpromoteConnectFirst", {
+      name: request.devOrg?.name || String(request.orgId || ""),
+    }),
+    { modal: true },
+    connect,
+  );
+  if (choice === connect) {
+    backpromoteAfterLogin = request;
+    connectDevOrg(request.orgId, request.devOrg);
+  }
+}
+
+/**
+ * The login asked before a backpromote ended: the backpromote goes on, and asks again when the
+ * login was made to another org. A login that failed or was stopped drops it.
+ */
+async function resumeDevOrgBackpromote(loginStatus: string): Promise<void> {
+  const request = backpromoteAfterLogin;
+  backpromoteAfterLogin = null;
+  if (request && loginStatus === "success") {
+    await backpromoteDevOrg(request);
+  }
+}
+
+/**
+ * A new login through the instance URL of the org, replacing the login the last check found when
+ * it no longer works. A scratch org login is never replaced: sfdx-hardis would delete it first,
+ * and its user rarely has a password.
+ */
+function connectDevOrg(orgId: unknown, devOrg: DevOrgView | null): void {
+  const connection = rememberedDevOrgConnection(orgId);
+  const isScratch =
+    connection?.scratch === true || devOrg?.orgType === "scratch";
+  // No setDefault: sfdx-hardis asks whether the org becomes the default one
+  const command = buildOrgReconnectCommand({
+    instanceUrl: devOrg?.instanceUrl,
+    username: isScratch ? null : connection?.username,
+  });
+  void vscode.commands.executeCommand(
+    "vscode-sfdx-hardis.execute-command",
+    command,
+  );
 }
 
 /**

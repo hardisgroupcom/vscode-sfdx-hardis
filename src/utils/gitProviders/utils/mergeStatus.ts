@@ -82,10 +82,3 @@ export function hasMergeConflicts(
 ): boolean {
   return pullRequest?.mergeStatus === "conflicts";
 }
-
-/** True when at least one of these Pull Requests has merge conflicts. */
-export function anyMergeConflict(pullRequests: PullRequest[]): boolean {
-  return (pullRequests || []).some((pullRequest) =>
-    hasMergeConflicts(pullRequest),
-  );
-}

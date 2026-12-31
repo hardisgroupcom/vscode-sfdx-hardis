@@ -32,6 +32,7 @@ export const sectionDefs = [
       "vsCodeSfdxHardis.orgColorMode",
       "vsCodeSfdxHardis.showOrgStatusBarItem",
       "vsCodeSfdxHardis.colorUpdateLocation",
+      "vsCodeSfdxHardis.showCommandSuccessConfetti",
     ],
   },
   {

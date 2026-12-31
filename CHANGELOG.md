@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- DevOps Pipeline:
+  - The feature branches are listed per target branch, with the Pull Requests that need you first. A click on a row opens the Pull Request, a click on its status opens the job, and the status pulses while the job runs
+  - The development orgs are listed per target branch, with their owner, tags and Pull Requests to backpromote, and a + to register one
+  - The buttons are in a row above the diagram, with the number of branches, Pull Requests and orgs, Versions is a toggle, and the legend opens with its own button
+  - Fix the backpromote of a development org that could open on another org: it asks to connect to the org first when needed
+  - The branches with the most branches behind them are at the bottom of the diagram
+- Command runner: a card at the end tells how the command ended, with a mascot, a button to go to the error, and confetti on success (they can be turned off in the extension settings). A command you stop is no longer shown as failed
 - ServiceNow: a new ServiceNow URL setting in Pipeline Settings links the tickets of the DevOps Pipeline, even before you connect to ServiceNow. The login no longer asks for the URL when it is already known
 - Security: bump ws and js-yaml to fix security advisories
 
