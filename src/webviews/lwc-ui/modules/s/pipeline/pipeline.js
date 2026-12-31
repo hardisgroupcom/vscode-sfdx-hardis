@@ -4,7 +4,7 @@
 // eslint-env es6
 import { LightningElement, api, track } from "lwc";
 import { SharedMixin } from "s/sharedMixin";
-import { getAvatarClass, getInitials } from "s/avatarUtils";
+import { getInitials, getUserAvatarClass } from "s/avatarUtils";
 import {
   drawDevOrgList,
   drawFeatureList,
@@ -985,7 +985,12 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       // Initials avatar for the author column (avatarText cell type). The
       // color variant is stable per author (hash of the name).
       copy.authorInitials = getInitials(copy.authorLabel) || "?";
-      copy.authorAvatarClass = getAvatarClass(copy.authorLabel);
+      copy.authorAvatarClass = getUserAvatarClass(
+        copy.authorLabel,
+        copy.authorPictureUrl,
+        "git",
+        copy.author?.name,
+      );
 
       // Compact merge date: "Aug 15, 18:30" (adds the year when not current)
       // so the column stays on a single line.
@@ -6605,7 +6610,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
         ...this._actionDisplayFields(
           typeCode,
           when,
-          this.modalActions[actionIndex].authorLabel,
+          this.modalActions[actionIndex],
         ),
         _fullAction: {
           ...action,
@@ -6636,11 +6641,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
         when: whenLabel,
         whenCode: when,
         typeCode: typeCode,
-        ...this._actionDisplayFields(
-          typeCode,
-          when,
-          this._modalPrAuthorLabel(),
-        ),
+        ...this._actionDisplayFields(typeCode, when, this._modalSinglePr()),
         prLabel: `#${prNumber} - ${action.pullRequest?.title || ""}`,
         prWebUrl: action.pullRequest?.webUrl || "",
         prNumber: prNumber,
@@ -6684,28 +6685,34 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     return {
       statusPillClass: getTicketStatusPillClass(ticket.statusLabel),
       authorInitials: getInitials(authorLabel),
-      authorAvatarClass: authorLabel ? getAvatarClass(authorLabel) : "",
+      authorAvatarClass: authorLabel
+        ? getUserAvatarClass(authorLabel, ticket.authorPictureUrl, "ticket")
+        : "",
     };
   }
 
   // Colored type/when pills + initials avatar of the pull request author,
   // shared by the aggregated actions and the ones edited in the modal
-  _actionDisplayFields(typeCode, whenCode, authorLabel) {
-    const author = authorLabel || "";
+  _actionDisplayFields(typeCode, whenCode, pr) {
+    const author = pr?.authorLabel || "";
+    const authorPictureUrl = pr?.authorPictureUrl || "";
     return {
       typePillClass: getActionTypePillClass(typeCode),
       whenPillClass: getActionWhenPillClass(whenCode),
       authorLabel: author,
+      authorPictureUrl,
       authorInitials: getInitials(author),
-      authorAvatarClass: author ? getAvatarClass(author) : "",
+      authorAvatarClass: author
+        ? getUserAvatarClass(author, authorPictureUrl, "git", pr.author?.name)
+        : "",
     };
   }
 
-  // Author of the pull request the modal is currently showing (single PR mode)
-  _modalPrAuthorLabel() {
+  // Pull request the modal is currently showing (single PR mode)
+  _modalSinglePr() {
     return this.modalPullRequests.length === 1
-      ? this.modalPullRequests[0].authorLabel || ""
-      : "";
+      ? this.modalPullRequests[0]
+      : null;
   }
 
   _aggregateTicketsFromPRs(prs) {
@@ -7526,7 +7533,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
               typeCode: typeCode,
               when: whenLabel,
               whenCode: when,
-              ...this._actionDisplayFields(typeCode, when, pr.authorLabel),
+              ...this._actionDisplayFields(typeCode, when, pr),
               prLabel: `#${pr.number} - ${pr.title || ""}`,
               prWebUrl: pr.webUrl || "",
               prNumber: pr.number || 0,

@@ -129,6 +129,14 @@ export class TicketProvider {
   }
 
   /**
+   * Headers to download the picture of a user with. Only for an address of the ticketing tool
+   * itself: credentials never go to another server.
+   */
+  async getPictureHeaders(_url: string): Promise<Record<string, string>> {
+    return {};
+  }
+
+  /**
    * Secret key used to remember that the user explicitly disconnected this ticketing
    * provider. Mirrors the `_DISCONNECTED` flag used by git providers whose session
    * cannot be revoked programmatically.

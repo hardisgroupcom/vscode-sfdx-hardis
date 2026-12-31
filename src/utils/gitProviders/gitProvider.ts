@@ -367,6 +367,14 @@ export class GitProvider {
     return null;
   }
 
+  /**
+   * Headers to download the picture of a user with. Only for an address of the provider itself:
+   * credentials never go to another server.
+   */
+  async getPictureHeaders(_url: string): Promise<Record<string, string>> {
+    return {};
+  }
+
   async getJobsForBranchLatestCommit(
     _branchName: string,
   ): Promise<{ jobs: Job[]; jobsStatus: JobStatus } | null> {

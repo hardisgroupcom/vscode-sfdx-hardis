@@ -8,7 +8,7 @@
                 </template>
                 <template if:true={authorLabel}>
                     <span class="hardis-cell-flex">
-                        <span class={authorAvatarClass}>{authorInitials}</span>
+                        <span class={authorAvatarClass} data-initials={authorInitials} aria-hidden="true"></span>
                         <span class="hardis-avatar-name">{authorLabel}</span>
                     </span>
                 </template>

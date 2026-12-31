@@ -1,0 +1,378 @@
+{
+  "version": 3,
+  "runId": "dev4b2c",
+  "mode": "plan",
+  "status": "ok",
+  "message": null,
+  "targetOrg": {
+    "alias": "dev",
+    "username": "alex.martin@mycompany.com.dev",
+    "instanceUrl": "https://mycompany--dev.sandbox.my.salesforce.com",
+    "orgId": "00D5f0000012XycEAE",
+    "sandboxName": "dev",
+    "orgType": "sandbox",
+    "tracksSource": true,
+    "refusal": null
+  },
+  "parentBranch": "integration",
+  "allowedParentBranches": ["integration", "preprod"],
+  "gitRoot": "/tmp/mock-workspace",
+  "backpromoteBranch": {
+    "name": "backpromote/integration/dev",
+    "existsOnOrigin": true,
+    "head": "c119000000000000000000000000000000000000",
+    "pendingMerges": []
+  },
+  "checkout": {
+    "originalBranch": "feature/CRM-1042-account-hierarchy",
+    "currentBranch": "feature/CRM-1042-account-hierarchy",
+    "clean": true,
+    "dirtyFiles": [],
+    "stashed": false,
+    "stashMessage": null,
+    "onBackpromoteBranch": false
+  },
+  "pullRequests": [
+    {
+      "number": 124,
+      "title": "CRM-1049 Opportunity stage notifications",
+      "author": "Sam Dubois",
+      "mergeDate": "2026-08-19T15:10:00.000Z",
+      "sourceBranch": "feature/CRM-1049-opportunity-stage-notification",
+      "commit": "c124000000000000000000000000000000000000",
+      "webUrl": "https://github.com/mycompany/salesforce-crm/pull/124",
+      "itemCount": 2,
+      "actionCount": 0,
+      "backpromote": null,
+      "beforeRefresh": false,
+      "beforeLastBackpromote": false,
+      "selected": false,
+      "inWindow": true,
+      "scanned": true
+    },
+    {
+      "number": 123,
+      "title": "CRM-1044 Segment field on Account",
+      "author": "Alex Martin",
+      "mergeDate": "2026-08-18T17:42:00.000Z",
+      "sourceBranch": "feature/CRM-1044-account-segment-field",
+      "commit": "c123000000000000000000000000000000000000",
+      "webUrl": "https://github.com/mycompany/salesforce-crm/pull/123",
+      "itemCount": 3,
+      "actionCount": 1,
+      "backpromote": null,
+      "beforeRefresh": false,
+      "beforeLastBackpromote": false,
+      "selected": false,
+      "inWindow": true,
+      "scanned": true
+    },
+    {
+      "number": 122,
+      "title": "CRM-1038 Minimize Sales User profile",
+      "author": "Lisa Chen",
+      "mergeDate": "2026-08-17T10:05:00.000Z",
+      "sourceBranch": "feature/CRM-1038-minimize-sales-profile",
+      "commit": "c122000000000000000000000000000000000000",
+      "webUrl": "https://github.com/mycompany/salesforce-crm/pull/122",
+      "itemCount": 2,
+      "actionCount": 1,
+      "backpromote": null,
+      "beforeRefresh": false,
+      "beforeLastBackpromote": false,
+      "selected": true,
+      "inWindow": true,
+      "scanned": true
+    },
+    {
+      "number": 120,
+      "title": "CRM-1027 Quote PDF template",
+      "author": "Sam Dubois",
+      "mergeDate": "2026-08-11T09:30:00.000Z",
+      "sourceBranch": "feature/CRM-1027-quote-pdf-template",
+      "commit": "c120000000000000000000000000000000000000",
+      "webUrl": "https://github.com/mycompany/salesforce-crm/pull/120",
+      "itemCount": 3,
+      "actionCount": 0,
+      "backpromote": {
+        "date": "2026-08-11T14:02:00.000Z",
+        "user": "Alex Martin",
+        "status": "complete",
+        "leftOut": []
+      },
+      "beforeRefresh": false,
+      "beforeLastBackpromote": false,
+      "selected": false,
+      "inWindow": false,
+      "scanned": true
+    }
+  ],
+  "scan": {
+    "read": 4,
+    "limit": 100,
+    "found": true,
+    "hasMore": false
+  },
+  "window": {
+    "fromCommit": "c120000000000000000000000000000000000000",
+    "toCommit": "c124000000000000000000000000000000000000",
+    "startPullRequest": 122
+  },
+  "items": [
+    {
+      "key": "ApexClass:OpportunityStageNotifier",
+      "type": "ApexClass",
+      "name": "OpportunityStageNotifier",
+      "files": [
+        "force-app/main/default/classes/OpportunityStageNotifier.cls",
+        "force-app/main/default/classes/OpportunityStageNotifier.cls-meta.xml"
+      ],
+      "pullRequests": [124],
+      "excludedLastTime": false,
+      "noOverwrite": false
+    },
+    {
+      "key": "CustomField:Account.Segment__c",
+      "type": "CustomField",
+      "name": "Account.Segment__c",
+      "files": [
+        "force-app/main/default/objects/Account/fields/Segment__c.field-meta.xml"
+      ],
+      "pullRequests": [123],
+      "excludedLastTime": false,
+      "noOverwrite": false
+    },
+    {
+      "key": "Flow:Opportunity_Stage_Notification",
+      "type": "Flow",
+      "name": "Opportunity_Stage_Notification",
+      "files": [
+        "force-app/main/default/flows/Opportunity_Stage_Notification.flow-meta.xml"
+      ],
+      "pullRequests": [124],
+      "excludedLastTime": false,
+      "noOverwrite": false
+    },
+    {
+      "key": "Layout:Account-Account Layout",
+      "type": "Layout",
+      "name": "Account-Account Layout",
+      "files": [
+        "force-app/main/default/layouts/Account-Account Layout.layout-meta.xml"
+      ],
+      "pullRequests": [123],
+      "excludedLastTime": false,
+      "noOverwrite": false
+    },
+    {
+      "key": "PermissionSet:Account_Segment_Edit",
+      "type": "PermissionSet",
+      "name": "Account_Segment_Edit",
+      "files": [
+        "force-app/main/default/permissionsets/Account_Segment_Edit.permissionset-meta.xml"
+      ],
+      "pullRequests": [123],
+      "excludedLastTime": false,
+      "noOverwrite": false
+    },
+    {
+      "key": "PermissionSet:Sales_User",
+      "type": "PermissionSet",
+      "name": "Sales_User",
+      "files": [
+        "force-app/main/default/permissionsets/Sales_User.permissionset-meta.xml"
+      ],
+      "pullRequests": [122],
+      "excludedLastTime": false,
+      "noOverwrite": false
+    },
+    {
+      "key": "Profile:Sales User",
+      "type": "Profile",
+      "name": "Sales User",
+      "files": ["force-app/main/default/profiles/Sales User.profile-meta.xml"],
+      "pullRequests": [122],
+      "excludedLastTime": false,
+      "noOverwrite": false
+    }
+  ],
+  "deletions": [],
+  "actions": [
+    {
+      "id": "load-account-segments",
+      "label": "Load the segment of the test accounts",
+      "type": "data",
+      "phase": "post",
+      "context": "all",
+      "pullRequest": 123,
+      "alreadyRunOn": null,
+      "manual": false,
+      "customUsername": null,
+      "runnable": true,
+      "runOnlyOnceByOrg": true
+    },
+    {
+      "id": "assign-sales-user",
+      "label": "Assign the Sales User permission set to the test users",
+      "type": "command",
+      "phase": "post",
+      "context": "all",
+      "pullRequest": 122,
+      "alreadyRunOn": null,
+      "manual": false,
+      "customUsername": null,
+      "runnable": true,
+      "runOnlyOnceByOrg": true
+    }
+  ],
+  "comparison": [
+    {
+      "file": "force-app/main/default/classes/OpportunityStageNotifier.cls",
+      "item": "ApexClass:OpportunityStageNotifier",
+      "status": "missingInOrg",
+      "versions": {
+        "base": null,
+        "sandbox": null,
+        "parentHead": null
+      },
+      "diffLines": 0,
+      "pullRequests": [124],
+      "decision": null,
+      "prepared": false,
+      "markersRemaining": 0,
+      "conflictPending": false,
+      "threeWay": false
+    },
+    {
+      "file": "force-app/main/default/objects/Account/fields/Segment__c.field-meta.xml",
+      "item": "CustomField:Account.Segment__c",
+      "status": "missingInOrg",
+      "versions": {
+        "base": null,
+        "sandbox": null,
+        "parentHead": null
+      },
+      "diffLines": 0,
+      "pullRequests": [123],
+      "decision": null,
+      "prepared": false,
+      "markersRemaining": 0,
+      "conflictPending": false,
+      "threeWay": false
+    },
+    {
+      "file": "force-app/main/default/flows/Opportunity_Stage_Notification.flow-meta.xml",
+      "item": "Flow:Opportunity_Stage_Notification",
+      "status": "missingInOrg",
+      "versions": {
+        "base": null,
+        "sandbox": null,
+        "parentHead": null
+      },
+      "diffLines": 0,
+      "pullRequests": [124],
+      "decision": null,
+      "prepared": false,
+      "markersRemaining": 0,
+      "conflictPending": false,
+      "threeWay": false
+    },
+    {
+      "file": "force-app/main/default/layouts/Account-Account Layout.layout-meta.xml",
+      "item": "Layout:Account-Account Layout",
+      "status": "different",
+      "versions": {
+        "base": "/tmp/sfdx-hardis/backpromote/retrieve/00D5f0000012XycEAE/dev4b2c/base/layouts/Account-Account Layout.layout-meta.xml",
+        "sandbox": "/tmp/sfdx-hardis/backpromote/retrieve/00D5f0000012XycEAE/dev4b2c/org/layouts/Account-Account Layout.layout-meta.xml",
+        "parentHead": "/tmp/sfdx-hardis/backpromote/retrieve/00D5f0000012XycEAE/dev4b2c/git/layouts/Account-Account Layout.layout-meta.xml"
+      },
+      "diffLines": 9,
+      "pullRequests": [123],
+      "decision": null,
+      "prepared": false,
+      "markersRemaining": 0,
+      "conflictPending": false,
+      "threeWay": true
+    },
+    {
+      "file": "force-app/main/default/permissionsets/Account_Segment_Edit.permissionset-meta.xml",
+      "item": "PermissionSet:Account_Segment_Edit",
+      "status": "missingInOrg",
+      "versions": {
+        "base": null,
+        "sandbox": null,
+        "parentHead": null
+      },
+      "diffLines": 0,
+      "pullRequests": [123],
+      "decision": null,
+      "prepared": false,
+      "markersRemaining": 0,
+      "conflictPending": false,
+      "threeWay": false
+    },
+    {
+      "file": "force-app/main/default/permissionsets/Sales_User.permissionset-meta.xml",
+      "item": "PermissionSet:Sales_User",
+      "status": "missingInOrg",
+      "versions": {
+        "base": null,
+        "sandbox": null,
+        "parentHead": null
+      },
+      "diffLines": 0,
+      "pullRequests": [122],
+      "decision": null,
+      "prepared": false,
+      "markersRemaining": 0,
+      "conflictPending": false,
+      "threeWay": false
+    },
+    {
+      "file": "force-app/main/default/profiles/Sales User.profile-meta.xml",
+      "item": "Profile:Sales User",
+      "status": "same",
+      "versions": {
+        "base": null,
+        "sandbox": null,
+        "parentHead": null
+      },
+      "diffLines": 0,
+      "pullRequests": [122],
+      "decision": null,
+      "prepared": false,
+      "markersRemaining": 0,
+      "conflictPending": false,
+      "threeWay": false
+    }
+  ],
+  "checks": [
+    {
+      "id": "gitProvider",
+      "ok": true,
+      "message": "GitHub token found",
+      "details": []
+    },
+    {
+      "id": "targetOrg",
+      "ok": true,
+      "message": "dev is a developer sandbox",
+      "details": []
+    },
+    {
+      "id": "parentBranch",
+      "ok": true,
+      "message": "integration is an allowed parent branch",
+      "details": []
+    },
+    {
+      "id": "workingTree",
+      "ok": true,
+      "message": "No uncommitted change on feature/CRM-1042-account-hierarchy",
+      "details": []
+    }
+  ],
+  "promptFile": null,
+  "runCommand": null,
+  "result": null
+}

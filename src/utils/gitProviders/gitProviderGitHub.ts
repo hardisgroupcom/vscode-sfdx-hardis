@@ -672,7 +672,7 @@ export class GitProviderGitHub extends GitProvider {
               ... on PullRequest {
                 number title state merged mergedAt createdAt updatedAt url body
                 headRefName baseRefName
-                author { login }
+                author { login avatarUrl }
               }
             }
           }
@@ -731,7 +731,10 @@ export class GitProviderGitHub extends GitProvider {
       created_at: node.createdAt,
       updated_at: node.updatedAt,
       html_url: node.url,
-      user: { login: node.author?.login },
+      user: {
+        login: node.author?.login,
+        avatar_url: node.author?.avatarUrl,
+      },
       head: { ref: node.headRefName },
       base: { ref: node.baseRefName },
     };
@@ -1621,6 +1624,7 @@ export class GitProviderGitHub extends GitProvider {
       // merge date, and every consumer of the aggregated shape expects "merged"
       state: (pr.merged_at ? "merged" : pr.state) as PullRequest["state"],
       authorLabel: pr.user?.login || pr.user?.name || "unknown",
+      authorPictureUrl: pr.user?.avatar_url || undefined,
       webUrl: pr.html_url,
       sourceBranch: pr.head.ref,
       targetBranch: pr.base.ref,

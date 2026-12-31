@@ -505,6 +505,16 @@ async function main() {
   // Written at each run: whether an org is stale and how old a missing Pull
   // Request is depend on the time of the run.
   let devOrgsFixtureFile = "";
+  // The recordings of the pipeline and of the backpromote show dev orgs in every run: they
+  // serve this list by themselves
+  let recordedDevOrgsFile = "";
+  if (docScreenshots && !universe) {
+    recordedDevOrgsFile = path.join(workDir, "recorded-dev-orgs-mock.json");
+    fs.writeFileSync(
+      recordedDevOrgsFile,
+      JSON.stringify(devOrgsFixture(Date.now()), null, 2),
+    );
+  }
   if (devOrgsVariant && !universe) {
     fs.appendFileSync(
       path.join(workspaceDir, ".sfdx-hardis.yml"),
@@ -881,6 +891,8 @@ async function main() {
                 : "",
               SFDX_HARDIS_DOC_SCREENSHOTS_DEV_ORGS_EMPTY:
                 process.env.SFDX_HARDIS_DOC_SCREENSHOTS_DEV_ORGS_EMPTY || "",
+              SFDX_HARDIS_DOC_SCREENSHOTS_RECORDED_DEV_ORGS_FILE:
+                recordedDevOrgsFile,
               // Answer of hardis:project:dev-org:list in the dev orgs variant
               SF_MOCK_DEV_ORGS_FILE: devOrgsFixtureFile,
               // Statuses and command scenarios of the action recovery variant

@@ -185,10 +185,10 @@
                                 <!-- What the diagram shows next to the major branches (nothing more, the feature branches, or the dev orgs), the Versions toggle, the legend and the zoom -->
                                 <div class="pipeline-diagram-toolbar">
                                     <span class="hardis-segmented pipeline-view-switch" role="group" aria-label={pipelineViewTitle} title={pipelineViewTitle}>
-                                        <button type="button" class={majorBranchesViewClass} aria-pressed={majorBranchesViewPressed} onclick={handleShowMajorBranchesView}>{i18n.pipelineViewMajorBranches}<template if:true={majorBranchesCount}><span class="hardis-seg-count">{majorBranchesCount}</span></template></button>
-                                        <button type="button" class={featureBranchesViewClass} aria-pressed={featureBranchesViewPressed} onclick={handleShowFeatureBranchesView}>{pullRequestsLabel}<template if:true={featureBranchesCount}><span class="hardis-seg-count">{featureBranchesCount}</span></template></button>
+                                        <button type="button" class={majorBranchesViewClass} aria-pressed={majorBranchesViewPressed} onclick={handleShowMajorBranchesView}><span class="hardis-glyph hardis-glyph-branch"></span>{i18n.pipelineViewMajorBranches}<template if:true={majorBranchesCount}><span class="hardis-seg-count">{majorBranchesCount}</span></template></button>
+                                        <button type="button" class={featureBranchesViewClass} aria-pressed={featureBranchesViewPressed} onclick={handleShowFeatureBranchesView}><span class="hardis-glyph hardis-glyph-pull-request"></span>{pullRequestsLabel}<template if:true={featureBranchesCount}><span class="hardis-seg-count">{featureBranchesCount}</span></template></button>
                                         <template if:true={devOrgsEnabled}>
-                                            <button type="button" class={devOrgsViewClass} aria-pressed={devOrgsViewPressed} onclick={handleShowDevOrgsView}>{i18n.pipelineViewDevOrgs}<template if:true={devOrgsCount}><span class="hardis-seg-count">{devOrgsCount}</span></template></button>
+                                            <button type="button" class={devOrgsViewClass} aria-pressed={devOrgsViewPressed} onclick={handleShowDevOrgsView}><span class="hardis-glyph hardis-glyph-cloud"></span>{i18n.pipelineViewDevOrgs}<template if:true={devOrgsCount}><span class="hardis-seg-count">{devOrgsCount}</span></template></button>
                                         </template>
                                     </span>
                                     <!-- Release versions on the diagram: off by default, listed by the CLI when turned on -->
@@ -250,7 +250,9 @@
                                             <template if:true={showDevOrgsLegend}>
                                                 <span class="legend-separator"></span>
                                                 <span class="legend-item"><span class="legend-line legend-line-dev-org"></span>{i18n.legendDevOrg}</span>
-                                                <span class="legend-item"><span class="legend-node-dev-org-stale"></span>{i18n.legendDevOrgStale}</span>
+                                                <span class="legend-item"><span class="hardis-glyph hardis-glyph-cloud legend-cloud"></span>{i18n.devOrgTypeSandbox}</span>
+                                                <span class="legend-item"><span class="hardis-glyph hardis-glyph-cloud legend-cloud scratch"></span>{i18n.devOrgTypeScratch}</span>
+                                                <span class="legend-item"><span class="hardis-glyph hardis-glyph-cloud-off legend-cloud"></span>{i18n.legendDevOrgStale}</span>
                                             </template>
                                         </div>
                                     </template>
@@ -716,7 +718,7 @@
                                         <section key={group.key} class={group.groupClass}>
                                             <template if:true={group.showHeader}>
                                                 <header class="da-group-head">
-                                                    <span class={group.authorAvatarClass} title={group.authorLabel}>{group.authorInitials}</span>
+                                                    <span class={group.authorAvatarClass} data-initials={group.authorInitials} title={group.authorLabel} aria-hidden="true"></span>
                                                     <a class="da-group-pr" href={group.prWebUrl} data-pr-number={group.prNumber} onclick={handleActionGroupPrClick}>{group.prLabel}</a>
                                                     <span class="da-group-author">{group.authorLabel}</span>
                                                     <span class="da-group-summary">

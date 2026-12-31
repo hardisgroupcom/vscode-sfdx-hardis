@@ -5,7 +5,7 @@
 
 import { LightningElement, api, track } from "lwc";
 import { SharedMixin } from "s/sharedMixin";
-import { getAvatarClass, getInitials } from "s/avatarUtils";
+import { getInitials, getUserAvatarClass } from "s/avatarUtils";
 import { getPillClass } from "s/pillUtils";
 import {
   buildPipelineStrip,
@@ -644,7 +644,7 @@ export default class DoraMetrics extends SharedMixin(LightningElement) {
             key: `${name}-${index}`,
             name,
             initials: getInitials(name) || "?",
-            avatarClass: getAvatarClass(name),
+            avatarClass: getUserAvatarClass(name),
             pullRequests: contributor.pullRequests,
             avgCycleLabel: this.formatUnit(
               "doraValueDays",
@@ -989,7 +989,7 @@ export default class DoraMetrics extends SharedMixin(LightningElement) {
       jobDisabled: runUrl === "",
       triggeredBy,
       triggeredByInitials: getInitials(triggeredBy) || "?",
-      triggeredByAvatarClass: getAvatarClass(triggeredBy),
+      triggeredByAvatarClass: getUserAvatarClass(triggeredBy),
       recoveryLabel: recovered
         ? this.formatUnit("doraValueHours", failed.recoveryHours)
         : this.i18n.doraNotRecovered,
@@ -1019,7 +1019,7 @@ export default class DoraMetrics extends SharedMixin(LightningElement) {
       pullRequestDisabled: url === "",
       author,
       authorInitials: getInitials(author) || "?",
-      authorAvatarClass: getAvatarClass(author),
+      authorAvatarClass: getUserAvatarClass(author),
     };
   }
 

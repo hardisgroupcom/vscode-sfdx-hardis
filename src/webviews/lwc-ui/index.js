@@ -59,6 +59,31 @@ function routeMessageToComponent(message) {
   }
 }
 
+// Pictures of the users, by class of their avatar (s/avatarUtils). A picture is only shown once the
+// browser could read it: until then, and when it can not, the avatar keeps its initials.
+function showUserPictures(pictures) {
+  for (const [key, picture] of Object.entries(pictures || {})) {
+    if (
+      !/^hardis-user-[a-z0-9-]+$/.test(key) ||
+      !/^data:image\//.test(picture)
+    ) {
+      continue;
+    }
+    const image = new Image();
+    image.onload = () => {
+      let style = document.getElementById(key);
+      if (!style) {
+        style = document.createElement("style");
+        style.id = key;
+        document.head.appendChild(style);
+      }
+      const avatar = `.slds-scope[data-theme] .hardis-avatar.${key}`;
+      style.textContent = `${avatar} { background: #ffffff url("${encodeURI(picture)}") center / cover no-repeat; } ${avatar}::before { content: none; }`;
+    };
+    image.src = picture;
+  }
+}
+
 function flushPendingMessages() {
   if (!window.lwcComponentInstance || pendingMessages.length === 0) {
     return;
@@ -119,6 +144,11 @@ window.sendMessageToVSCode = function (message) {
 window.addEventListener("message", (event) => {
   const message = event.data;
   console.log("Received message from VS Code:", message);
+
+  if (message?.type === "userPictures") {
+    showUserPictures(message.data?.pictures);
+    return;
+  }
 
   if (!window.lwcComponentInstance) {
     pendingMessages.push(message);

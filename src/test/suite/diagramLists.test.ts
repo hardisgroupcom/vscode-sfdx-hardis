@@ -47,6 +47,11 @@ class FakeElement {
   children: Array<FakeElement | string> = [];
   attributes: Record<string, string> = {};
   className = "";
+  classList = {
+    add: (name: string) => {
+      this.className = `${this.className} ${name}`;
+    },
+  };
   title = "";
   type = "";
   constructor(readonly tag: string) {}
@@ -93,7 +98,7 @@ const lists = (() => {
     .replace(/^export function/gm, "function");
   return new Function(
     "document",
-    "getAvatarClass",
+    "getUserAvatarClass",
     "getInitials",
     `${source}\nreturn { sortFeaturePullRequests, getActiveJobUrl, drawFeatureList, drawDevOrgList };`,
   )(
@@ -482,15 +487,63 @@ suite("DevOps Pipeline diagram lists", () => {
     test("the star of the default org, the first tag and the number of the others", () => {
       const row = (overrides: Record<string, unknown>) =>
         draw(org(overrides)).withAction("devOrg")[0].textContent;
-      assert.strictEqual(row({}), "Jadev-alpha");
+      assert.strictEqual(row({}), "dev-alpha");
       assert.strictEqual(
         row({ isDefault: true, tags: ["agentforce", "qa", "x"] }),
-        "Jadev-alpha★agentforce+2",
+        "dev-alpha★agentforce+2",
       );
       assert.strictEqual(
         row({ stale: true, orgType: "scratch" }),
-        "Jadev-alphadevOrgTypeScratch, devOrgStaleBadgeShort",
+        "dev-alphadevOrgTypeScratch, devOrgStaleBadgeShort",
       );
+    });
+
+    test("a cloud tells the kind of org, the owner is in the tooltip", () => {
+      const cloud = (overrides: Record<string, unknown>) =>
+        draw(org(overrides)).withAction("devOrg")[0].all()[0].className;
+      assert.strictEqual(cloud({}), "hardis-glyph hardis-glyph-cloud");
+      assert.strictEqual(
+        cloud({ orgType: "scratch" }),
+        "hardis-glyph hardis-glyph-cloud scratch",
+      );
+      assert.strictEqual(
+        cloud({ orgType: "scratch", stale: true }),
+        "hardis-glyph hardis-glyph-cloud-off",
+      );
+      const drawn = draw(org());
+      assert.strictEqual(drawn.withClass("hardis-avatar").length, 0);
+      assert.match(
+        drawn.withAction("devOrg")[0].title,
+        /^dev-alpha\ndevOrgOwner: Jane Doe$/,
+      );
+      assert.doesNotMatch(
+        draw(org({ owner: null })).withAction("devOrg")[0].title,
+        /devOrgOwner/,
+      );
+    });
+
+    test("the two kinds of lists do not look the same", () => {
+      const orgs = draw(org()).withClass("hardis-dlist")[0];
+      assert.ok(orgs.className.split(" ").includes("orgs"));
+      const branches = node();
+      lists.drawFeatureList(
+        branches,
+        {
+          nodeName: "integrationOthersNode",
+          targetBranch: "integration",
+          pullRequests: [pr({ number: 1 })],
+          visibleCount: 5,
+        },
+        { currentPrNumber: 0, prLabel: "Pull Requests", t },
+      );
+      const list = branches.withClass("hardis-dlist")[0];
+      assert.ok(!list.className.split(" ").includes("orgs"));
+      assert.strictEqual(list.withClass("hardis-glyph-pull-request").length, 1);
+      assert.strictEqual(list.withClass("hardis-glyph-cloud").length, 0);
+      // The initials are drawn by the style sheet: they are not in the text
+      const avatar = list.withClass("hardis-avatar")[0];
+      assert.strictEqual(avatar.textContent, "");
+      assert.ok(avatar.attributes["data-initials"]);
     });
 
     test("an empty list still registers an org", () => {

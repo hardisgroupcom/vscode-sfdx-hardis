@@ -13,6 +13,7 @@ import {
   waitFor,
   waitForPanelLoaded,
 } from "./uiTestUtils";
+import { inWebview } from "./cdpWindow";
 
 /**
  * UI integration tests of the org groups of the Orgs Manager panel, against the
@@ -137,6 +138,38 @@ suite("Orgs Manager org groups UI tests", function () {
           (username) => (groups.assignments[username] || "") === group,
         ),
     );
+
+  test("copying a username leaves the initials out", async function () {
+    await openGrouped();
+    const copied = await waitFor(
+      () =>
+        inWebview(`
+          const cell = deepAll(panelDocument, "td, th").find((element) =>
+            deepAll(element, ".hardis-avatar").length === 1 &&
+            element.closest("tbody") && element.innerText.trim() !== "");
+          if (!cell) { return null; }
+          const page = panelDocument.defaultView;
+          const name = deepAll(cell, ".hardis-avatar-name")[0];
+          const send = page.sendMessageToVSCode;
+          let copied = null;
+          page.sendMessageToVSCode = (message) => {
+            if (message.type === "copyToClipboard") { copied = message.data.text; }
+          };
+          name.dispatchEvent(new page.MouseEvent("contextmenu", {
+            bubbles: true, composed: true, cancelable: true, clientX: 20, clientY: 20 }));
+          const [item] = deepAll(panelDocument, ".hardis-context-menu-item");
+          if (item) { item.click(); }
+          page.sendMessageToVSCode = send;
+          const initials = page.getComputedStyle(
+            deepAll(cell, ".hardis-avatar")[0], "::before").content;
+          return { copied, name: name.textContent, initials };`),
+      20000,
+      "the username cells",
+    );
+    assert.match(copied.name, /@/);
+    assert.strictEqual(copied.copied, copied.name);
+    assert.match(copied.initials, /^"[A-Z0-9?]{1,2}"$/, "still drawn");
+  });
 
   test("opening the panel groups the orgs of one My Domain automatically", async function () {
     const state = await openGrouped();

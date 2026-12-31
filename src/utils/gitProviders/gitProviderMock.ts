@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import { GitProvider } from "./gitProvider";
+import { addMockUserPictures } from "./utils/mockUserPictures";
 import type {
   JobTiming,
   CreateTokenOption,
@@ -37,6 +38,7 @@ export class GitProviderMock extends GitProvider {
     provider.fixture = JSON.parse(
       await fs.promises.readFile(fixtureFile, "utf8"),
     );
+    addMockUserPictures(provider.fixture);
     provider.repoInfo = provider.fixture.repoInfo || null;
     provider.hostKey = (provider.repoInfo?.host || "mock")
       .replace(/\./g, "_")

@@ -4,6 +4,7 @@ import { Ticket, TicketProviderName } from "./types";
 import { Logger } from "../../logger";
 import { GitProvider } from "../gitProviders/gitProvider";
 import { GitProviderAzure } from "../gitProviders/gitProviderAzure";
+import { azurePictureUrl } from "../gitProviders/utils/azureIdentity";
 import * as azdev from "azure-devops-node-api";
 import { WorkItemTrackingApi } from "azure-devops-node-api/WorkItemTrackingApi";
 
@@ -119,6 +120,11 @@ export class AzureBoardsProvider extends TicketProvider {
     }
   }
 
+  async getPictureHeaders(url: string): Promise<Record<string, string>> {
+    // Same connection as the git provider
+    return (await GitProvider.getInstance())?.getPictureHeaders(url) || {};
+  }
+
   async getTicketIdentifierRegexes(): Promise<RegExp[]> {
     const regexes: RegExp[] = [];
 
@@ -176,9 +182,11 @@ export class AzureBoardsProvider extends TicketProvider {
         if (assignedTo?.displayName) {
           ticket.author = assignedTo.uniqueName || assignedTo.id || "";
           ticket.authorLabel = assignedTo.displayName;
+          ticket.authorPictureUrl = azurePictureUrl(assignedTo);
         } else if (createdBy?.displayName) {
           ticket.author = createdBy.uniqueName || createdBy.id || "";
           ticket.authorLabel = createdBy.displayName;
+          ticket.authorPictureUrl = azurePictureUrl(createdBy);
         }
 
         // Get the web URL from _links if available
