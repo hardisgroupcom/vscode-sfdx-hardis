@@ -4,16 +4,27 @@
 // eslint-env es6
 
 /**
- * Shared helpers for the initials avatars displayed in datatables
- * (avatarText cell type).
+ * Shared helpers for the avatars of the users: tables (avatarText cell type), Pull Requests,
+ * tickets, DevOps Pipeline diagram.
  *
  * Kept in a single service module so every component renders the same
  * initials and the same stable color variant for a given name.
+ *
+ * The initials go in the data-initials attribute of the avatar, and the style sheet draws them:
+ * they are not part of the text, so copying a cell only copies the name.
+ *
+ * getUserAvatarClass also asks the extension for the picture of the user. Its class is the only
+ * link between both: once the picture is there, a style rule of that class shows it everywhere the
+ * user is drawn (see userPictures in index.js), without rendering anything again.
  */
 
 // Number of avatar color variants declared in global-theme.css
 // (.hardis-avatar-c0 ... .hardis-avatar-c5).
 const AVATAR_COLOR_VARIANTS = 6;
+
+// Address each user was asked with: a user is asked once, and again when an address shows up
+const requestedPictures = new Map();
+let picturesToRequest = [];
 
 /**
  * Deterministic hash used to pick a stable avatar color variant per name.
@@ -36,6 +47,26 @@ export function hashString(str) {
  */
 export function getAvatarClass(name) {
   return `hardis-avatar hardis-avatar-c${hashString(name) % AVATAR_COLOR_VARIANTS}`;
+}
+
+/**
+ * CSS classes of the avatar of a user of the git provider or of the ticketing tool: the initials,
+ * then the picture of the user once the extension found it. For the users of a Salesforce org,
+ * which have no picture, see getAvatarClass.
+ * @param {string} name name shown next to the avatar
+ * @param {string} [pictureUrl] address the provider gives. Without it, the picture is found by name
+ *   when another panel already showed that user
+ * @param {string} [source] "git", or "ticket" for the ticketing tool
+ * @returns {string} avatar CSS classes
+ */
+export function getUserAvatarClass(name, pictureUrl, source = "git") {
+  const avatarClass = getAvatarClass(name);
+  if (!name || name === "unknown") {
+    return avatarClass;
+  }
+  const key = `hardis-user-${source}-${hashString(name).toString(36)}-${name.length}`;
+  requestPicture({ key, name, url: pictureUrl || "", source });
+  return `${avatarClass} ${key}`;
 }
 
 /**
@@ -78,4 +109,25 @@ export function getUsernameInitials(username) {
     return words[0].slice(0, 2).toUpperCase();
   }
   return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase();
+}
+
+// One message for all the users of a rendering
+function requestPicture(person) {
+  const asked = requestedPictures.get(person.key);
+  if (asked !== undefined && (asked === person.url || !person.url)) {
+    return;
+  }
+  requestedPictures.set(person.key, person.url);
+  picturesToRequest.push(person);
+  if (picturesToRequest.length > 1) {
+    return;
+  }
+  setTimeout(() => {
+    const people = picturesToRequest;
+    picturesToRequest = [];
+    window.sendMessageToVSCode?.({
+      type: "requestUserPictures",
+      data: { people },
+    });
+  }, 0);
 }

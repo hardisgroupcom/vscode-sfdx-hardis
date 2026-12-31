@@ -372,6 +372,7 @@ SETTINGS_REF_PREFIX = "pipeline-settings-ref-"
 # is what keeps these files small enough for a documentation page.
 GIF_RECORDINGS = {
     "sfdx-hardis-pipeline-view.gif": "devops-pipeline",
+    "backpromote.gif": "backpromote",
     "orgs-manager.gif": "orgs-manager",
     "metadata-retriever.gif": "metadata-retriever",
     "monitoring-config-2026.gif": "monitoring-config",

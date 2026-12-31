@@ -4,7 +4,7 @@
 // eslint-env es6
 import { LightningElement, api, track } from "lwc";
 import { SharedMixin } from "s/sharedMixin";
-import { getAvatarClass, getInitials } from "s/avatarUtils";
+import { getInitials, getUserAvatarClass } from "s/avatarUtils";
 import {
   drawDevOrgList,
   drawFeatureList,
@@ -985,7 +985,10 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       // Initials avatar for the author column (avatarText cell type). The
       // color variant is stable per author (hash of the name).
       copy.authorInitials = getInitials(copy.authorLabel) || "?";
-      copy.authorAvatarClass = getAvatarClass(copy.authorLabel);
+      copy.authorAvatarClass = getUserAvatarClass(
+        copy.authorLabel,
+        copy.authorPictureUrl,
+      );
 
       // Compact merge date: "Aug 15, 18:30" (adds the year when not current)
       // so the column stays on a single line.
@@ -6684,7 +6687,9 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     return {
       statusPillClass: getTicketStatusPillClass(ticket.statusLabel),
       authorInitials: getInitials(authorLabel),
-      authorAvatarClass: authorLabel ? getAvatarClass(authorLabel) : "",
+      authorAvatarClass: authorLabel
+        ? getUserAvatarClass(authorLabel, ticket.authorPictureUrl, "ticket")
+        : "",
     };
   }
 
@@ -6697,7 +6702,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       whenPillClass: getActionWhenPillClass(whenCode),
       authorLabel: author,
       authorInitials: getInitials(author),
-      authorAvatarClass: author ? getAvatarClass(author) : "",
+      authorAvatarClass: author ? getUserAvatarClass(author) : "",
     };
   }
 

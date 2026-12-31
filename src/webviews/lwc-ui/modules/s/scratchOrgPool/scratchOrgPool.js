@@ -5,7 +5,7 @@
 
 import { LightningElement, api, track } from "lwc";
 import { SharedMixin } from "s/sharedMixin";
-import { getAvatarClass, getInitials } from "s/avatarUtils";
+import { getInitials, getUserAvatarClass } from "s/avatarUtils";
 
 /**
  * Scratch Org Pool panel.
@@ -421,7 +421,7 @@ export default class ScratchOrgPool extends SharedMixin(LightningElement) {
           alias: taken.alias,
           by,
           byInitials: getInitials(by) || "?",
-          byAvatarClass: getAvatarClass(by),
+          byAvatarClass: getUserAvatarClass(by),
           branch: taken.branch,
           pullRequest: taken.pullRequest,
           jobUrl: taken.jobUrl,

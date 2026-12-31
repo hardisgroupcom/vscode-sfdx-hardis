@@ -27,7 +27,10 @@ const JOB_URL = "https://git.example.com/job/35";
 
 function buildPullRequests(): PullRequest[] {
   const pullRequests = Array.from({ length: 33 }, (_, index) =>
-    buildPullRequest({ number: index + 1 }),
+    buildPullRequest({
+      number: index + 1,
+      ...(index === 32 ? { authorLabel: "Tom Damaged" } : {}),
+    }),
   );
   return [
     ...pullRequests,
@@ -35,6 +38,8 @@ function buildPullRequests(): PullRequest[] {
     buildPullRequest({
       number: 35,
       title: "<b>Quote</b> approval",
+      authorLabel: "Ann Photo",
+      authorPictureUrl: "https://pictures.example.com/ann.png",
       jobsStatus: "running",
       createdAt: "2026-12-01T10:00:00Z",
       jobs: [{ name: "check", status: "running", webUrl: JOB_URL }] as any,
@@ -112,6 +117,7 @@ function buildPipelineData(loaded: any): any {
   });
   return {
     ...loaded,
+    madeUp: true,
     orgs: branches.map((branch) => ({
       name: branch.branchName,
       nodeName: `${branch.branchName}Org`,
@@ -243,10 +249,23 @@ suite("DevOps Pipeline diagram UI tests", function () {
           }
           const page = panelDocument.defaultView;
           page.keptMessages = [];
+          page.askedPeople = [];
+          // The dev orgs and the versions of the real pipeline may still be on their way (slow
+          // runners): they would replace the made-up one
+          page.addEventListener("message", (event) => {
+            const pipelineData = event.data?.data?.pipelineData;
+            if (pipelineData && !pipelineData.madeUp) {
+              event.stopImmediatePropagation();
+            }
+          }, true);
           // A window hidden behind others (Windows runners) draws no frame
           page.requestAnimationFrame = (callback) => page.setTimeout(callback, 16);
-          page.sendMessageToVSCode = (message) =>
+          page.sendMessageToVSCode = (message) => {
             page.keptMessages.push(JSON.parse(JSON.stringify(message)));
+            if (message.type === "requestUserPictures") {
+              page.askedPeople.push(...message.data.people);
+            }
+          };
           return true;`),
       30000,
       "the page of the pipeline to load",
@@ -501,6 +520,92 @@ suite("DevOps Pipeline diagram UI tests", function () {
           name.scrollWidth > name.clientWidth + 1).map((name) => name.textContent) };`);
     assert.ok(sizes.name >= sizes.branch, JSON.stringify(sizes));
     assert.deepStrictEqual(sizes.cut, []);
+  });
+
+  test("the picture of an author replaces the initials, a damaged one does not", async function () {
+    await showView(1, "pullRequest");
+    const avatarOf = (number: number) => `
+      const avatar = actions("pullRequest").find((row) =>
+        row.getAttribute("data-list-key") === "${number}").querySelector(".hardis-avatar");
+      const key = [...avatar.classList].find((name) => name.startsWith("hardis-user-"));
+      const look = {
+        key,
+        text: avatar.textContent,
+        initials: page.getComputedStyle(avatar, "::before").content,
+        image: page.getComputedStyle(avatar).backgroundImage.slice(0, 20),
+        size: avatar.offsetWidth,
+      };`;
+    const look = (number: number) =>
+      inPipeline(`${avatarOf(number)} return look;`);
+    const [ann, tom] = [await look(35), await look(33)];
+    assert.deepStrictEqual(
+      [ann.initials, tom.initials, ann.image, ann.text],
+      ['"AP"', '"TD"', "none", ""],
+    );
+    const asked = await inPipeline(`return page.askedPeople;`);
+    assert.deepStrictEqual(
+      asked.find((person: any) => person.name === "Ann Photo"),
+      {
+        key: ann.key,
+        name: "Ann Photo",
+        url: "https://pictures.example.com/ann.png",
+        source: "git",
+      },
+    );
+    const svg = Buffer.from(
+      "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><rect width='8' height='8' fill='red'/></svg>",
+    ).toString("base64");
+    pipelinePanel.sendMessage({
+      type: "userPictures",
+      data: {
+        pictures: {
+          [tom.key]: "data:image/png;base64,AAAA",
+          "x} body {": `data:image/svg+xml;base64,${svg}`,
+          [ann.key]: `data:image/svg+xml;base64,${svg}`,
+        },
+      },
+    });
+    const withPicture = await waitFor(
+      async () => {
+        const now = await look(35);
+        return now.initials === "none" ? now : null;
+      },
+      10000,
+      "the picture to replace the initials",
+    );
+    assert.match(withPicture.image, /^url\("data:image/);
+    assert.strictEqual(withPicture.size, ann.size, "same size");
+    assert.deepStrictEqual(await look(33), tom);
+  });
+
+  test("the development orgs have clouds, the Pull Requests do not", async function () {
+    const glyphs = () =>
+      inPipeline(`return [...svg.querySelectorAll(".hardis-dlist")].map((list) => {
+        const glyphs = [...list.querySelectorAll(".hardis-glyph")];
+        return {
+          clouds: glyphs.filter((glyph) => glyph.className.includes("cloud")).length,
+          rows: list.querySelectorAll(".hardis-dlist-row").length,
+          avatars: list.querySelectorAll(".hardis-avatar").length,
+          drawn: glyphs.every((glyph) => glyph.offsetWidth > 10 &&
+            page.getComputedStyle(glyph).maskImage.startsWith("url(")),
+          head: page.getComputedStyle(list.querySelector(".hardis-dlist-head")).backgroundColor };
+      });`);
+    const pullRequests = await glyphs();
+    await showView(2, "devOrg");
+    const devOrgs = await glyphs();
+    for (const list of pullRequests) {
+      assert.deepStrictEqual([list.clouds, list.drawn], [0, true]);
+      assert.ok(list.avatars > 0);
+    }
+    for (const list of devOrgs) {
+      // One for the header, one per org
+      assert.deepStrictEqual(
+        [list.clouds, list.drawn, list.avatars],
+        [list.rows + 1, true, 0],
+      );
+      assert.notStrictEqual(list.head, pullRequests[0].head);
+    }
+    await showView(1, "pullRequest");
   });
 
   test("the Pull Requests view is named as the git provider names them", async function () {

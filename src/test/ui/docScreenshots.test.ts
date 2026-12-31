@@ -262,18 +262,7 @@ function listedPullRequest(number: number): string {
 
 /** Opens a Pull Request from the lists of the diagram */
 async function clickListedPullRequest(number: number): Promise<void> {
-  await pointAt(listedPullRequest(number));
-  const clicked = await inWebview(`
-    const row = deepAll(panelDocument, '[data-list-action="pullRequest"]').find(
-      (element) => element.textContent.includes("#${number}"),
-    );
-    if (!row) {
-      return null;
-    }
-    row.click();
-    return true;
-  `);
-  assert.ok(clicked, `Pull Request #${number} is listed in the diagram`);
+  await pageAction(listedPullRequest(number));
 }
 
 /**
@@ -309,6 +298,24 @@ async function panelBox(
     Math.round((box.right - box.left) * scale) + margin * 2,
     Math.round((box.bottom - box.top) * scale) + margin * 2,
   ];
+}
+
+/**
+ * Clicks the first of `elements` in a scripted recording: the pointer goes there, then the page
+ * receives the click.
+ */
+async function pageAction(elements: string): Promise<void> {
+  await pointAt(`(${elements}).slice(0, 1)`);
+  await sleep(500);
+  const clicked = await inWebview(`
+    const [element] = ${elements};
+    if (!element) {
+      return null;
+    }
+    element.click();
+    return true;
+  `);
+  assert.ok(clicked, `${elements} is in the panel`);
 }
 
 /**
@@ -1097,6 +1104,126 @@ function pipelineFullyLoaded(data: any): boolean {
  * added to copies of them, in the three states the recording goes through, and
  * the providers are pointed at the copy of the moment.
  */
+/** The dev sandbox of the recordings: it misses Pull Requests of integration */
+const DEV_ORG_ROW = `deepAll(panelDocument, '[data-list-action="devOrg"][data-list-key="org00D5f0000012XycEAEDevOrg"]')`;
+/** Its chip: the number of Pull Requests to backpromote */
+const DEV_ORG_CHIP = `deepAll(panelDocument, '.hardis-chip-backpromote[data-list-key="org00D5f0000012XycEAEDevOrg"]')`;
+
+/**
+ * The dev orgs the pipeline shows while it is recorded, and the plan the mocked
+ * `hardis:work:backpromote` answers for the dev sandbox: both are about the same Pull Requests.
+ * `latest` puts one more Pull
+ * Request on top of them, with what it brings. The Backpromote panel wants a git provider token
+ * too, that the mocked CLI never uses.
+ */
+function serveDevOrgsAndBackpromote(latest?: {
+  pullRequest: any;
+  items: any[];
+  comparison: any[];
+}): { restore: () => void } {
+  const plan = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        SHOWCASE_DIR,
+        "..",
+        "..",
+        "backpromote",
+        "backpromote-plan-dev.json",
+      ),
+      "utf8",
+    ),
+  );
+  if (latest) {
+    plan.pullRequests.unshift(latest.pullRequest);
+    plan.items.unshift(...latest.items);
+    plan.comparison.unshift(...latest.comparison);
+    plan.window.toCommit = latest.pullRequest.commit;
+  }
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "sfh-backpromote-"));
+  const planFile = path.join(tempDir, "backpromote-plan.json");
+  fs.writeFileSync(planFile, JSON.stringify(plan, null, 2));
+  const tokenBefore = process.env.GITHUB_TOKEN;
+  const devOrgsBefore = process.env.SF_MOCK_DEV_ORGS_FILE;
+  process.env.SF_MOCK_DEV_ORGS_FILE =
+    process.env.SFDX_HARDIS_DOC_SCREENSHOTS_RECORDED_DEV_ORGS_FILE;
+  process.env.SF_MOCK_BACKPROMOTE_PLAN_FILE = planFile;
+  process.env.GITHUB_TOKEN = tokenBefore || "ghp_mock_token";
+  return {
+    restore: () => {
+      delete process.env.SF_MOCK_BACKPROMOTE_PLAN_FILE;
+      if (devOrgsBefore === undefined) {
+        delete process.env.SF_MOCK_DEV_ORGS_FILE;
+      } else {
+        process.env.SF_MOCK_DEV_ORGS_FILE = devOrgsBefore;
+      }
+      if (tokenBefore === undefined) {
+        delete process.env.GITHUB_TOKEN;
+      }
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    },
+  };
+}
+
+/** Its row in the list, with its chip */
+const DEV_ORG_LINE = `[...${DEV_ORG_ROW}, ...${DEV_ORG_CHIP}]`;
+/** The Pull Requests a backpromote brings, in its panel: the ones the sandbox does not have yet */
+const BACKPROMOTE_WINDOW = `deepAll(panelDocument, "[role='radio'][data-number]").filter((row) => !row.textContent.includes("Backpromoted on"))`;
+/** The choice offered for an item that differs in the sandbox (the pipeline has segments too) */
+const BACKPROMOTE_DECISION = `deepAll(panelDocument, ".bp-rows .hardis-segmented").slice(0, 1)`;
+
+/** Shows the dev orgs next to the major branches of the pipeline */
+async function showDevOrgsView(): Promise<void> {
+  await pageAction(
+    `deepAll(panelDocument, ".pipeline-view-switch button").slice(2, 3)`,
+  );
+  await waitFor(
+    () => inWebview(`return ${DEV_ORG_ROW}.length > 0 || null;`),
+    30000,
+    "the dev orgs to be drawn",
+  );
+}
+
+/**
+ * Opens the backpromote of the dev sandbox from its chip in the pipeline. The recording cuts the
+ * time the plan takes.
+ */
+async function openBackpromoteOfDevOrg(panelManager: any): Promise<any> {
+  await pageAction(DEV_ORG_CHIP);
+  let backpromote: any;
+  await cut(async () => {
+    backpromote = await waitFor(
+      () => panelManager.getPanel("s-backpromote"),
+      20000,
+      "the Backpromote panel to open",
+    );
+    await waitFor(
+      () => {
+        const state = backpromote.getInitializationData();
+        return (state?.loading === false && state.plan) || null;
+      },
+      40000,
+      "the plan of the backpromote",
+    );
+    await sleep(3000);
+    await cleanChrome();
+  });
+  return backpromote;
+}
+
+/** Scrolls a panel until an element is in the middle of it, the way a user would */
+async function scrollPanelTo(elements: string): Promise<void> {
+  const found = await inWebview(`
+    const [element] = ${elements};
+    if (!element) {
+      return null;
+    }
+    element.scrollIntoView({ behavior: "smooth", block: "center" });
+    return true;
+  `);
+  assert.ok(found, `${elements} is in the panel`);
+  await sleep(1300);
+}
+
 type ShowcaseState = "open" | "deploying" | "deployed";
 const SHOWCASE_DIR = path.join(
   __dirname,
@@ -1109,19 +1236,24 @@ const SHOWCASE_DIR = path.join(
   "showcase",
 );
 
+function showcaseData(): any {
+  return JSON.parse(
+    fs.readFileSync(path.join(SHOWCASE_DIR, "showcase.json"), "utf8"),
+  );
+}
+
 async function prepareShowcase(): Promise<{
   cards: unknown;
   stillsDir: string;
   setState: (state: ShowcaseState) => Promise<void>;
   restore: () => Promise<void>;
 }> {
-  const showcase = JSON.parse(
-    fs.readFileSync(path.join(SHOWCASE_DIR, "showcase.json"), "utf8"),
-  );
+  const showcase = showcaseData();
   const envBefore = {
     git: process.env.SFDX_HARDIS_MOCK_GIT_PROVIDER_FILE,
     ticket: process.env.SFDX_HARDIS_MOCK_TICKET_PROVIDER_FILE,
     showcase: process.env.SF_MOCK_SHOWCASE_FILE,
+    devOrgs: process.env.SF_MOCK_DEV_ORGS_FILE,
   };
   const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!workspaceRoot || !envBefore.git || !envBefore.ticket) {
@@ -1148,6 +1280,27 @@ async function prepareShowcase(): Promise<{
   tickets.tickets[showcase.ticket.id] = showcase.ticket;
   const ticketFile = path.join(tempDir, "ticket-provider-mock.json");
   fs.writeFileSync(ticketFile, JSON.stringify(tickets, null, 2));
+
+  // Once merged, the Pull Request is missing in the dev orgs that target its branch
+  const devOrgsFile = path.join(tempDir, "dev-orgs-mock.json");
+  if (envBefore.devOrgs) {
+    const devOrgs = JSON.parse(fs.readFileSync(envBefore.devOrgs, "utf8"));
+    for (const org of devOrgs.orgs) {
+      if (org.targetBranch === pullRequest.targetBranch && org.behind) {
+        org.behind.count += 1;
+        org.behind.pullRequests.unshift({
+          number: pullRequest.number,
+          title: pullRequest.title,
+          url: pullRequest.webUrl,
+          mergedAt: org.behind.computedAt,
+          sourceBranch: pullRequest.sourceBranch,
+          vehicle: false,
+          carried: null,
+        });
+      }
+    }
+    fs.writeFileSync(devOrgsFile, JSON.stringify(devOrgs, null, 2));
+  }
 
   const gitFile = (state: ShowcaseState) =>
     path.join(tempDir, `git-provider-mock-${state}.json`);
@@ -1210,6 +1363,9 @@ async function prepareShowcase(): Promise<{
       process.env.SFDX_HARDIS_MOCK_GIT_PROVIDER_FILE = gitFile(state);
       process.env.SFDX_HARDIS_MOCK_TICKET_PROVIDER_FILE = ticketFile;
       process.env.SF_MOCK_SHOWCASE_FILE = stateFile;
+      if (envBefore.devOrgs && state !== "open") {
+        process.env.SF_MOCK_DEV_ORGS_FILE = devOrgsFile;
+      }
       await resetProviders();
     },
     restore: async () => {
@@ -1217,6 +1373,7 @@ async function prepareShowcase(): Promise<{
         ["SFDX_HARDIS_MOCK_GIT_PROVIDER_FILE", envBefore.git],
         ["SFDX_HARDIS_MOCK_TICKET_PROVIDER_FILE", envBefore.ticket],
         ["SF_MOCK_SHOWCASE_FILE", envBefore.showcase],
+        ["SF_MOCK_DEV_ORGS_FILE", envBefore.devOrgs],
       ] as const) {
         if (value === undefined) {
           delete process.env[key];
@@ -5403,17 +5560,135 @@ suite("Documentation screenshots", function () {
   //
   // Click points are pixels of a capture: after a change of the Pull Request
   // view, look at the frames around each click before trusting a green run.
+  // backpromote.gif: from the dev orgs of the pipeline to an up to date sandbox
+  test("recording: backpromote", async function () {
+    if (!shouldTake("rec-backpromote")) {
+      this.skip();
+    }
+    const served = serveDevOrgsAndBackpromote();
+    try {
+      await shootPanel(panelManager, {
+        name: "backpromote-for-recording",
+        force: true,
+        command: "vscode-sfdx-hardis.showPipeline",
+        lwcId: "s-pipeline",
+        ready: (data: any) =>
+          pipelineFullyLoaded(data) &&
+          (data?.pipelineData?.devOrgs || []).length > 0,
+        settleMs: 9000,
+      });
+      await showDevOrgsView();
+      await sleep(1500);
+      await record(
+        "backpromote",
+        180,
+        async () => {
+          // The opening is laid over the first seconds
+          await sleep(3800);
+          caption(
+            "Your sandbox misses 3 merged Pull Requests",
+            await panelBox(DEV_ORG_LINE),
+          );
+          await sleep(3200);
+          const panel = await openBackpromoteOfDevOrg(panelManager);
+          caption(
+            "Your sandbox, and the branch it follows",
+            await panelBox(`deepAll(panelDocument, ".bp-where-line")`),
+          );
+          await sleep(3200);
+          caption(
+            "Everything merged since your last backpromote",
+            await panelBox(BACKPROMOTE_WINDOW),
+          );
+          await sleep(3400);
+          caption("");
+          await scrollPanelTo(BACKPROMOTE_DECISION);
+          caption(
+            "Metadata to deploy: untick what you do not want now",
+            await panelBox(`deepAll(panelDocument, ".bp-group").slice(0, 3)`),
+          );
+          await sleep(3400);
+          caption(
+            "Changed on both sides: overwrite, keep your version, or merge",
+            await panelBox(BACKPROMOTE_DECISION),
+          );
+          await sleep(2600);
+          await pageAction(
+            `deepAll(panelDocument, ".bp-rows [data-choice='org']")`,
+          );
+          await sleep(1800);
+          caption("");
+          const runButton = `deepAll(panelDocument, ".bp-go-line lightning-button")`;
+          await scrollPanelTo(runButton);
+          caption(
+            "Their deployment actions run in your sandbox too",
+            await panelBox(`deepAll(panelDocument, ".bp-group").slice(-1)`),
+            "above",
+          );
+          await sleep(3400);
+          caption("One click to deploy it all", await panelBox(runButton));
+          await sleep(2200);
+          process.env.SF_MOCK_BACKPROMOTE_STEP_DELAY_MS = "900";
+          await pageAction(runButton);
+          caption("");
+          await waitFor(
+            () => panel.getInitializationData()?.runResult,
+            60000,
+            "the backpromote run to finish",
+          );
+          await sleep(900);
+          const result = `deepAll(panelDocument, ".bp-result")`;
+          await scrollPanelTo(result);
+          caption(
+            "Done, and recorded on the Pull Requests",
+            await panelBox(result),
+            "above",
+          );
+          await sleep(3800);
+          caption(
+            "Then back to your User Story",
+            await panelBox(`deepAll(panelDocument, ".bp-back")`),
+            "above",
+          );
+          await sleep(3000);
+        },
+        10,
+        {
+          scripted: true,
+          untilScenarioEnds: true,
+          cards: JSON.parse(
+            fs.readFileSync(
+              path.join(SHOWCASE_DIR, "backpromote-cards.json"),
+              "utf8",
+            ),
+          ),
+        },
+      );
+    } finally {
+      delete process.env.SF_MOCK_BACKPROMOTE_STEP_DELAY_MS;
+      served.restore();
+      panelManager.disposePanel("s-backpromote");
+    }
+  });
+
   test("recording: devops pipeline", async function () {
     if (!shouldTake("rec-pipeline")) {
       this.skip();
     }
+    const served = serveDevOrgsAndBackpromote(showcaseData().backpromote);
     const showcase = await prepareShowcase();
     // The banners of the comments are images of GitHub: the harness sends every
     // outbound call to a dead proxy (runUiTest.ts), so that host goes direct
     const httpSettings = vscode.workspace.getConfiguration("http");
     await httpSettings.update(
       "noProxy",
-      ["localhost", "127.0.0.1", "raw.githubusercontent.com"],
+      [
+        "localhost",
+        "127.0.0.1",
+        "raw.githubusercontent.com",
+        // The picture of the author, the one of the GitHub stills
+        "avatars.githubusercontent.com",
+      ],
       vscode.ConfigurationTarget.Global,
     );
     const openPipeline = async () => {
@@ -5579,7 +5854,40 @@ suite("Documentation screenshots", function () {
           await click(1658, 753 + offset); // "Mark as done in integration"
           await sleep(1300);
           caption("Done, and tracked for everyone", lastAction);
+          await sleep(3000);
+
+          // The dev orgs, which now miss what was merged, then the backpromote of one of them
+          caption("");
+          // Closing the Pull Request shows the window of the branch it was opened from again
+          await pageAction(`deepAll(panelDocument, ".slds-modal__close")`);
+          await sleep(900);
+          await pageAction(`deepAll(panelDocument, ".slds-modal__close")`);
+          await sleep(900);
+          await showDevOrgsView();
+          await sleep(900);
+          caption(
+            "Dev orgs: every sandbox and scratch org of the team",
+            await panelBox(`deepAll(panelDocument, ".hardis-dlist.orgs")`),
+            "right",
+          );
           await sleep(3400);
+          caption(
+            "This one misses what the team merged: backpromote it",
+            await panelBox(DEV_ORG_LINE),
+          );
+          await sleep(3200);
+          await openBackpromoteOfDevOrg(panelManager);
+          caption(
+            "Backpromote: get the Pull Requests of your teammates",
+            await panelBox(BACKPROMOTE_WINDOW),
+          );
+          await sleep(3400);
+          await scrollPanelTo(BACKPROMOTE_DECISION);
+          caption(
+            "What differs in your sandbox: overwrite, keep or merge",
+            await panelBox(BACKPROMOTE_DECISION),
+          );
+          await sleep(3600);
         },
         10,
         {
@@ -5590,6 +5898,8 @@ suite("Documentation screenshots", function () {
       );
     } finally {
       await showcase.restore();
+      served.restore();
+      panelManager.disposePanel("s-backpromote");
       await httpSettings.update(
         "noProxy",
         undefined,

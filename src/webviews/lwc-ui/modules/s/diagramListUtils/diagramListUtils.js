@@ -3,7 +3,7 @@
 // @ts-nocheck
 // eslint-env es6
 
-import { getAvatarClass, getInitials } from "s/avatarUtils";
+import { getInitials, getUserAvatarClass } from "s/avatarUtils";
 
 /**
  * Rows of the lists drawn left of the DevOps Pipeline diagram: the feature branches or the
@@ -81,6 +81,7 @@ export function drawFeatureList(node, group, { currentPrNumber, prLabel, t }) {
     branch: group.targetBranch,
   });
   title.append(
+    element("span", "hardis-glyph hardis-glyph-pull-request"),
     element("span", "hardis-dlist-branch", group.targetBranch),
     element("span", "hardis-dlist-count", String(total)),
   );
@@ -130,7 +131,7 @@ export function drawFeatureList(node, group, { currentPrNumber, prLabel, t }) {
     if (hasConflicts(pr)) {
       main.append(conflictGlyph(t));
     }
-    main.append(avatar(pr.authorLabel));
+    main.append(avatar(pr.authorLabel, pr.authorPictureUrl));
     row.append(jobPill(pr, t), main);
     list.append(row);
   }
@@ -155,9 +156,12 @@ export function drawDevOrgList(node, group, devOrgs, { t }) {
   if (!list) {
     return;
   }
+  // The look of the orgs at the right of the diagram
+  list.classList.add("orgs");
   const head = element("div", "hardis-dlist-head");
   const title = element("span", "hardis-dlist-main");
   title.append(
+    element("span", "hardis-glyph hardis-glyph-cloud"),
     element("span", "hardis-dlist-branch", group.targetBranch),
     element("span", "hardis-dlist-count", String(devOrgs.length)),
   );
@@ -183,11 +187,16 @@ export function drawDevOrgList(node, group, devOrgs, { t }) {
     if (devOrg.stale) {
       notes.push(t("devOrgStaleBadgeShort"));
     }
-    main.title = [devOrg.name, owner, tags.join(", "), notes.join(", ")]
+    main.title = [
+      devOrg.name,
+      owner ? `${t("devOrgOwner")}: ${owner}` : "",
+      tags.join(", "),
+      notes.join(", "),
+    ]
       .filter(Boolean)
       .join("\n");
     main.append(
-      avatar(owner),
+      element("span", cloudClass(devOrg)),
       element(
         "span",
         devOrg.isDefault ? "hardis-dlist-name starred" : "hardis-dlist-name",
@@ -292,8 +301,20 @@ function conflictGlyph(t) {
   return glyph;
 }
 
-function avatar(name) {
-  return element("span", getAvatarClass(name), getInitials(name) || "?");
+// Blue for a sandbox, teal for a scratch org, a dashed outline for an org nobody used for a while
+function cloudClass(devOrg) {
+  if (devOrg.stale) {
+    return "hardis-glyph hardis-glyph-cloud-off";
+  }
+  return devOrg.orgType === "scratch"
+    ? "hardis-glyph hardis-glyph-cloud scratch"
+    : "hardis-glyph hardis-glyph-cloud";
+}
+
+function avatar(name, pictureUrl) {
+  const created = element("span", getUserAvatarClass(name, pictureUrl));
+  created.setAttribute("data-initials", getInitials(name) || "?");
+  return created;
 }
 
 function action(name, key, className) {

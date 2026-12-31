@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import { TicketProvider } from "./ticketProvider";
+import { addMockUserPictures } from "../gitProviders/utils/mockUserPictures";
 import type { Ticket, TicketProviderName } from "./types";
 
 /**
@@ -25,6 +26,7 @@ export class TicketProviderMock extends TicketProvider {
     provider.fixture = JSON.parse(
       await fs.promises.readFile(fixtureFile, "utf8"),
     );
+    addMockUserPictures(provider.fixture);
     provider.providerName = (provider.fixture.providerName ||
       "JIRA") as TicketProviderName;
     provider.isAuthenticated = true;
