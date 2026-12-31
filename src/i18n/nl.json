@@ -3102,6 +3102,7 @@
   "selectedLabel": "Geselecteerd",
   "selectedOrgLabel": "Geselecteerde Org",
   "serviceNowAuthInfo": "ServiceNow vereist de URL van de instantie, plus de gebruikersnaam en het wachtwoord van een gebruiker die records via de Table API mag lezen.",
+  "serviceNowHttpsRequired": "De URL van de instantie moet met https:// beginnen, zodat het wachtwoord niet als leesbare tekst wordt verzonden.",
   "serviceNowInstanceUnreachable": "De instantie antwoordde niet zoals verwacht. Controleer de URL en probeer het opnieuw.",
   "serviceNowUrlFromEnvironment": "De URL komt uit de variabele SERVICENOW_URL van je omgeving of van het .env-bestand.",
   "serviceNowUrlPlaceholder": "mycompany.service-now.com",

@@ -379,6 +379,7 @@ suite("ServiceNow records collected from a string", () => {
     // Pipeline Settings saves .sfdx-hardis.yml without resetting the provider
     const provider = buildProvider({ connected: false, regexes: [] });
     (provider as any).instanceUrlFromConfig = true;
+    delete (provider as any).readInstanceUrl;
     assert.strictEqual(
       await (provider as any).currentInstanceUrl({
         serviceNowUrl: "other.service-now.com",
@@ -436,6 +437,7 @@ suite("ServiceNow login", () => {
   const CONFIG_URL = "https://mycompany.service-now.com";
   const STORED_URL = "https://old.service-now.com";
   const ENV_URL = "https://env.service-now.com";
+  // Stored by versions up to 8.26.1, which did not say for which instance
   const OLD_LOGIN = { SERVICENOW_USERNAME: "old", SERVICENOW_PASSWORD: "old" };
 
   const originals = {
@@ -547,6 +549,24 @@ suite("ServiceNow login", () => {
     invalidateProviderCredentialEnvCache();
   });
 
+  /** What a login stores for one instance */
+  const loginOf = (origin: string, user = "me", password = "pass") => ({
+    [`${origin}_SERVICENOW_USERNAME`]: user,
+    [`${origin}_SERVICENOW_PASSWORD`]: password,
+  });
+
+  /** The variables a command launched with this provider would receive */
+  const commandEnv = async (provider: ServiceNowProvider) => {
+    (TicketProvider as any).getInstance = async () => provider;
+    (GitProvider as any).getInstance = async () => null;
+    (GitProvider as any).detectRepoInfo = async () => null;
+    invalidateProviderCredentialEnvCache();
+    const env = await collectProviderCredentialEnvVars();
+    return Object.fromEntries(
+      Object.entries(env).filter(([name]) => name.startsWith("SERVICENOW_")),
+    );
+  };
+
   const prompts = () => boxes.map((box) => box.prompt);
   const LOGIN_PROMPTS = () => [
     t("enterServiceNowUsername"),
@@ -562,10 +582,7 @@ suite("ServiceNow login", () => {
     for (const box of boxes) {
       assert.strictEqual(box.title, "ServiceNow - mycompany.service-now.com");
     }
-    assert.deepStrictEqual(secrets, {
-      SERVICENOW_USERNAME: "me",
-      SERVICENOW_PASSWORD: "pass",
-    });
+    assert.deepStrictEqual(secrets, loginOf(CONFIG_URL));
     // Still follows an edit of the configuration after the login
     config = { serviceNowUrl: "new.service-now.com" };
     assert.strictEqual(
@@ -707,19 +724,148 @@ suite("ServiceNow login", () => {
     }
   });
 
-  test("the commands receive the URL the provider uses", async () => {
+  test("the commands receive the URL the provider uses, with its credentials", async () => {
     config = { serviceNowUrl: "mycompany.service-now.com" };
     answers = ["me", "pass"];
     const provider = new ServiceNowProvider();
     assert.strictEqual(await provider.authenticate(), true);
-    (TicketProvider as any).getInstance = async () => provider;
-    (GitProvider as any).getInstance = async () => null;
-    (GitProvider as any).detectRepoInfo = async () => null;
-    invalidateProviderCredentialEnvCache();
-    const env = await collectProviderCredentialEnvVars();
-    assert.strictEqual(env.SERVICENOW_URL, CONFIG_URL);
-    assert.strictEqual(env.SERVICENOW_USERNAME, "me");
-    assert.strictEqual(env.SERVICENOW_PASSWORD, "pass");
+    assert.deepStrictEqual(await commandEnv(provider), {
+      SERVICENOW_URL: CONFIG_URL,
+      SERVICENOW_USERNAME: "me",
+      SERVICENOW_PASSWORD: "pass",
+    });
+  });
+
+  test("stored credentials connect again to their own instance", async () => {
+    config = { serviceNowUrl: "https://MyCompany.service-now.com/" };
+    secrets = loginOf(CONFIG_URL);
+    const provider = new ServiceNowProvider();
+    assert.strictEqual(await provider.initializeConnection(), true);
+    assert.deepStrictEqual(requestedHosts, [CONFIG_URL]);
+  });
+
+  test("stored credentials are never sent to another instance", async () => {
+    secrets = loginOf(CONFIG_URL);
+    for (const serviceNowUrl of [
+      "other.service-now.com",
+      "https://mycompany.service-now.com:8443",
+      "http://mycompany.service-now.com",
+      // The host is what follows the @
+      "https://mycompany.service-now.com@example.com",
+      // Same text once the dots are replaced
+      "https://mycompany_service-now.com",
+    ]) {
+      config = { serviceNowUrl };
+      const provider = new ServiceNowProvider();
+      assert.strictEqual(await provider.initializeConnection(), false);
+      assert.deepStrictEqual(await commandEnv(provider), {});
+    }
+    assert.deepStrictEqual(requestedHosts, []);
+    // The click on the icon then asks the credentials of the new instance
+    config = { serviceNowUrl: "other.service-now.com" };
+    answers = ["other", "secret"];
+    assert.strictEqual(await new ServiceNowProvider().authenticate(), true);
+    assert.deepStrictEqual(prompts(), LOGIN_PROMPTS());
+    assert.strictEqual(boxes[0].value, "");
+    assert.deepStrictEqual(secrets, {
+      ...loginOf(CONFIG_URL),
+      ...loginOf("https://other.service-now.com", "other", "secret"),
+    });
+  });
+
+  test("the prompts name the host that really receives the password", async () => {
+    config = { serviceNowUrl: "https://mycompany.service-now.com@example.com" };
+    await new ServiceNowProvider().authenticate();
+    assert.strictEqual(boxes[0].title, "ServiceNow - example.com");
+  });
+
+  test("an edit of serviceNowUrl drops the credentials of a connected provider", async () => {
+    config = { serviceNowUrl: CONFIG_URL };
+    secrets = loginOf(CONFIG_URL);
+    const provider = new ServiceNowProvider();
+    assert.strictEqual(await provider.initializeConnection(), true);
+    config = { serviceNowUrl: "other.service-now.com" };
+    assert.deepStrictEqual(await commandEnv(provider), {});
+    assert.strictEqual(provider.isAuthenticated, false);
+    await provider.completeTicketDetails({
+      provider: "SERVICENOW",
+      id: "INC0012345",
+      url: "",
+    });
+    assert.deepStrictEqual(requestedHosts, [CONFIG_URL]);
+  });
+
+  test("a user connected before the binding stays connected to the same instance", async () => {
+    secrets = { SERVICENOW_URL: CONFIG_URL, ...OLD_LOGIN };
+    for (const serviceNowUrl of [undefined, "mycompany.service-now.com"]) {
+      config = { serviceNowUrl };
+      const provider = new ServiceNowProvider();
+      assert.strictEqual(await provider.initializeConnection(), true);
+      assert.deepStrictEqual(await commandEnv(provider), {
+        SERVICENOW_URL: CONFIG_URL,
+        ...OLD_LOGIN,
+      });
+    }
+  });
+
+  test("a user connected before the binding is asked again on another instance", async () => {
+    config = { serviceNowUrl: CONFIG_URL };
+    secrets = { SERVICENOW_URL: STORED_URL, ...OLD_LOGIN };
+    const provider = new ServiceNowProvider();
+    assert.strictEqual(await provider.initializeConnection(), false);
+    assert.deepStrictEqual(await commandEnv(provider), {});
+    assert.deepStrictEqual(requestedHosts, []);
+    answers = ["me", "pass"];
+    assert.strictEqual(await provider.authenticate(), true);
+    assert.deepStrictEqual(prompts(), LOGIN_PROMPTS());
+    // The stored URL is gone, and the old credentials still belong to its instance
+    assert.deepStrictEqual(secrets, {
+      ...loginOf(CONFIG_URL),
+      ...loginOf(STORED_URL, "old", "old"),
+    });
+    config = { serviceNowUrl: STORED_URL };
+    assert.strictEqual(
+      await new ServiceNowProvider().initializeConnection(),
+      true,
+    );
+  });
+
+  test("credentials of the .env file are used with the URL of the project", async () => {
+    config = { serviceNowUrl: "other.service-now.com" };
+    secrets = loginOf(CONFIG_URL);
+    envFile = { ...OLD_LOGIN };
+    const provider = new ServiceNowProvider();
+    assert.strictEqual(await provider.initializeConnection(), true);
+    assert.deepStrictEqual(await commandEnv(provider), {
+      SERVICENOW_URL: "https://other.service-now.com",
+      ...OLD_LOGIN,
+    });
+  });
+
+  test("the password is not asked for an http URL", async () => {
+    config = { serviceNowUrl: "http://mycompany.service-now.com" };
+    assert.strictEqual(await new ServiceNowProvider().authenticate(), false);
+    assert.strictEqual(boxes.length, 0);
+    assert.strictEqual(messages.length, 1);
+    assert.ok(messages[0].text.includes(t("serviceNowHttpsRequired")));
+    assert.deepStrictEqual(messages[0].buttons, [t("pipelineConfig")]);
+    // Typed by the user: asked again
+    config = {};
+    answers = ["http://mycompany.service-now.com", CONFIG_URL, "me", "pass"];
+    assert.strictEqual(await new ServiceNowProvider().authenticate(), true);
+    assert.ok(boxes[1].prompt?.includes(t("serviceNowHttpsRequired")));
+    assert.deepStrictEqual(requestedHosts, [CONFIG_URL]);
+  });
+
+  test("Disconnect removes the credentials of the instance", async () => {
+    config = { serviceNowUrl: CONFIG_URL };
+    secrets = { SERVICENOW_URL: STORED_URL, ...loginOf(CONFIG_URL) };
+    const provider = new ServiceNowProvider();
+    assert.strictEqual(await provider.initializeConnection(), true);
+    await provider.disconnect();
+    assert.deepStrictEqual(secrets, {
+      TICKETING_SERVICENOW_DISCONNECTED: "true",
+    });
   });
 
   test("the DevOps Pipeline adds no message to the one of the provider", () => {
@@ -1013,7 +1159,7 @@ suite("ServiceNow integration contract", () => {
       path.join(REPO_ROOT, "src", "utils", "providerCredentials.ts"),
       "utf8",
     );
-    // SERVICENOW_URL is covered by the "ServiceNow login" suite
+    // What is forwarded is covered by the "ServiceNow login" suite
     for (const variable of ["SERVICENOW_USERNAME", "SERVICENOW_PASSWORD"]) {
       assert.ok(
         source.includes(`"${variable}"`),
@@ -1036,6 +1182,7 @@ suite("ServiceNow integration contract", () => {
       "enterServiceNowPassword",
       "serviceNowUrlPlaceholder",
       "serviceNowAuthInfo",
+      "serviceNowHttpsRequired",
       "serviceNowInstanceUnreachable",
       "serviceNowUrlFromEnvironment",
     ];

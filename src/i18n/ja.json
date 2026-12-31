@@ -3102,6 +3102,7 @@
   "selectedLabel": "選択済み",
   "selectedOrgLabel": "選択中の組織",
   "serviceNowAuthInfo": "ServiceNow はインスタンスの URL と、Table API でレコードを参照できるユーザーのユーザー名およびパスワードが必要です。",
+  "serviceNowHttpsRequired": "パスワードが平文で送信されないように、インスタンスの URL は https:// で始まる必要があります。",
   "serviceNowInstanceUnreachable": "インスタンスが想定どおりに応答しませんでした。URL を確認してから、もう一度お試しください。",
   "serviceNowUrlFromEnvironment": "この URL は、環境または .env ファイルの変数 SERVICENOW_URL から取得されています。",
   "serviceNowUrlPlaceholder": "mycompany.service-now.com",

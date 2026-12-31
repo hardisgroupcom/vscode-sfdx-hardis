@@ -3102,6 +3102,7 @@
   "selectedLabel": "Selected",
   "selectedOrgLabel": "Selected Org",
   "serviceNowAuthInfo": "ServiceNow requires the instance URL, and the user name and password of a user allowed to read records through the Table API.",
+  "serviceNowHttpsRequired": "The URL of the instance must start with https://, so the password is not sent in clear text.",
   "serviceNowInstanceUnreachable": "The instance did not answer as expected. Check its URL, then try again.",
   "serviceNowUrlFromEnvironment": "The URL comes from the SERVICENOW_URL variable of your environment or of the .env file.",
   "serviceNowUrlPlaceholder": "mycompany.service-now.com",

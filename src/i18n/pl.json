@@ -3102,6 +3102,7 @@
   "selectedLabel": "Wybrane",
   "selectedOrgLabel": "Wybrana org",
   "serviceNowAuthInfo": "ServiceNow wymaga adresu URL instancji oraz nazwy użytkownika i hasła użytkownika uprawnionego do odczytu rekordów przez Table API.",
+  "serviceNowHttpsRequired": "Adres URL instancji musi zaczynać się od https://, aby hasło nie było wysyłane otwartym tekstem.",
   "serviceNowInstanceUnreachable": "Instancja nie odpowiedziała zgodnie z oczekiwaniami. Sprawdź jej adres URL i spróbuj ponownie.",
   "serviceNowUrlFromEnvironment": "Adres URL pochodzi ze zmiennej SERVICENOW_URL środowiska lub pliku .env.",
   "serviceNowUrlPlaceholder": "mycompany.service-now.com",
