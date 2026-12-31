@@ -64,8 +64,8 @@ export const DEFAULT_FEATURE_BRANCH_GROUP_THRESHOLD = 5;
 
 // Size of a list, in diagram units: the webview gives its rows an equal share of the box, whose
 // border and colors are in resources/global-theme.css
-const LIST_WIDTH = 280;
-const LIST_ROW_HEIGHT = 28;
+const LIST_WIDTH = 350;
+const LIST_ROW_HEIGHT = 34;
 // What mermaid adds around the label of a node, on both sides
 const NODE_PADDING = 30;
 

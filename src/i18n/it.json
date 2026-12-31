@@ -858,6 +858,7 @@
   "devOrgAddNodeTitle": "Registra una org di sviluppo per {{branch}}",
   "devOrgBackpromote": "Backpromote",
   "devOrgBackpromoteChecking": "Verifica della connessione a questa org...",
+  "devOrgBackpromoteConnectFirst": "{{name}} non è connessa su questo computer. Connettiti prima: il backpromote si aprirà una volta effettuato l'accesso.",
   "devOrgBackpromoteNotConnected": "Connettiti per attivare il backpromote",
   "devOrgBackpromoteTitle": "Porta in questa org ciò che è stato mergiato in {{branch}}",
   "devOrgBehindChip": "↓ {{count}} PR",

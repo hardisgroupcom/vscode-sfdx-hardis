@@ -858,6 +858,7 @@
   "devOrgAddNodeTitle": "Een ontwikkel-org registreren voor {{branch}}",
   "devOrgBackpromote": "Backpromote",
   "devOrgBackpromoteChecking": "De verbinding met deze org wordt gecontroleerd...",
+  "devOrgBackpromoteConnectFirst": "{{name}} is niet verbonden op deze computer. Maak eerst verbinding: de backpromote opent zodra je bent ingelogd.",
   "devOrgBackpromoteNotConnected": "Maak verbinding om backpromote te activeren",
   "devOrgBackpromoteTitle": "Breng naar deze org wat in {{branch}} is gemerged",
   "devOrgBehindChip": "↓ {{count}} PRs",

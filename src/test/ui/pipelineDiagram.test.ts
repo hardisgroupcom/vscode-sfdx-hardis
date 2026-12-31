@@ -8,6 +8,7 @@ import {
   buildPullRequest,
 } from "../suite/pipelineFixtures";
 import { inWebview } from "./cdpWindow";
+import { emitCommandCompleted } from "../../utils/commandCompletionEvents";
 import {
   activateExtension,
   waitFor,
@@ -126,6 +127,7 @@ function buildPipelineData(loaded: any): any {
     featureBranchGroups,
     devOrgs,
     devOrgsEnabled: true,
+    releaseVersioningDeclared: true,
     devOrgGroups: builder.getDevOrgGroups(),
     warnings: [],
   };
@@ -133,6 +135,7 @@ function buildPipelineData(loaded: any): any {
 
 suite("DevOps Pipeline diagram UI tests", function () {
   let panelManager: any;
+  let pipelinePanel: any;
 
   /** Runs a script in the page of the pipeline only: another panel answers null */
   const inPipeline = (script: string) =>
@@ -227,6 +230,7 @@ suite("DevOps Pipeline diagram UI tests", function () {
     panelManager.disposePanel(LWC_ID);
     await vscode.commands.executeCommand("vscode-sfdx-hardis.showPipeline");
     const { panel, data } = await waitForLoadedPipeline(panelManager);
+    pipelinePanel = panel;
     // Nothing leaves the page from now on, automatic refreshes included. The workspace of the tests
     // has no major branch, so there is no diagram yet.
     await waitFor(
@@ -237,6 +241,8 @@ suite("DevOps Pipeline diagram UI tests", function () {
           }
           const page = panelDocument.defaultView;
           page.keptMessages = [];
+          // A window hidden behind others (Windows runners) draws no frame
+          page.requestAnimationFrame = (callback) => page.setTimeout(callback, 16);
           page.sendMessageToVSCode = (message) =>
             page.keptMessages.push(JSON.parse(JSON.stringify(message)));
           return true;`),
@@ -413,6 +419,101 @@ suite("DevOps Pipeline diagram UI tests", function () {
     await clickAction("devOrg", "devBeta");
     assert.match(await windowText(), /devBeta/);
     await closeWindow();
+  });
+
+  test("the backpromote of an org asks to connect to it first, and never takes another org", async function () {
+    const originalWarning = vscode.window.showWarningMessage;
+    const originalExecute = vscode.commands.executeCommand;
+    const asked: string[] = [];
+    const executed: any[][] = [];
+    let answer: string | undefined;
+    (vscode.window as any).showWarningMessage = async (
+      message: string,
+      _options: any,
+      connect: string,
+    ) => {
+      asked.push(message);
+      return answer === "connect" ? connect : undefined;
+    };
+    (vscode.commands as any).executeCommand = async (...args: any[]) => {
+      if (/showBackpromote|execute-command/.test(args[0])) {
+        executed.push(args);
+        return undefined;
+      }
+      return (originalExecute as any).apply(vscode.commands, args);
+    };
+    const backpromote = (orgId: string) =>
+      pipelinePanel.simulateWebviewMessage({
+        type: "backpromoteDevOrg",
+        data: { orgId, parentBranch: "integration" },
+      });
+    const until = (count: number, list: any[], label: string) =>
+      waitFor(() => list.length === count || null, 20000, label);
+    try {
+      backpromote("00D5g000004ABCDEAA");
+      await until(1, executed, "the panel of a connected org");
+      assert.deepStrictEqual(executed[0], [
+        "vscode-sfdx-hardis.showBackpromote",
+        {
+          targetOrgUsername: "sam.dubois@mycompany.com.dev1",
+          parentBranch: "integration",
+        },
+      ]);
+      assert.strictEqual(asked.length, 0);
+
+      // Not connected: nothing runs without an answer
+      backpromote("00D5g000009ZZZZEAA");
+      await until(1, asked, "the question");
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      assert.strictEqual(executed.length, 1);
+
+      // Connect: the login runs, and its end checks the same org again
+      answer = "connect";
+      backpromote("00D5g000009ZZZZEAA");
+      await until(2, executed, "the login command");
+      assert.strictEqual(executed[1][0], "vscode-sfdx-hardis.execute-command");
+      assert.match(executed[1][1], /^sf hardis:org:select/);
+      answer = undefined;
+      emitCommandCompleted("hardis:org:select", "success");
+      await until(3, asked, "the question after a login to another org");
+      emitCommandCompleted("hardis:org:select", "success");
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      assert.strictEqual(asked.length, 3, "a later login resumes nothing");
+      assert.strictEqual(executed.length, 2);
+    } finally {
+      (vscode.window as any).showWarningMessage = originalWarning;
+      (vscode.commands as any).executeCommand = originalExecute;
+    }
+  });
+
+  test("the names of the lists can be read next to the names of the branches", async function () {
+    await showView(2, "devOrg");
+    const sizes = await inPipeline(`
+      const size = (element) => parseFloat(page.getComputedStyle(element).fontSize);
+      const row = actions("devOrg")[0].parentElement;
+      return {
+        name: size(row.querySelector(".hardis-dlist-name")),
+        branch: size(branch("integrationBranch").querySelector(".nodeLabel")),
+        cut: [...svg.querySelectorAll(".hardis-dlist-name")].filter((name) =>
+          name.scrollWidth > name.clientWidth + 1).map((name) => name.textContent) };`);
+    assert.ok(sizes.name >= sizes.branch, JSON.stringify(sizes));
+    assert.deepStrictEqual(sizes.cut, []);
+  });
+
+  test("Versions is a toggle that saves its value", async function () {
+    for (const value of [true, false]) {
+      const clicked = await inPipeline(`
+        const input = deepAll(toolbar, ".pipeline-versions-switch input")[0];
+        if (!input) { return null; }
+        page.keptMessages = [];
+        input.click();
+        return { type: input.type, checked: input.checked };`);
+      assert.deepStrictEqual(clicked, { type: "checkbox", checked: value });
+      assert.deepStrictEqual(
+        (await keptMessage("saveShowReleaseVersions")).data,
+        { value },
+      );
+    }
   });
 
   test("the legend opens and closes, the zoom changes the size of the diagram", async function () {

@@ -817,8 +817,8 @@ suite("Development orgs", () => {
         "utf8",
       );
       const connect = source.slice(
-        source.indexOf('type === "connectDevOrg"'),
-        source.indexOf('type === "registerDevOrg"'),
+        source.indexOf("function connectDevOrg("),
+        source.indexOf("async function checkDevOrgConnection("),
       );
       // No setDefault: sfdx-hardis asks
       assert.match(
@@ -917,7 +917,7 @@ suite("Development orgs", () => {
       );
       assert.match(
         source,
-        /type === "connectDevOrg"[\s\S]*?buildOrgReconnectCommand\(/,
+        /type === "connectDevOrg"\) \{[^}]*?connectDevOrg\(\s*data\?\.orgId,/,
       );
     });
 
@@ -1361,7 +1361,10 @@ suite("Development orgs", () => {
         "utf8",
       );
       assert.match(command, /targetOrgUsername/);
-      assert.match(command, /acceptChoices\(current, requestedChoices\)/);
+      assert.match(
+        command,
+        /acceptRequestedChoices\(current, requestedChoices\)/,
+      );
     });
 
     test("every label is translated in the 9 locales, used, and clean", () => {

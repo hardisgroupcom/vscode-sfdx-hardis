@@ -135,7 +135,8 @@ interface BackpromotePanelState {
   requestedChoices: BackpromoteOpenRequest | null;
   /** Applies the org and parent branch asked when the panel was already open */
   applyRequestedChoices:
-    ((request: BackpromoteOpenRequest) => Promise<void>) | null;
+    | ((request: BackpromoteOpenRequest) => Promise<void>)
+    | null;
 }
 
 /** Optional argument of vscode-sfdx-hardis.showBackpromote, in the shape acceptChoices reads */
@@ -228,6 +229,23 @@ async function collectCredentialEnv(): Promise<Record<string, string>> {
     );
     return {};
   }
+}
+
+/**
+ * The setup, with the org list read again when it does not hold the org the panel is opened for:
+ * the list is kept for days, and that org may have been connected since.
+ */
+async function loadSetupFor(
+  request: BackpromoteOpenRequest | null,
+  loaded?: BackpromoteSetup,
+): Promise<BackpromoteSetup> {
+  const setup = loaded || (await loadSetup());
+  const targetOrg = request?.targetOrg;
+  if (!targetOrg || setup.orgs.some((org) => org.username === targetOrg)) {
+    return setup;
+  }
+  await forgetCachedOrgList();
+  return loadSetup();
 }
 
 /**
@@ -648,6 +666,22 @@ function acceptChoices(panelState: BackpromotePanelState, data: any): boolean {
   return changed;
 }
 
+/**
+ * The choices of an open request. The org asked for is the only one that can be the target: when
+ * the setup does not offer it, no other org takes its place, the user chooses.
+ */
+function acceptRequestedChoices(
+  panelState: BackpromotePanelState,
+  request: BackpromoteOpenRequest,
+): boolean {
+  const changed = acceptChoices(panelState, request);
+  if (request.targetOrg && panelState.targetOrg !== request.targetOrg) {
+    panelState.targetOrg = null;
+    return true;
+  }
+  return changed;
+}
+
 function readDirtyTree(data: any): BackpromoteDirtyTreeChoice | null {
   const raw = data?.dirtyTree;
   if (!raw || (raw.action !== "commit" && raw.action !== "stash")) {
@@ -812,7 +846,7 @@ export function registerShowBackpromote(commands: Commands) {
         const loadId = ++current.loadCounter;
         panel.sendStateUpdate({ loading: true });
         const [setup, credentials] = await Promise.all([
-          loadSetup(),
+          loadSetupFor(current.requestedChoices),
           collectCredentialEnv(),
         ]);
         if (isStale(current, loadId)) {
@@ -869,7 +903,10 @@ export function registerShowBackpromote(commands: Commands) {
         // resumed backpromote of another window
         const requestedChoices = current.requestedChoices;
         current.requestedChoices = null;
-        if (requestedChoices && acceptChoices(current, requestedChoices)) {
+        if (
+          requestedChoices &&
+          acceptRequestedChoices(current, requestedChoices)
+        ) {
           clearWindow();
         }
         return !current.tokenMissing;
@@ -986,7 +1023,20 @@ export function registerShowBackpromote(commands: Commands) {
           pushData(current);
           return;
         }
-        if (acceptChoices(current, request) || !current.plan) {
+        if (!current.setup) {
+          // Still loading: showSetup applies the last request
+          current.requestedChoices = request;
+          return;
+        }
+        const loadId = current.loadCounter;
+        panel.sendStateUpdate({ loading: true });
+        const setup = await loadSetupFor(request, current.setup);
+        // Another plan was asked, or a run started, while the orgs were listed
+        if (isStale(current, loadId) || isBusy(current)) {
+          return;
+        }
+        current.setup = setup;
+        if (acceptRequestedChoices(current, request) || !current.plan) {
           await startOver();
         } else {
           pushData(current);

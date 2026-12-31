@@ -399,14 +399,11 @@
 
 /* Versions toggle, next to the view switch: a spinner before its label while the versions load */
 .pipeline-versions-switch {
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-.pipeline-versions-switch .hardis-seg {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .pipeline-view-switch {

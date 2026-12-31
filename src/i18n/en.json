@@ -858,6 +858,7 @@
   "devOrgAddNodeTitle": "Register a development org targeting {{branch}}",
   "devOrgBackpromote": "Backpromote",
   "devOrgBackpromoteChecking": "Checking the connection to this org...",
+  "devOrgBackpromoteConnectFirst": "{{name}} is not connected on this computer. Connect to it first: the backpromote opens once you are logged in.",
   "devOrgBackpromoteNotConnected": "Connect to activate backpromotion",
   "devOrgBackpromoteTitle": "Bring into this org what was merged into {{branch}}",
   "devOrgBehindChip": "↓ {{count}} PRs",

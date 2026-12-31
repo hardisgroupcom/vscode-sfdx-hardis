@@ -821,7 +821,7 @@ lightning-helptext::part(icon) {
   border: 1px solid var(--slds-g-color-neutral-base-70);
   border-radius: 9px;
   background: var(--slds-g-color-neutral-base-100);
-  font-size: 12px;
+  font-size: 16px;
   line-height: 1.3;
   text-align: left;
 }
@@ -867,7 +867,7 @@ lightning-helptext::part(icon) {
   padding: 0;
   background: transparent;
   text-align: left;
-  font-size: 12px;
+  font-size: 16px;
 }
 #graphDiv .hardis-dlist-branch,
 #graphDiv .hardis-dlist-name {
@@ -892,7 +892,7 @@ lightning-helptext::part(icon) {
 #graphDiv .hardis-dlist-note {
   flex-shrink: 0;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--slds-g-color-neutral-base-40);
 }
 #graphDiv .hardis-dlist-number {
@@ -914,7 +914,7 @@ lightning-helptext::part(icon) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
 }
 #graphDiv .hardis-dlist-running {
@@ -929,46 +929,49 @@ lightning-helptext::part(icon) {
   padding: 0 9px;
   background: transparent;
   text-align: left;
-  font-size: 12px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--slds-g-color-palette-blue-40);
 }
 #graphDiv .hardis-dlist-add {
   flex-shrink: 0;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border-radius: 50%;
   background: var(--slds-g-color-palette-blue-90);
   color: var(--slds-g-color-palette-blue-40);
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 700;
   line-height: 1;
 }
 #graphDiv .hardis-dlist .hardis-avatar {
-  width: 19px;
-  height: 19px;
+  width: 23px;
+  height: 23px;
   margin: 0;
-  font-size: 9px;
+  font-size: 11px;
   /* White on the avatar colors, as everywhere else */
   color: #ffffff;
 }
 #graphDiv .hardis-dlist .hardis-chip {
   flex-shrink: 0;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 20px;
   padding: 0 7px;
 }
 #graphDiv .hardis-dlist .hardis-dlist-job {
   justify-content: center;
-  width: 28px;
+  width: 32px;
   padding: 0;
 }
 #graphDiv .hardis-dlist .hardis-dev-org-tag {
-  max-width: 70px;
+  /* The name of the org keeps its place: its tag shortens first */
+  flex: 0 20 auto;
+  min-width: 32px;
+  max-width: 90px;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 10px;
+  font-size: 12px;
 }
 #graphDiv .hardis-dlist .hardis-status-success {
   color: var(--slds-g-color-palette-green-30);

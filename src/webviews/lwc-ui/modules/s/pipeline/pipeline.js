@@ -2403,8 +2403,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
 
   // Versions toggle: saved in the extension settings, and the first time it is turned on the
   // versions are listed in the background
-  handleToggleVersions() {
-    const value = !this.showReleaseVersions;
+  handleToggleVersions(event) {
+    const value = event.target.checked === true;
     this._setShowReleaseVersions(value);
     window.sendMessageToVSCode({
       type: "saveShowReleaseVersions",
@@ -6961,14 +6961,6 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       this.showReleaseVersions &&
       this.releaseVersionsFailed
     );
-  }
-
-  get versionsToggleClass() {
-    return this.showReleaseVersions ? "hardis-seg on" : "hardis-seg";
-  }
-
-  get versionsTogglePressed() {
-    return String(this.showReleaseVersions);
   }
 
   get versionsToggleBusy() {

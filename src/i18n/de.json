@@ -858,6 +858,7 @@
   "devOrgAddNodeTitle": "Eine Entwicklungs-Org für {{branch}} registrieren",
   "devOrgBackpromote": "Rück-Promotion",
   "devOrgBackpromoteChecking": "Die Verbindung zu dieser Org wird geprüft...",
+  "devOrgBackpromoteConnectFirst": "{{name}} ist auf diesem Computer nicht verbunden. Verbinden Sie sich zuerst: Die Rück-Promotion wird nach der Anmeldung geöffnet.",
   "devOrgBackpromoteNotConnected": "Verbinden Sie sich, um die Rück-Promotion zu aktivieren",
   "devOrgBackpromoteTitle": "In diese Org übernehmen, was in {{branch}} gemergt wurde",
   "devOrgBehindChip": "↓ {{count}} PRs",

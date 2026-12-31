@@ -858,6 +858,7 @@
   "devOrgAddNodeTitle": "Registrar una org de desarrollo para {{branch}}",
   "devOrgBackpromote": "Retro-promoción",
   "devOrgBackpromoteChecking": "Comprobando la conexión con esta org...",
+  "devOrgBackpromoteConnectFirst": "{{name}} no está conectada en este ordenador. Conéctese primero: la retro-promoción se abrirá una vez iniciada la sesión.",
   "devOrgBackpromoteNotConnected": "Conéctese para activar la retro-promoción",
   "devOrgBackpromoteTitle": "Traer a esta org lo que se ha mergeado en {{branch}}",
   "devOrgBehindChip": "↓ {{count}} PR",

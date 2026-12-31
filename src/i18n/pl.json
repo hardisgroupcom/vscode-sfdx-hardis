@@ -858,6 +858,7 @@
   "devOrgAddNodeTitle": "Zarejestruj org deweloperską dla {{branch}}",
   "devOrgBackpromote": "Backpromote",
   "devOrgBackpromoteChecking": "Sprawdzanie połączenia z tą org...",
+  "devOrgBackpromoteConnectFirst": "{{name}} nie jest połączony na tym komputerze. Najpierw należy się połączyć: backpromote otworzy się po zalogowaniu.",
   "devOrgBackpromoteNotConnected": "Aby włączyć backpromote, należy się połączyć",
   "devOrgBackpromoteTitle": "Przenieś do tej org to, co zostało zmergowane do {{branch}}",
   "devOrgBehindChip": "↓ {{count}} PR",

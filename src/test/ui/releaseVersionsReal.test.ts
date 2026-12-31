@@ -207,7 +207,7 @@ suite("Release versions on a real git provider", function () {
     }
     const clickToggle = () =>
       inWebview(`
-        const button = deepAll(panelDocument, ".pipeline-versions-switch button")[0];
+        const button = deepAll(panelDocument, ".pipeline-versions-switch input")[0];
         if (!button) {
           return null;
         }

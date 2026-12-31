@@ -193,8 +193,9 @@
                                     </span>
                                     <!-- Release versions on the diagram: off by default, listed by the CLI when turned on -->
                                     <template if:true={releaseVersioningDeclared}>
-                                        <span class="hardis-segmented pipeline-versions-switch" role="group" aria-label={i18n.pipelineViewVersionsTitle} title={i18n.pipelineViewVersionsTitle}>
-                                            <button type="button" class={versionsToggleClass} aria-pressed={versionsTogglePressed} aria-busy={versionsToggleBusy} onclick={handleToggleVersions}><template if:true={isLoadingReleaseVersions}><span class="hardis-button-spinner" aria-hidden="true"></span></template>{i18n.pipelineViewVersions}</button>
+                                        <span class="pipeline-versions-switch" aria-busy={versionsToggleBusy} title={i18n.pipelineViewVersionsTitle}>
+                                            <template if:true={isLoadingReleaseVersions}><span class="hardis-button-spinner" aria-hidden="true"></span></template>
+                                            <lightning-input type="toggle" label={i18n.pipelineViewVersions} checked={showReleaseVersions} message-toggle-active="" message-toggle-inactive="" onchange={handleToggleVersions}></lightning-input>
                                         </span>
                                     </template>
                                     <template if:true={showVersionsFailedLegend}>
