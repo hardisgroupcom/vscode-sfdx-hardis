@@ -5891,6 +5891,7 @@ suite("Documentation screenshots", function () {
             await panelBox(BACKPROMOTE_WINDOW),
           );
           await sleep(3400);
+          caption("");
           await scrollPanelTo(BACKPROMOTE_DECISION);
           caption(
             "What differs in your sandbox: overwrite, keep or merge",
