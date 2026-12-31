@@ -1,4 +1,6 @@
+import * as vscode from "vscode";
 import { Logger } from "../../logger";
+import { t } from "../../i18n/i18n";
 import { waitAtMost } from "../boundedWait";
 import { PROVIDER_BATCH_PROFILES } from "../concurrency";
 import { getConfig } from "../pipeline/sfdxHardisConfig";
@@ -22,6 +24,8 @@ export class TicketProvider {
   static instance: TicketProvider | null = null;
   providerName: TicketProviderName | null = null;
   isAuthenticated: boolean | null = null;
+  // The provider already told the user why the login failed: the caller adds no message
+  loginFailureShown: boolean = false;
 
   // Caches the "no ticketing provider configured" result for a short while:
   // without it, every command launch re-reads the project configuration files.
@@ -137,6 +141,22 @@ export class TicketProvider {
     await SecretsManager.setSecret(this.disconnectedFlagKey(), "true").catch(
       () => {},
     );
+  }
+
+  /** Error message with a button that opens the Ticketing tab of Pipeline Settings */
+  protected openPipelineSettingsOn(message: string): void {
+    const pipelineSettingsLabel = t("pipelineConfig");
+    vscode.window
+      .showErrorMessage(message, pipelineSettingsLabel)
+      .then((action) => {
+        if (action === pipelineSettingsLabel) {
+          vscode.commands.executeCommand(
+            "vscode-sfdx-hardis.showPipelineConfig",
+            null,
+            "Ticketing",
+          );
+        }
+      });
   }
 
   async clearDisconnectedFlag(): Promise<void> {

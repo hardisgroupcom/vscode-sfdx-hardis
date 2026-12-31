@@ -3,6 +3,7 @@ import { GitProvider } from "./gitProviders/gitProvider";
 import { CreateTokenOption } from "./gitProviders/types";
 import { TicketProvider } from "./ticketProviders/ticketProvider";
 import type { AhaProvider } from "./ticketProviders/ticketProviderAha";
+import type { ServiceNowProvider } from "./ticketProviders/ticketProviderServiceNow";
 import { SecretsManager, SecretSource } from "./secretsManager";
 import { onEnvFileChanged, PROVIDER_ENV_VAR_NAMES } from "./envFileCredentials";
 import { getConfig, isPipelineConfigured } from "./pipeline/sfdxHardisConfig";
@@ -677,18 +678,10 @@ async function collectProviderCredentialEnvVarsNow(): Promise<CollectedCredentia
       ticketProvider?.isAuthenticated &&
       ticketProvider.providerName === "SERVICENOW"
     ) {
-      // Stored under the names of the CI/CD variables the CLI connector reads,
-      // so they can be forwarded as they are
-      for (const key of [
-        "SERVICENOW_URL",
-        "SERVICENOW_USERNAME",
-        "SERVICENOW_PASSWORD",
-      ]) {
-        const value = await SecretsManager.getSecret(key);
-        if (value) {
-          env[key] = value;
-        }
-      }
+      Object.assign(
+        env,
+        await (ticketProvider as ServiceNowProvider).getCommandEnvVars(),
+      );
     }
     if (
       ticketProvider?.isAuthenticated &&
