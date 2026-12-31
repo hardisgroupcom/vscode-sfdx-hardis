@@ -6,6 +6,7 @@ import { Ticket, TicketProviderName } from "./types";
 import { Logger } from "../../logger";
 import { getConfig } from "../pipeline/sfdxHardisConfig";
 import { SecretsManager } from "../secretsManager";
+import { PROVIDER_ENV_VAR_NAMES } from "../envFileCredentials";
 import { getJson, HttpError } from "../httpUtils";
 import { t } from "../../i18n/i18n";
 import { showAuthFailureGuidance } from "../providerCredentials";
@@ -50,9 +51,11 @@ const SERVICENOW_DEFAULT_SCAN_PREFIXES = [
   "ENHC",
 ];
 
-// Secret keys named after the CI/CD variables of the CLI connector, so a
-// developer who already exported them in their shell is connected without
-// entering anything (SecretsManager.getSecret falls back to process.env).
+// Names of the CI/CD variables of the CLI connector, so a developer who already
+// exported them in their shell is connected without entering anything. The secret
+// storage holds the URL under its name, and the user name and the password under
+// one key per instance (see credentialKey). Versions up to 8.26.1 stored these two
+// under the bare names: they belong to the instance of the stored URL.
 const SERVICENOW_URL_KEY = "SERVICENOW_URL";
 const SERVICENOW_USERNAME_KEY = "SERVICENOW_USERNAME";
 const SERVICENOW_PASSWORD_KEY = "SERVICENOW_PASSWORD";
@@ -76,6 +79,13 @@ const REQUEST_TIMEOUT_MS = 30000;
 // The credential check runs on every pipeline load, so it gives up sooner than
 // a record read: an unreachable instance must not hold the panel back
 const CHECK_TIMEOUT_MS = 10000;
+
+/**
+ * Where the instance URL comes from: the SERVICENOW_URL variable (process or .env
+ * file), serviceNowUrl of .sfdx-hardis.yml, the copy stored by an earlier Connect,
+ * or the user during this login.
+ */
+type InstanceUrlSource = "environment" | "config" | "storage" | "typed";
 
 export class ServiceNowProvider extends TicketProvider {
   static readonly providerName: TicketProviderName = "SERVICENOW";
@@ -105,6 +115,19 @@ export class ServiceNowProvider extends TicketProvider {
     // Same test as the CLI: a host starting with "http" is still a bare host
     const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     return withScheme.replace(/\/+$/, "");
+  }
+
+  /**
+   * The instance stored credentials belong to: scheme, host and port. Empty for
+   * anything but https, where a stored password is never sent.
+   */
+  static credentialOrigin(instanceUrl: string): string {
+    try {
+      const url = new URL(instanceUrl);
+      return url.protocol === "https:" ? url.origin : "";
+    } catch {
+      return "";
+    }
   }
 
   /**
@@ -229,24 +252,20 @@ export class ServiceNowProvider extends TicketProvider {
   }
 
   /**
-   * Reads the three stored values into the instance.
+   * Reads the instance URL and its credentials into the instance.
    *
    * They are only complete together to connect: the CLI connector calls the API on
    * the same three values. The instance URL alone is enough to link the record
    * numbers, see getTicketsFromString().
    */
   private async loadStoredCredentials(): Promise<boolean> {
-    // Already loaded: getTicketsFromString() runs once per Pull Request of the
-    // DevOps Pipeline, and three OS keychain reads per Pull Request would show
-    // in a path this extension keeps tuned for latency. disconnect() and a
-    // provider reset clear them, so a stale value cannot survive either one.
-    if (this.instanceUrl && this.user && this.password) {
-      return true;
-    }
-    await this.loadInstanceUrl();
-    this.user = (await SecretsManager.getSecret(SERVICENOW_USERNAME_KEY)) || "";
-    this.password =
-      (await SecretsManager.getSecret(SERVICENOW_PASSWORD_KEY)) || "";
+    const { url, source } = await this.readInstanceUrl();
+    const credentials = await this.readCredentials(url);
+    // In one go: the credentials must never sit next to the URL of another instance
+    Object.assign(this, credentials, {
+      instanceUrl: url,
+      instanceUrlFromConfig: source === "config",
+    });
     return Boolean(this.instanceUrl && this.user && this.password);
   }
 
@@ -257,77 +276,135 @@ export class ServiceNowProvider extends TicketProvider {
       );
       return false;
     }
-    return await this.checkCredentials({ showGuidanceOnFailure: false });
+    return (await this.checkCredentials()) === "accepted";
   }
 
   /**
-   * Asks for the instance URL, the user name and the password of the ServiceNow
-   * integration user, then validates them.
+   * Asks for the user name and the password of the ServiceNow integration user,
+   * then validates them. The instance URL is only asked when it is unknown, or when
+   * the login fails on a URL whose only source is the copy stored by an earlier
+   * Connect: the user has no other place to correct that one.
    *
    * ServiceNow has no token creation page to open, so the guided modal of
-   * promptForToken() would have nothing to offer: the three values are asked in
-   * a row instead, the instance URL and the user name pre-filled with what is
-   * already stored so a password change does not mean retyping everything.
+   * promptForToken() would have nothing to offer: the values are asked in a row
+   * instead, the user name pre-filled with what is already stored.
    */
   async authenticate(): Promise<boolean | null> {
-    const currentUrl = (await this.readInstanceUrl()).url;
-    const instanceUrl = await vscode.window.showInputBox({
-      prompt: t("enterServiceNowUrl"),
-      placeHolder: t("serviceNowUrlPlaceholder"),
-      value: currentUrl,
-      ignoreFocusOut: true,
-    });
-    if (!instanceUrl) {
-      return null;
-    }
-    const user = await vscode.window.showInputBox({
-      prompt: t("enterServiceNowUsername"),
-      placeHolder: t("usernamePlaceholder"),
-      value: (await SecretsManager.getSecret(SERVICENOW_USERNAME_KEY)) || "",
-      ignoreFocusOut: true,
-    });
-    if (!user) {
-      return null;
-    }
-    const password = await vscode.window.showInputBox({
-      prompt: t("enterServiceNowPassword"),
-      ignoreFocusOut: true,
-      password: true,
-    });
-    if (!password) {
-      return null;
-    }
-    const previous = {
-      instanceUrl: this.instanceUrl,
-      instanceUrlFromConfig: this.instanceUrlFromConfig,
-      user: this.user,
-      password: this.password,
-    };
-    this.instanceUrl = ServiceNowProvider.completeInstanceUrl(instanceUrl);
-    this.instanceUrlFromConfig = false;
-    this.user = user;
-    this.password = password;
-    const connected = await this.checkCredentials({
-      showGuidanceOnFailure: true,
-    });
-    if (!connected) {
+    let { url, source } = await this.readInstanceUrl();
+    let urlPrompt = t("enterServiceNowUrl");
+    let user = "";
+    for (;;) {
+      if (source === null) {
+        url = ServiceNowProvider.completeInstanceUrl(
+          (await vscode.window.showInputBox({
+            prompt: urlPrompt,
+            placeHolder: t("serviceNowUrlPlaceholder"),
+            value: url,
+            ignoreFocusOut: true,
+          })) || "",
+        );
+        if (!url) {
+          return null;
+        }
+        source = "typed";
+      }
+      if (/^http:/i.test(url)) {
+        // The password would travel in clear text: it is not even asked
+        if (source === "config" || source === "environment") {
+          await this.showLoginFailure(url, "insecure", source);
+          return false;
+        }
+        urlPrompt = `${t("serviceNowHttpsRequired")} ${t("enterServiceNowUrl")}`;
+        source = null;
+        continue;
+      }
+      // The user must see which instance receives the password: the parsed host, as
+      // the text of a URL can name another one before an @
+      const host =
+        ServiceNowProvider.credentialOrigin(url).replace("https://", "") || url;
+      const title = `ServiceNow - ${host}`;
+      user =
+        (await vscode.window.showInputBox({
+          title,
+          prompt: t("enterServiceNowUsername"),
+          placeHolder: t("usernamePlaceholder"),
+          value: user || (await this.readCredentials(url)).user,
+          ignoreFocusOut: true,
+        })) || "";
+      if (!user) {
+        return null;
+      }
+      const password = await vscode.window.showInputBox({
+        title,
+        prompt: t("enterServiceNowPassword"),
+        ignoreFocusOut: true,
+        password: true,
+      });
+      if (!password) {
+        return null;
+      }
+      const previous = {
+        instanceUrl: this.instanceUrl,
+        instanceUrlFromConfig: this.instanceUrlFromConfig,
+        user: this.user,
+        password: this.password,
+      };
+      this.instanceUrl = url;
+      this.instanceUrlFromConfig = source === "config";
+      this.user = user;
+      this.password = password;
+      const check = await this.checkCredentials();
+      if (check === "accepted") {
+        await this.storeCredentials(url, source, user, password);
+        return true;
+      }
       // Nothing was stored, so the rejected values must not survive in the cached
       // provider either: the "Open ServiceNow" action reads the instance URL
       Object.assign(this, previous);
-      return false;
+      if (source !== "storage") {
+        await this.showLoginFailure(host, check, source);
+        return false;
+      }
+      urlPrompt = `${t("authenticationFailed", { provider: `ServiceNow (${host})` })} ${t("enterServiceNowUrl")}`;
+      source = null;
     }
-    await SecretsManager.setSecret(SERVICENOW_URL_KEY, this.instanceUrl);
-    await SecretsManager.setSecret(SERVICENOW_USERNAME_KEY, this.user);
-    await SecretsManager.setSecret(SERVICENOW_PASSWORD_KEY, this.password);
-    this.explicitlyDisconnected = false;
-    return true;
+  }
+
+  /**
+   * Variables given to the commands launched by the extension: the URL the provider
+   * uses, because sfdx-hardis versions that do not know serviceNowUrl only read it
+   * from SERVICENOW_URL, and the credentials of that instance. Nothing when the
+   * provider is not connected to it.
+   */
+  async getCommandEnvVars(): Promise<Record<string, string>> {
+    const url = await this.currentInstanceUrl();
+    if (!url || !this.isAuthenticated) {
+      return {};
+    }
+    const env: Record<string, string> = { [SERVICENOW_URL_KEY]: url };
+    const { user, password } = await this.readCredentials(url);
+    if (user) {
+      env[SERVICENOW_USERNAME_KEY] = user;
+    }
+    if (password) {
+      env[SERVICENOW_PASSWORD_KEY] = password;
+    }
+    return env;
   }
 
   async disconnect(): Promise<void> {
+    // The connected instance, and the one of the configuration if it just changed
+    const origins = [this.instanceUrl, await this.currentInstanceUrl()]
+      .map((url) => ServiceNowProvider.credentialOrigin(url))
+      .filter((origin) => origin !== "");
     for (const key of [
       SERVICENOW_URL_KEY,
       SERVICENOW_USERNAME_KEY,
       SERVICENOW_PASSWORD_KEY,
+      ...origins.flatMap((origin) => [
+        this.credentialKey(origin, SERVICENOW_USERNAME_KEY),
+        this.credentialKey(origin, SERVICENOW_PASSWORD_KEY),
+      ]),
     ]) {
       try {
         await SecretsManager.deleteSecret(key);
@@ -343,6 +420,83 @@ export class ServiceNowProvider extends TicketProvider {
     this.user = "";
     this.password = "";
     Logger.log("Disconnected from ServiceNow");
+  }
+
+  /**
+   * Stores the credentials an instance just accepted, for that instance only. The
+   * URL is only stored when the user typed it: a copy of serviceNowUrl or
+   * SERVICENOW_URL would outlive their next edit.
+   */
+  private async storeCredentials(
+    url: string,
+    urlSource: InstanceUrlSource,
+    user: string,
+    password: string,
+  ): Promise<void> {
+    // Before the stored URL changes: it is what tells whose credentials these are
+    await this.migrateUnboundCredentials();
+    const origin = ServiceNowProvider.credentialOrigin(url);
+    await SecretsManager.setSecret(
+      this.credentialKey(origin, SERVICENOW_USERNAME_KEY),
+      user,
+    );
+    await SecretsManager.setSecret(
+      this.credentialKey(origin, SERVICENOW_PASSWORD_KEY),
+      password,
+    );
+    if (urlSource === "typed") {
+      await SecretsManager.setSecret(SERVICENOW_URL_KEY, url);
+    } else if (urlSource === "config" && (await this.readStoredUrl())) {
+      // Copy left by an earlier Connect
+      await SecretsManager.deleteSecret(SERVICENOW_URL_KEY);
+    }
+    this.explicitlyDisconnected = false;
+  }
+
+  /** Moves the credentials of versions up to 8.26.1 under the key of their instance */
+  private async migrateUnboundCredentials(): Promise<void> {
+    const origin = ServiceNowProvider.credentialOrigin(
+      await this.readStoredUrl(),
+    );
+    for (const name of [SERVICENOW_USERNAME_KEY, SERVICENOW_PASSWORD_KEY]) {
+      const value = await this.readStored(name);
+      if (!value) {
+        continue;
+      }
+      if (origin) {
+        await SecretsManager.setSecret(this.credentialKey(origin, name), value);
+      }
+      await SecretsManager.deleteSecret(name);
+    }
+  }
+
+  /** The only message of a failed login: it says where the URL can be corrected */
+  private async showLoginFailure(
+    host: string,
+    check: "refused" | "unreachable" | "insecure",
+    urlSource: InstanceUrlSource,
+  ): Promise<void> {
+    this.loginFailureShown = true;
+    const providerName = `ServiceNow (${host})`;
+    let guidance = {
+      refused: t("serviceNowAuthInfo"),
+      unreachable: t("serviceNowInstanceUnreachable"),
+      insecure: t("serviceNowHttpsRequired"),
+    }[check];
+    if (urlSource === "config") {
+      this.openPipelineSettingsOn(
+        `${t("authenticationFailed", { provider: providerName })} ${guidance}`,
+      );
+      return;
+    }
+    if (urlSource === "environment") {
+      guidance += ` ${t("serviceNowUrlFromEnvironment")}`;
+    }
+    await showAuthFailureGuidance({
+      providerName,
+      guidance,
+      docUrl: SERVICENOW_DOC_URL,
+    });
   }
 
   /** Basic auth header: the ServiceNow Table API takes no bearer token */
@@ -361,12 +515,11 @@ export class ServiceNowProvider extends TicketProvider {
    * An instance where the integration user may not read `sys_user` answers 403,
    * and that still means the sign-in itself succeeded. An error carrying no HTTP
    * status is the instance not answering at all, which says nothing about the
-   * credentials: it is logged as such, and never turned into the "create a new
-   * token" guidance that would send the user fixing the wrong thing.
+   * credentials: it is told apart, so the user is not sent fixing the wrong thing.
    */
-  private async checkCredentials(options: {
-    showGuidanceOnFailure: boolean;
-  }): Promise<boolean> {
+  private async checkCredentials(): Promise<
+    "accepted" | "refused" | "unreachable"
+  > {
     const url = `${this.instanceUrl}/api/now/table/sys_user?sysparm_limit=1&sysparm_fields=sys_id`;
     try {
       await getJson(url, {
@@ -375,7 +528,7 @@ export class ServiceNowProvider extends TicketProvider {
       });
       this.isAuthenticated = true;
       Logger.log(`ServiceNow authentication successful on ${this.instanceUrl}`);
-      return true;
+      return "accepted";
     } catch (error: any) {
       const status = error instanceof HttpError ? error.status : 0;
       if (status === 403) {
@@ -383,7 +536,7 @@ export class ServiceNowProvider extends TicketProvider {
         Logger.log(
           `ServiceNow authentication successful on ${this.instanceUrl} (the user may not read sys_user, which does not prevent reading records)`,
         );
-        return true;
+        return "accepted";
       }
       Logger.log(
         status > 0
@@ -391,14 +544,7 @@ export class ServiceNowProvider extends TicketProvider {
           : `ServiceNow instance ${this.instanceUrl} could not be reached: ${error?.message || String(error)}`,
       );
       this.isAuthenticated = false;
-      if (options.showGuidanceOnFailure && status > 0) {
-        await showAuthFailureGuidance({
-          providerName: "ServiceNow",
-          guidance: t("serviceNowAuthInfo"),
-          docUrl: SERVICENOW_DOC_URL,
-        });
-      }
-      return false;
+      return status > 0 ? "refused" : "unreachable";
     }
   }
 
@@ -618,45 +764,106 @@ export class ServiceNowProvider extends TicketProvider {
    * The instance URL to link the records with. A URL read from serviceNowUrl is read
    * again from the configuration each time, which costs no keychain read; a URL from
    * SERVICENOW_URL or a Connect is kept until a Disconnect or a provider reset.
+   *
+   * serviceNowUrl comes from a file of the repository: when it names another
+   * instance, the credentials of the previous one are dropped with it.
    */
   private async currentInstanceUrl(projectConfig?: any): Promise<string> {
-    if (this.instanceUrl && this.instanceUrlFromConfig) {
-      const config = projectConfig || (await getConfig("project"));
-      this.instanceUrl = ServiceNowProvider.completeInstanceUrl(
-        config?.serviceNowUrl || "",
-      );
-    }
-    if (!this.instanceUrl) {
-      await this.loadInstanceUrl(projectConfig);
+    if (!this.instanceUrl || this.instanceUrlFromConfig) {
+      const { url, source } = await this.readInstanceUrl(projectConfig);
+      const isOtherInstance =
+        ServiceNowProvider.credentialOrigin(url) !==
+        ServiceNowProvider.credentialOrigin(this.instanceUrl);
+      const credentials =
+        isOtherInstance && (this.user || this.password)
+          ? await this.readCredentials(url)
+          : null;
+      this.instanceUrl = url;
+      this.instanceUrlFromConfig = source === "config";
+      if (credentials) {
+        Object.assign(this, credentials);
+        if (!this.user || !this.password) {
+          this.isAuthenticated = false;
+        }
+      }
     }
     return this.instanceUrl;
   }
 
-  /** Reads the instance URL into the instance, remembering where it came from */
-  private async loadInstanceUrl(projectConfig?: any): Promise<void> {
-    const { url, fromConfig } = await this.readInstanceUrl(projectConfig);
-    this.instanceUrl = url;
-    this.instanceUrlFromConfig = fromConfig;
-  }
-
   /**
-   * The instance URL: SERVICENOW_URL first (stored by a Connect, environment or
-   * .env file), then serviceNowUrl of .sfdx-hardis.yml, like the CLI. Each one is
-   * trimmed on its own: a blank variable must not hide the project configuration.
+   * The instance URL: SERVICENOW_URL of the environment or the .env file first, then
+   * serviceNowUrl of .sfdx-hardis.yml, like the CLI, then the copy stored by a
+   * Connect, which must not hide an edit of the other two. Each one is trimmed on
+   * its own: a blank variable must not hide the project configuration.
    */
   private async readInstanceUrl(
     projectConfig?: any,
-  ): Promise<{ url: string; fromConfig: boolean }> {
-    const fromSecrets = ServiceNowProvider.completeInstanceUrl(
-      (await SecretsManager.getSecret(SERVICENOW_URL_KEY)) || "",
+  ): Promise<{ url: string; source: InstanceUrlSource | null }> {
+    // The URL is not a credential: SERVICENOW_URL of the .env file is still read once
+    // the stored copy was deleted in this session, by a Disconnect or a login
+    const fromEnvironment = ServiceNowProvider.completeInstanceUrl(
+      SecretsManager.resolveFromEnvironment(
+        SERVICENOW_URL_KEY,
+        PROVIDER_ENV_VAR_NAMES.serviceNowUrl,
+        { suppressedKeys: new Set() },
+      )?.value || "",
     );
-    if (fromSecrets) {
-      return { url: fromSecrets, fromConfig: false };
+    if (fromEnvironment) {
+      return { url: fromEnvironment, source: "environment" };
     }
     const config = projectConfig || (await getConfig("project"));
+    const fromConfig = ServiceNowProvider.completeInstanceUrl(
+      config?.serviceNowUrl || "",
+    );
+    if (fromConfig) {
+      return { url: fromConfig, source: "config" };
+    }
+    const stored = await this.readStoredUrl();
+    return { url: stored, source: stored ? "storage" : null };
+  }
+
+  /**
+   * The user name and the password to use on an instance: the stored ones when they
+   * were accepted by that very instance, then the ones of the environment or the
+   * .env file, which the developer sets next to the URL.
+   */
+  private async readCredentials(
+    instanceUrl: string,
+  ): Promise<{ user: string; password: string }> {
+    const origin = ServiceNowProvider.credentialOrigin(instanceUrl);
+    const ownsUnboundCredentials =
+      origin !== "" &&
+      origin ===
+        ServiceNowProvider.credentialOrigin(await this.readStoredUrl());
+    const read = async (name: string): Promise<string> =>
+      (ownsUnboundCredentials && (await this.readStored(name))) ||
+      (origin && (await this.readStored(this.credentialKey(origin, name)))) ||
+      SecretsManager.resolveFromEnvironment(name)?.value ||
+      "";
     return {
-      url: ServiceNowProvider.completeInstanceUrl(config?.serviceNowUrl || ""),
-      fromConfig: true,
+      user: await read(SERVICENOW_USERNAME_KEY),
+      password: await read(SERVICENOW_PASSWORD_KEY),
     };
+  }
+
+  /** The instance URL stored by an earlier Connect */
+  private async readStoredUrl(): Promise<string> {
+    return ServiceNowProvider.completeInstanceUrl(
+      await this.readStored(SERVICENOW_URL_KEY),
+    );
+  }
+
+  /** Value of the secret storage only, the environment left out */
+  private async readStored(key: string): Promise<string> {
+    const resolved = await SecretsManager.resolveSecret(key);
+    return resolved?.source === "storage" ? resolved.value : "";
+  }
+
+  /**
+   * One user name and password per instance, like Jira and Aha!. The origin is kept
+   * as it is: replacing its dots would give two hosts the same key.
+   */
+  private credentialKey(origin: string, name: string): string {
+    return `${origin}_${name}`;
   }
 }

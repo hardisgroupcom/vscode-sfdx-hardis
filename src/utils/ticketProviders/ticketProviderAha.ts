@@ -1,5 +1,4 @@
 // jscpd:ignore-start
-import * as vscode from "vscode";
 import { PROVIDER_BATCH_PROFILES, isThrottlingError } from "../concurrency";
 import { TicketProvider } from "./ticketProvider";
 import { Ticket, TicketProviderName } from "./types";
@@ -380,21 +379,6 @@ export class AhaProvider extends TicketProvider {
       Authorization: `Bearer ${this.apiKey}`,
       Accept: "application/json",
     };
-  }
-
-  private openPipelineSettingsOn(message: string): void {
-    const pipelineSettingsLabel = t("pipelineConfig");
-    vscode.window
-      .showErrorMessage(message, pipelineSettingsLabel)
-      .then((action) => {
-        if (action === pipelineSettingsLabel) {
-          vscode.commands.executeCommand(
-            "vscode-sfdx-hardis.showPipelineConfig",
-            null,
-            "Ticketing",
-          );
-        }
-      });
   }
 
   /**

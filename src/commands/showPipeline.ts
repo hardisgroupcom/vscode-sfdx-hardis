@@ -1330,6 +1330,9 @@ export function registerShowPipeline(commands: Commands) {
             return;
           }
           if (!ticketProvider.isAuthenticated) {
+            if (ticketProvider.loginFailureShown) {
+              return;
+            }
             const viewLogsLabel = t("viewLogs");
             vscode.window
               .showErrorMessage(

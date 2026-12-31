@@ -19,6 +19,7 @@ import {
 } from "../utils/customFunctionsUtils";
 import { t } from "../i18n/i18n";
 import { readSfdxHardisConfig } from "../utils/sfdx-hardis-config-utils";
+import { invalidateProviderCredentialEnvCache } from "../utils/providerCredentials";
 
 export function registerShowPipelineConfig(commands: Commands) {
   const disposable = vscode.commands.registerCommand(
@@ -139,6 +140,8 @@ export function registerShowPipelineConfig(commands: Commands) {
         if (type === "saveSfdxHardisConfig") {
           try {
             await sfdxHardisConfigHelper.saveConfigFromEditor(data);
+            // The next command must receive the ServiceNow URL just saved
+            invalidateProviderCredentialEnvCache();
             vscode.window.showInformationMessage(
               "Configuration saved successfully.",
             );
