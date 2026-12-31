@@ -23,6 +23,8 @@ export interface UserPictureRequest {
   /** Chosen by the page, given back with the picture */
   key: string;
   name: string;
+  /** Another name of the same person, that the panels without address may know (GitLab) */
+  otherName?: string;
   /** Not known by every panel: the DORA metrics only have names */
   url?: string;
   source: UserPictureSource;
@@ -210,6 +212,7 @@ function sanitizeRequests(requests: unknown): UserPictureRequest[] {
     .map((request) => ({
       key: request.key,
       name: request.name,
+      otherName: typeof request.otherName === "string" ? request.otherName : "",
       url: typeof request.url === "string" ? request.url : "",
       source: request.source,
     }));
@@ -236,9 +239,11 @@ async function completeUrls(
     if (!address) {
       continue;
     }
-    if (isGit && names.get(person.name) !== address) {
-      names.set(person.name, address);
-      learned = true;
+    for (const name of isGit ? [person.name, person.otherName] : []) {
+      if (name && names.get(name) !== address) {
+        names.set(name, address);
+        learned = true;
+      }
     }
     const url = toPictureDownloadUrl(address);
     if (url) {
@@ -291,13 +296,23 @@ function isExpired(stored: StoredPicture): boolean {
   return Date.now() - stored.at > ttl;
 }
 
+/**
+ * Name of a picture in the cache: its address, without the signature GitHub adds to the ones of
+ * managed users (private-avatars.githubusercontent.com). It changes each time they are listed.
+ */
+function cacheKey(url: string): string {
+  const parsed = new URL(url);
+  parsed.searchParams.delete("jwt");
+  return parsed.toString();
+}
+
 function filePath(url: string): string {
-  const name = crypto.createHash("sha256").update(url).digest("hex");
+  const name = crypto.createHash("sha256").update(cacheKey(url)).digest("hex");
   return path.join(storageDir || "", `${name}.json`);
 }
 
 async function readStored(url: string): Promise<StoredPicture | null> {
-  const inMemory = memory.get(url);
+  const inMemory = memory.get(cacheKey(url));
   if (inMemory || !storageDir) {
     return inMemory || null;
   }
@@ -311,7 +326,7 @@ async function readStored(url: string): Promise<StoredPicture | null> {
     if (!valid) {
       return null;
     }
-    memory.set(url, stored);
+    memory.set(cacheKey(url), stored);
     return stored;
   } catch {
     return null; // Not downloaded yet, or a file cut by a crash: downloaded again
@@ -320,7 +335,7 @@ async function readStored(url: string): Promise<StoredPicture | null> {
 
 async function store(url: string, picture: string | null): Promise<void> {
   const stored: StoredPicture = { at: Date.now(), picture };
-  memory.set(url, stored);
+  memory.set(cacheKey(url), stored);
   if (!storageDir) {
     return;
   }

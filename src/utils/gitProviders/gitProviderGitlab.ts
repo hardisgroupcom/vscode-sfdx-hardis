@@ -1439,6 +1439,13 @@ export class GitProviderGitlab extends GitProvider {
       webUrl: String(mr.web_url),
       authorLabel: mr.author?.username || mr.author?.name || "unknown",
       authorPictureUrl: mr.author?.avatar_url || undefined,
+      // The DORA metrics of sfdx-hardis name the users this way
+      author: mr.author
+        ? {
+            name: mr.author.name || undefined,
+            username: mr.author.username || undefined,
+          }
+        : undefined,
       sourceBranch: String(mr.source_branch),
       targetBranch: String(mr.target_branch),
       mergeDate: mr.merged_at || undefined,

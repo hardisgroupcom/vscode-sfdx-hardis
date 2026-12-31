@@ -230,6 +230,40 @@ suite("DevOps Pipeline diagram UI tests", function () {
     );
   };
 
+  /** What the page shows when the diagram does not come, and whether mermaid still draws */
+  const pageState = async () => {
+    const inPage = (script: string) =>
+      inWebview(`
+        if (deepAll(panelDocument, "s-pipeline").length === 0) {
+          return null;
+        }
+        const page = panelDocument.defaultView;
+        ${script}`);
+    await inPage(`
+      page.mermaidAnswer = "none";
+      page.mermaid.render("probe", "flowchart LR\\n a --> b").then(
+        () => { page.mermaidAnswer = "drawn"; },
+        (error) => { page.mermaidAnswer = String(error); });
+      return true;`);
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    return JSON.stringify(
+      await inPage(`
+        const text = (selector) => deepAll(panelDocument, selector)
+          .map((element) => element.textContent.trim().slice(0, 200));
+        return {
+          visibility: panelDocument.visibilityState,
+          mermaid: page.mermaidAnswer,
+          containers: deepAll(panelDocument, ".mermaid").length,
+          drawings: deepAll(panelDocument, ".mermaid svg").length,
+          toolbars: deepAll(panelDocument, ".pipeline-diagram-toolbar").length,
+          spinners: text("lightning-spinner").length,
+          errors: text(".slds-text-color_error"),
+          received: page.receivedMessages,
+          sent: page.keptMessages.map((message) => message.type),
+        };`),
+    );
+  };
+
   suiteSetup(async function () {
     this.timeout(120000);
     const api = await activateExtension();
@@ -250,10 +284,13 @@ suite("DevOps Pipeline diagram UI tests", function () {
           const page = panelDocument.defaultView;
           page.keptMessages = [];
           page.askedPeople = [];
+          page.receivedMessages = [];
           // The dev orgs and the versions of the real pipeline may still be on their way (slow
           // runners): they would replace the made-up one
           page.addEventListener("message", (event) => {
             const pipelineData = event.data?.data?.pipelineData;
+            page.receivedMessages.push(
+              event.data?.type + (pipelineData ? (pipelineData.madeUp ? " made-up" : " held back") : ""));
             if (pipelineData && !pipelineData.madeUp) {
               event.stopImmediatePropagation();
             }
@@ -274,11 +311,17 @@ suite("DevOps Pipeline diagram UI tests", function () {
       ...data,
       pipelineData: buildPipelineData(data.pipelineData),
     });
-    await waitFor(
-      () => inPipeline(`return !!branch("uat_runBranch") || null;`),
-      30000,
-      "the made-up pipeline to be drawn",
-    );
+    try {
+      await waitFor(
+        () => inPipeline(`return !!branch("uat_runBranch") || null;`),
+        30000,
+        "the made-up pipeline to be drawn",
+      );
+    } catch (error: any) {
+      throw new Error(`${error.message}. Page: ${await pageState()}`, {
+        cause: error,
+      });
+    }
     await showView(1, "pullRequest");
   });
 

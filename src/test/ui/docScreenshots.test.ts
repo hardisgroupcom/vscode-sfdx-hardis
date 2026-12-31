@@ -22,6 +22,8 @@ import {
   waitFor,
 } from "./uiTestUtils";
 import { CacheManager } from "../../utils/cache-manager";
+import { devOrgsCacheKey } from "../../utils/pipeline/devOrgsUtils";
+import { getWorkspaceRoot } from "../../utils";
 import { SfdxHardisConfigHelper } from "../../utils/pipeline/sfdxHardisConfigHelper";
 import { t } from "../../i18n/i18n";
 
@@ -1105,9 +1107,10 @@ function pipelineFullyLoaded(data: any): boolean {
  * the providers are pointed at the copy of the moment.
  */
 /** The dev sandbox of the recordings: it misses Pull Requests of integration */
-const DEV_ORG_ROW = `deepAll(panelDocument, '[data-list-action="devOrg"][data-list-key="org00D5f0000012XycEAEDevOrg"]')`;
+const DEV_ORG_NODE = "org00D5f0000012XycEAEDevOrg";
+const DEV_ORG_ROW = `deepAll(panelDocument, '[data-list-action="devOrg"]').filter((row) => row.dataset.listKey === "${DEV_ORG_NODE}")`;
 /** Its chip: the number of Pull Requests to backpromote */
-const DEV_ORG_CHIP = `deepAll(panelDocument, '.hardis-chip-backpromote[data-list-key="org00D5f0000012XycEAEDevOrg"]')`;
+const DEV_ORG_CHIP = `deepAll(panelDocument, ".hardis-chip-backpromote").filter((chip) => chip.dataset.listKey === "${DEV_ORG_NODE}")`;
 
 /**
  * The dev orgs the pipeline shows while it is recorded, and the plan the mocked
@@ -1116,11 +1119,11 @@ const DEV_ORG_CHIP = `deepAll(panelDocument, '.hardis-chip-backpromote[data-list
  * Request on top of them, with what it brings. The Backpromote panel wants a git provider token
  * too, that the mocked CLI never uses.
  */
-function serveDevOrgsAndBackpromote(latest?: {
+async function serveDevOrgsAndBackpromote(latest?: {
   pullRequest: any;
   items: any[];
   comparison: any[];
-}): { restore: () => void } {
+}): Promise<{ restore: () => Promise<void> }> {
   const plan = JSON.parse(
     fs.readFileSync(
       path.join(
@@ -1148,8 +1151,13 @@ function serveDevOrgsAndBackpromote(latest?: {
     process.env.SFDX_HARDIS_DOC_SCREENSHOTS_RECORDED_DEV_ORGS_FILE;
   process.env.SF_MOCK_BACKPROMOTE_PLAN_FILE = planFile;
   process.env.GITHUB_TOKEN = tokenBefore || "ghp_mock_token";
+  // The list the captures before this recording read, or the one it leaves to the next ones
+  const forgetDevOrgs = () =>
+    CacheManager.delete("project", devOrgsCacheKey(getWorkspaceRoot()));
+  await forgetDevOrgs();
   return {
-    restore: () => {
+    restore: async () => {
+      await forgetDevOrgs();
       delete process.env.SF_MOCK_BACKPROMOTE_PLAN_FILE;
       if (devOrgsBefore === undefined) {
         delete process.env.SF_MOCK_DEV_ORGS_FILE;
@@ -2860,12 +2868,11 @@ suite("Documentation screenshots", function () {
     await captureStable("dev-orgs-pipeline");
     // Details window of the sandbox missing three Pull Requests. Its row is
     // found by the id of the org, since the order depends on the fixture
-    const devOrgNode = "org00D5f0000012XycEAEDevOrg";
     const opened = await inWebview(`
       const row = deepAll(
         panelDocument,
         '[data-list-action="devOrg"]',
-      ).find((element) => element.dataset.listKey === "${devOrgNode}");
+      ).find((element) => element.dataset.listKey === "${DEV_ORG_NODE}");
       if (!row) {
         return null;
       }
@@ -5458,7 +5465,9 @@ suite("Documentation screenshots", function () {
       name: "pipeline-for-recording",
       command: "vscode-sfdx-hardis.showPipeline",
       lwcId: "s-pipeline",
-      ready: pipelineFullyLoaded,
+      ready: (data: any) =>
+        pipelineFullyLoaded(data) &&
+        (data?.pipelineData?.devOrgs || []).length > 0,
       settleMs: 9000,
       force: true,
     });
@@ -5565,7 +5574,7 @@ suite("Documentation screenshots", function () {
     if (!shouldTake("rec-backpromote")) {
       this.skip();
     }
-    const served = serveDevOrgsAndBackpromote();
+    const served = await serveDevOrgsAndBackpromote();
     try {
       await shootPanel(panelManager, {
         name: "backpromote-for-recording",
@@ -5666,7 +5675,7 @@ suite("Documentation screenshots", function () {
       );
     } finally {
       delete process.env.SF_MOCK_BACKPROMOTE_STEP_DELAY_MS;
-      served.restore();
+      await served.restore();
       panelManager.disposePanel("s-backpromote");
     }
   });
@@ -5675,7 +5684,7 @@ suite("Documentation screenshots", function () {
     if (!shouldTake("rec-pipeline")) {
       this.skip();
     }
-    const served = serveDevOrgsAndBackpromote(showcaseData().backpromote);
+    const served = await serveDevOrgsAndBackpromote(showcaseData().backpromote);
     const showcase = await prepareShowcase();
     // The banners of the comments are images of GitHub: the harness sends every
     // outbound call to a dead proxy (runUiTest.ts), so that host goes direct
@@ -5898,7 +5907,7 @@ suite("Documentation screenshots", function () {
       );
     } finally {
       await showcase.restore();
-      served.restore();
+      await served.restore();
       panelManager.disposePanel("s-backpromote");
       await httpSettings.update(
         "noProxy",

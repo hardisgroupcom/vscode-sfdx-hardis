@@ -131,7 +131,7 @@ export function drawFeatureList(node, group, { currentPrNumber, prLabel, t }) {
     if (hasConflicts(pr)) {
       main.append(conflictGlyph(t));
     }
-    main.append(avatar(pr.authorLabel, pr.authorPictureUrl));
+    main.append(avatar(pr));
     row.append(jobPill(pr, t), main);
     list.append(row);
   }
@@ -311,9 +311,17 @@ function cloudClass(devOrg) {
     : "hardis-glyph hardis-glyph-cloud";
 }
 
-function avatar(name, pictureUrl) {
-  const created = element("span", getUserAvatarClass(name, pictureUrl));
-  created.setAttribute("data-initials", getInitials(name) || "?");
+function avatar(pr) {
+  const created = element(
+    "span",
+    getUserAvatarClass(
+      pr.authorLabel,
+      pr.authorPictureUrl,
+      "git",
+      pr.author?.name,
+    ),
+  );
+  created.setAttribute("data-initials", getInitials(pr.authorLabel) || "?");
   return created;
 }
 

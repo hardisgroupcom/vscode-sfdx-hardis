@@ -51,6 +51,7 @@ suite("Pictures of the users", function () {
       };
       switch (request.url) {
         case "/ok.png":
+        case "/signed?jwt=one":
           return answer(200, "image/png; api-version=7.1", PNG);
         case "/signin":
           return answer(200, "text/html", "<html>Sign in</html>");
@@ -231,6 +232,23 @@ suite("Pictures of the users", function () {
     );
   });
 
+  test("the display name is enough too, when the picture was seen with the username", async () => {
+    await ask([
+      { ...person("bob.martin", "/ok.png"), otherName: "Bob Martin" },
+    ]);
+    assert.deepStrictEqual(await ask([person("Bob Martin", "")]), {
+      "key-Bob Martin": PNG_URI,
+    });
+  });
+
+  test("a new signature in the address is not a new picture", async () => {
+    await ask([person("Ann", "/signed?jwt=one")]);
+    assert.deepStrictEqual(await ask([person("Ann", "/signed?jwt=two")]), {
+      "key-Ann": PNG_URI,
+    });
+    assert.deepStrictEqual(hits, ["/signed?jwt=one"]);
+  });
+
   test("addresses: small pictures, and none for the generated initials", () => {
     const cases: [string, string | null][] = [
       [
@@ -374,6 +392,23 @@ suite("Avatars of the panels", () => {
     );
   });
 
+  test("two people with the same name have their own picture", async () => {
+    const { getUserAvatarClass, sent } = loadAvatarUtils();
+    const first = getUserAvatarClass("John Smith", "https://x/1.png");
+    const second = getUserAvatarClass("John Smith", "https://x/2.png");
+    assert.notStrictEqual(first, second);
+    assert.match(second.split(" ").pop()!, /^hardis-user-git-[a-z0-9-]+$/);
+    assert.strictEqual(
+      getUserAvatarClass("John Smith", "https://x/1.png"),
+      first,
+    );
+    await nextTick();
+    assert.deepStrictEqual(
+      sent[0].data.people.map((p: any) => p.url),
+      ["https://x/1.png", "https://x/2.png"],
+    );
+  });
+
   test("the class keeps the color of the initials, and is safe in a style rule", () => {
     const { getUserAvatarClass, getAvatarClass } = loadAvatarUtils();
     for (const name of ["Ann", "Zoé O'Neil", "x{}</style>", "山田 太郎"]) {
@@ -395,8 +430,8 @@ suite("Avatars of the panels", () => {
       ["pipeline", "pipeline.html"],
     ]) {
       const html = readModuleFile(module, file);
-      assert.match(html, /data-initials=\{[\w.]*nitials\}/, file);
-      assert.doesNotMatch(html, />\{[\w.]*nitials\}</, file);
+      assert.match(html, /data-initials=\{[\w.]*initials\}/i, file);
+      assert.doesNotMatch(html, />\{[\w.]*initials\}</i, file);
     }
   });
 });

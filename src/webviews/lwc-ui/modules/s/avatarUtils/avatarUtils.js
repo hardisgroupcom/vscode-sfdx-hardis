@@ -24,6 +24,8 @@ const AVATAR_COLOR_VARIANTS = 6;
 
 // Address each user was asked with: a user is asked once, and again when an address shows up
 const requestedPictures = new Map();
+// First address seen for each name: another address is another person with the same name
+const firstAddresses = new Map();
 let picturesToRequest = [];
 
 /**
@@ -57,15 +59,27 @@ export function getAvatarClass(name) {
  * @param {string} [pictureUrl] address the provider gives. Without it, the picture is found by name
  *   when another panel already showed that user
  * @param {string} [source] "git", or "ticket" for the ticketing tool
+ * @param {string} [otherName] another name the panels without address may know that user by
  * @returns {string} avatar CSS classes
  */
-export function getUserAvatarClass(name, pictureUrl, source = "git") {
+export function getUserAvatarClass(
+  name,
+  pictureUrl,
+  source = "git",
+  otherName = "",
+) {
   const avatarClass = getAvatarClass(name);
   if (!name || name === "unknown") {
     return avatarClass;
   }
-  const key = `hardis-user-${source}-${hashString(name).toString(36)}-${name.length}`;
-  requestPicture({ key, name, url: pictureUrl || "", source });
+  const key = userKey(name, pictureUrl, source);
+  requestPicture({
+    key,
+    name,
+    url: pictureUrl || "",
+    source,
+    ...(otherName && otherName !== name ? { otherName } : {}),
+  });
   return `${avatarClass} ${key}`;
 }
 
@@ -109,6 +123,20 @@ export function getUsernameInitials(username) {
     return words[0].slice(0, 2).toUpperCase();
   }
   return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase();
+}
+
+// Two people can have the same display name (Azure DevOps, Bitbucket, Jira): each one has a key
+function userKey(name, pictureUrl, source) {
+  const key = `hardis-user-${source}-${hashString(name).toString(36)}-${name.length}`;
+  if (!pictureUrl) {
+    return key;
+  }
+  if (!firstAddresses.has(key)) {
+    firstAddresses.set(key, pictureUrl);
+  }
+  return firstAddresses.get(key) === pictureUrl
+    ? key
+    : `${key}-${hashString(pictureUrl).toString(36)}`;
 }
 
 // One message for all the users of a rendering
