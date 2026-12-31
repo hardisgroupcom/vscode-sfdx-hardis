@@ -21,3 +21,13 @@ reason = "Added 2026-11-01: minimatch before 11.0.1, CPU and memory DoS through 
 id = "GHSA-c859-jr93-m5j4"
 ignoreUntil = 2027-03-31
 reason = "Added 2026-12-07: minimatch 7.4.0 to 11.0.7, minimatch.escape() output can match more or less than the literal input. Fixed only in 11.0.8, the bundled glob now uses minimatch 11.0.10. The copies left (10.2.6 in @vscode/vsce, 9.0.9 in mocha, 10.2.5 in eslint and @typescript-eslint) are build and test tools that match only patterns from our own .vscodeignore, eslint and mocha config. Re-evaluate when these tools move to minimatch 11."
+
+[[IgnoredVulns]]
+id = "GHSA-ph72-6qx5-m2gq"
+ignoreUntil = 2027-03-31
+reason = "Added 2026-12-31: glob 10.4.0 to 15.0.4, includeChildMatches: false returns or hides files when a directory name holds glob characters. Not reachable: our own glob is upgraded to 15.0.14. The copy left (glob 10.5.0 in mocha) runs only in tests, and mocha never sets includeChildMatches. Fixed only in 15.0.5, and mocha 12 still asks for glob 13. Re-evaluate when mocha moves to glob 15."
+
+[[IgnoredVulns]]
+id = "GHSA-w4g8-mp59-hhc3"
+ignoreUntil = 2027-03-31
+reason = "Added 2026-12-31: glob 9.2.0 to 15.0.13, a pattern starting with a literal directory name gets around an ignore object that implements childrenIgnored(). Not reachable: our own glob is upgraded to 15.0.14. The copy left (glob 10.5.0 in mocha) runs only in tests, and mocha never passes an ignore option to glob. Fixed only in 15.0.14, and mocha 12 still asks for glob 13. Re-evaluate when mocha moves to glob 15."
