@@ -863,7 +863,7 @@
     "@gitbeaker/rest": "^43.5.0",
     "@jetstreamapp/soql-parser-js": "^6.3.1",
     "@octokit/rest": "^22.0.0",
-    "@vscode/extension-telemetry": "^0.8.0",
+    "@vscode/extension-telemetry": "^1.5.2",
     "azure-devops-node-api": "^15.1.1",
     "bitbucket": "^2.12.0",
     "cosmiconfig": "^9.0.0",
@@ -894,8 +894,6 @@
     "fast-uri": "3.1.9",
     "linkify-it": "5.0.2",
     "webpack-bundle-analyzer/ws": "7.5.14",
-    "@azure/opentelemetry-instrumentation-azure-sdk/@opentelemetry/core": "2.8.0",
-    "@opentelemetry/sdk-trace-web": "2.8.0",
     "browserslist": "4.28.8",
     "postcss-selector-parser": "7.1.8",
     "follow-redirects": "1.16.2"

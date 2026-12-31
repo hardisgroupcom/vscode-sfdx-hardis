@@ -5,7 +5,7 @@ import { HardisStatusProvider } from "./hardis-status-provider";
 import { HardisPluginsProvider } from "./hardis-plugins-provider";
 import { LocalWebSocketServer } from "./hardis-websocket-server";
 import { execCommand, openFolderInExplorer, resetCache } from "./utils";
-import type TelemetryReporter from "@vscode/extension-telemetry";
+import type { TelemetryReporter } from "@vscode/extension-telemetry";
 import { CommandRunner, ExecuteCommandOptions } from "./command-runner";
 import { runSalesforceCliMcpServer } from "./utils/mcpUtils";
 import { SetupHelper } from "./utils/setupUtils";

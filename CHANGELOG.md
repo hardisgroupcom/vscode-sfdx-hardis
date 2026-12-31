@@ -3,6 +3,7 @@
 ## Unreleased
 
 - ServiceNow: a new ServiceNow URL setting in Pipeline Settings links the tickets of the DevOps Pipeline, even before you connect to ServiceNow
+- Security: upgrade the telemetry library, which removes an OpenTelemetry package that has a security advisory
 
 ## [8.26.1] 2026-12-30
 

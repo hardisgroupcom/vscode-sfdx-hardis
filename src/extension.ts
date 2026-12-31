@@ -1,7 +1,7 @@
 // The module 'vscode' contains the VS Code extensibility API
 // Import the module and reference it with the alias vscode in your code below
 import * as vscode from "vscode";
-import type TelemetryReporter from "@vscode/extension-telemetry";
+import type { TelemetryReporter } from "@vscode/extension-telemetry";
 import { Commands } from "./commands";
 //import *  from './commands/vscode-sfdx-hardis.execute-command';
 import { HardisCommandsProvider } from "./hardis-commands-provider";
@@ -475,12 +475,11 @@ export function activate(context: vscode.ExtensionContext) {
   }, 8000);
 
   // Anonymous telemetry respecting VsCode Guidelines -> https://code.visualstudio.com/api/extension-guides/telemetry
-  // Deferred: applicationinsights/OpenTelemetry are among the heaviest modules
-  // of the bundle and nothing needs telemetry during the first seconds.
+  // Deferred: nothing needs telemetry during the first seconds.
   setTimeout(async () => {
     try {
       // eslint-disable-next-line @typescript-eslint/naming-convention
-      const { default: TelemetryReporterClass } =
+      const { TelemetryReporter: TelemetryReporterClass } =
         await import("@vscode/extension-telemetry");
       reporter = new TelemetryReporterClass(
         "cf83e6dc-2621-4cb6-b92b-30905d1c8476", // gitleaks:allow - public Application Insights telemetry key, intentionally embedded
