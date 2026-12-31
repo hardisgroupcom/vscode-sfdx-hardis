@@ -462,14 +462,14 @@ suite("DevOps Pipeline diagram UI tests", function () {
       assert.strictEqual(asked.length, 0);
 
       // Not connected: nothing runs without an answer
-      backpromote("00D5g000009ZZZZEAA");
+      backpromote("00D000000000009EAA");
       await until(1, asked, "the question");
       await new Promise((resolve) => setTimeout(resolve, 500));
       assert.strictEqual(executed.length, 1);
 
       // Connect: the login runs, and its end checks the same org again
       answer = "connect";
-      backpromote("00D5g000009ZZZZEAA");
+      backpromote("00D000000000009EAA");
       await until(2, executed, "the login command");
       assert.strictEqual(executed[1][0], "vscode-sfdx-hardis.execute-command");
       assert.match(executed[1][1], /^sf hardis:org:select/);
