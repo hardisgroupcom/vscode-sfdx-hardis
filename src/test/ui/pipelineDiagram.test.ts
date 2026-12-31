@@ -2,6 +2,7 @@ import * as assert from "assert";
 import * as vscode from "vscode";
 import { BranchStrategyMermaidBuilder } from "../../utils/pipeline/branchStrategyMermaidBuilder";
 import { PullRequest } from "../../utils/gitProviders/types";
+import { resetCache } from "../../utils";
 import { DevOrgView } from "../../utils/pipeline/devOrgsUtils";
 import {
   buildMajorBranches,
@@ -327,6 +328,8 @@ suite("DevOps Pipeline diagram UI tests", function () {
     const api = await activateExtension();
     panelManager = api.getLwcPanelManager();
     panelManager.disposePanel(LWC_ID);
+    // Another suite may have listed other made-up orgs
+    await resetCache();
     await waitForTabsToSettle();
     await vscode.commands.executeCommand("vscode-sfdx-hardis.showPipeline");
     const { panel, data } = await waitForLoadedPipeline(panelManager);

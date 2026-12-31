@@ -2909,7 +2909,7 @@ function devOrgSave(
   };
 }
 
-/** The orgs the form offers to register. Never from the cache: a login may come from a terminal */
+/** The orgs the form offers to register. Not the list kept for a week: a login may be recent */
 async function readOrgsToRegister(registered: DevOrgView[]): Promise<any> {
   try {
     return {
