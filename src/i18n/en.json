@@ -530,6 +530,7 @@
   "commandFinishedFailed": "It broke after {{duration}}",
   "commandFinishedFailedDetail": "The reason is in the lines above.",
   "commandFinishedFilesDetail": "The files it produced are right below.",
+  "commandFinishedLoggedErrorsDetail": "Finished, but its log contains errors.",
   "commandFinishedSuccess": "All done in {{duration}}",
   "commandFinishedSuccessDetail": "{{command}} finished without errors.",
   "commandNotAllowedOnlyRegistered": "This command is not allowed. Only SFDX-Hardis and configured custom/plugin commands can be executed.",

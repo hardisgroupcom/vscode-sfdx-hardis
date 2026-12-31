@@ -1,5 +1,6 @@
 import * as assert from "assert";
 import { RECOMMENDED_MINIMAL_SFDX_HARDIS_VERSION } from "../../constants";
+import { invalidateProviderCredentialEnvCache } from "../../utils/providerCredentials";
 import {
   activateExtension,
   assertShowCommandBringsPanelBack,
@@ -221,11 +222,15 @@ suite("DORA metrics panel UI tests", function () {
 
     // Same failure without any git provider token: the panel offers to connect
     delete process.env.GITHUB_TOKEN;
+    // The credentials are cached for two minutes: a refresh during the previous tests may hold
+    // the token this test removes
+    invalidateProviderCredentialEnvCache();
     try {
       const noToken = await load({ period: 90, refresh: false }, "no token");
       assert.strictEqual(noToken.error.kind, "noGitProvider");
     } finally {
       process.env.GITHUB_TOKEN = "ghp_mock_token";
+      invalidateProviderCredentialEnvCache();
     }
   });
 

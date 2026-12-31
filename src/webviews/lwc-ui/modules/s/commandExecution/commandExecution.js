@@ -1365,6 +1365,9 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
       ...this.currentProgressSection.progressLogs,
       formattedLog,
     ].slice(-5); // Keep only last 5 logs
+    if (logLine.logType === "error") {
+      this.currentProgressSection.hasErrorLine = true;
+    }
 
     // Update the sections array to trigger reactivity
     this.logSections = [...this.logSections];
@@ -1718,6 +1721,8 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
       this.embeddedPromptData = null;
     }
 
+    // A command can log errors, go on and succeed: its card says so, and there is no party
+    const loggedErrors = success && this.hasError;
     const errorText = this.completionErrorText(data.error);
     if (errorText) {
       this.addLogLine({
@@ -1729,7 +1734,8 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
     this.completion = {
       kind: success ? "success" : aborted ? "aborted" : "failed",
       detail: errorText.split("\n")[0],
-      confetti: success && this.successConfettiEnabled,
+      confetti: success && !loggedErrors && this.successConfettiEnabled,
+      loggedErrors,
     };
     this.scrollToBottom();
 
@@ -1742,9 +1748,11 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
     if (!error) {
       return "";
     }
-    return typeof error === "string"
-      ? error
-      : error.message || JSON.stringify(error, null, 2);
+    return this.cleanMessage(
+      typeof error === "string"
+        ? error
+        : error.message || JSON.stringify(error, null, 2),
+    );
   }
 
   // ---- Finish card, at the end of the timeline ----
@@ -1780,6 +1788,9 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
   }
 
   get finishDetail() {
+    if (this.completion?.loggedErrors) {
+      return this.i18n.commandFinishedLoggedErrorsDetail;
+    }
     if (this.isCompletionSuccess) {
       return this.hasReportFiles
         ? this.i18n.commandFinishedFilesDetail
@@ -1792,15 +1803,21 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
   }
 
   get showGoToError() {
-    return this.isCompletionFailed && !!this.lastErrorSection;
+    return (
+      (this.isCompletionFailed || !!this.completion?.loggedErrors) &&
+      !!this.lastErrorSection
+    );
   }
 
-  // The section of the last error: the one a red line is in, else the one that was running
+  // The section of the last error: the one a red line is in, else the one that was running. A
+  // progress section only keeps its last lines, so it remembers that it had a red one.
   get lastErrorSection() {
     const sections = [...this.logSections].reverse();
     return (
-      sections.find((section) =>
-        (section.logs || []).some((logLine) => logLine.logType === "error"),
+      sections.find(
+        (section) =>
+          section.hasErrorLine ||
+          (section.logs || []).some((logLine) => logLine.logType === "error"),
       ) ||
       sections.find((section) => section.hasError) ||
       null
@@ -1868,7 +1885,7 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
     if (this.isCompletionAborted) {
       return "hardis-pill hardis-status-unknown";
     }
-    return this.hasError
+    return this.isCompletionFailed
       ? "hardis-pill hardis-status-failed"
       : "hardis-pill hardis-status-success";
   }
@@ -1882,7 +1899,7 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
     if (this.isCompletionAborted) {
       return this.i18n.statusAbortedLabel;
     }
-    return this.hasError
+    return this.isCompletionFailed
       ? this.i18n.statusFailedLabel
       : this.i18n.statusCompletedLabel;
   }

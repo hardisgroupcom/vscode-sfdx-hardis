@@ -209,6 +209,46 @@ suite("DevOps Pipeline diagram lists", () => {
       assert.ok(text.indexOf("PrList -.") < text.indexOf(" ==>"));
     });
 
+    test("the branch of another Pull Request keeps its link to its own target", () => {
+      const { text } = build([
+        pr({ number: 1, sourceBranch: "feature/a" }),
+        pr({
+          number: 2,
+          sourceBranch: "feature/b",
+          targetBranch: "feature/a",
+        }),
+      ]);
+      assert.match(text, /feature_aPrList -\.+- feature_aBranch\n/);
+      assert.match(
+        text,
+        /feature_aBranch \S+\|"<a href='https:\/\/git\.example\.com\/pr\/1'.*#1.*\| integrationBranch\n/,
+      );
+    });
+
+    test("a merge target without configuration is drawn only when a Pull Request targets it", () => {
+      const branches = buildMajorBranches([["uat", 70, ["preprod"]]]);
+      const view = (pullRequests: PullRequest[], onlyMajorBranches: boolean) =>
+        new BranchStrategyMermaidBuilder(
+          branches,
+          true,
+          pullRequests,
+          null,
+          "light",
+        ).build({
+          format: "string",
+          withMermaidTag: false,
+          onlyMajorBranches,
+        }) as string;
+      assert.doesNotMatch(view([], true), /preprodBranch/);
+      assert.doesNotMatch(view([], false), /preprodBranch/);
+      const targeted = view(
+        [pr({ number: 1, targetBranch: "preprod" })],
+        false,
+      );
+      assert.match(targeted, /uatBranch ==>.* preprodBranch\n/);
+      assert.match(targeted, /preprodBranch[[(].*preprod/);
+    });
+
     test("the style of a link is the one of the link at its position", () => {
       const { text } = build([
         pr({ number: 1, jobsStatus: "running" }),

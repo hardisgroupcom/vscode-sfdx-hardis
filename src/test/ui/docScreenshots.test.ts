@@ -2649,11 +2649,12 @@ suite("Documentation screenshots", function () {
     await captureStable("dev-orgs-pipeline");
     // Details window of the sandbox missing three Pull Requests. Its row is
     // found by the id of the org, since the order depends on the fixture
+    const devOrgNode = "org00D5f0000012XycEAEDevOrg";
     const opened = await inWebview(`
       const row = deepAll(
         panelDocument,
         '[data-list-action="devOrg"]',
-      ).find((element) => element.dataset.listKey === "org00D5f0000012XycEAEDevOrg");
+      ).find((element) => element.dataset.listKey === "${devOrgNode}");
       if (!row) {
         return null;
       }

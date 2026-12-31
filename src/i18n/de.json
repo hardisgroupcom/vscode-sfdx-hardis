@@ -530,6 +530,7 @@
   "commandFinishedFailed": "Fehlgeschlagen nach {{duration}}",
   "commandFinishedFailedDetail": "Der Grund steht in den Zeilen darüber.",
   "commandFinishedFilesDetail": "Die erzeugten Dateien finden Sie direkt darunter.",
+  "commandFinishedLoggedErrorsDetail": "Abgeschlossen, aber das Log enthält Fehler.",
   "commandFinishedSuccess": "Alles erledigt in {{duration}}",
   "commandFinishedSuccessDetail": "{{command}} wurde ohne Fehler beendet.",
   "commandNotAllowedOnlyRegistered": "This command is not allowed. Only SFDX-Hardis and configured custom/plugin commands can be executed.",

@@ -530,6 +530,7 @@
   "commandFinishedFailed": "{{duration}} で失敗しました",
   "commandFinishedFailedDetail": "理由は上の行に表示されています。",
   "commandFinishedFilesDetail": "生成されたファイルはすぐ下にあります。",
+  "commandFinishedLoggedErrorsDetail": "完了しましたが、ログにエラーがあります。",
   "commandFinishedSuccess": "{{duration}} で完了しました",
   "commandFinishedSuccessDetail": "{{command}} はエラーなしで終了しました。",
   "commandNotAllowedOnlyRegistered": "This command is not allowed. Only SFDX-Hardis and configured custom/plugin commands can be executed.",

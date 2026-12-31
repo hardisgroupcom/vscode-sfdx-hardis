@@ -530,6 +530,7 @@
   "commandFinishedFailed": "Błąd po {{duration}}",
   "commandFinishedFailedDetail": "Przyczyna znajduje się w wierszach powyżej.",
   "commandFinishedFilesDetail": "Utworzone pliki znajdują się tuż poniżej.",
+  "commandFinishedLoggedErrorsDetail": "Zakończono, ale log zawiera błędy.",
   "commandFinishedSuccess": "Gotowe w {{duration}}",
   "commandFinishedSuccessDetail": "{{command}}: zakończono bez błędów.",
   "commandNotAllowedOnlyRegistered": "This command is not allowed. Only SFDX-Hardis and configured custom/plugin commands can be executed.",

@@ -530,6 +530,7 @@
   "commandFinishedFailed": "Misgegaan na {{duration}}",
   "commandFinishedFailedDetail": "De reden staat in de regels hierboven.",
   "commandFinishedFilesDetail": "De gemaakte bestanden staan hier direct onder.",
+  "commandFinishedLoggedErrorsDetail": "Voltooid, maar de log bevat fouten.",
   "commandFinishedSuccess": "Klaar in {{duration}}",
   "commandFinishedSuccessDetail": "{{command}} is zonder fouten voltooid.",
   "commandNotAllowedOnlyRegistered": "This command is not allowed. Only SFDX-Hardis and configured custom/plugin commands can be executed.",

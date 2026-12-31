@@ -704,17 +704,11 @@ async function main() {
   }
 
   // Documentation screenshots drive the window through the Chrome DevTools Protocol (see
-  // src/test/ui/cdpWindow.ts): clicks and captures go to the page, never to the desktop
+  // src/test/ui/cdpWindow.ts): clicks and captures go to the page, never to the desktop. The
+  // ordinary run needs it too: pipelineDiagram.test.ts clicks in the diagram of the pipeline.
   // cspell:ignore backgrounding
 
-  const cdpPort =
-    docScreenshots ||
-    realRetriever ||
-    realJobArtifacts ||
-    realReleaseVersions ||
-    commandShots
-      ? await findFreePort()
-      : 0;
+  const cdpPort = await findFreePort();
 
   // The window itself is another matter: started the usual way, it opens in front of whoever is
   // working on the machine and takes the focus, at every run. On Windows it is created on a

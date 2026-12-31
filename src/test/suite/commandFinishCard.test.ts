@@ -25,10 +25,12 @@ suite("Command Runner finish card", () => {
     stopDurationTimer() {}
     scrollToBottom() {}
     addLogLine(line) { this.logged.push(line); }
+    hasError = false;
     ${[
       "applyConfettiSetting(vsCodeSfdxHardisConfiguration) {",
       "completeCommand(data) {",
       "completionErrorText(error) {",
+      "cleanMessage(message) {",
       "get isCompletionSuccess() {",
       "get isCompletionFailed() {",
       "get isCompletionAborted() {",
@@ -63,6 +65,41 @@ suite("Command Runner finish card", () => {
     assert.deepStrictEqual(card.logged, []);
     card.hasReportFiles = true;
     assert.strictEqual(card.finishDetail, "commandFinishedFilesDetail");
+  });
+
+  test("a success that logged errors says it, without confetti, and its pill stays Completed", () => {
+    const card = complete({ success: true }, (toSet) => {
+      toSet.hasError = true;
+      toSet.currentSection.logs = [{ logType: "error" }];
+    });
+    assert.strictEqual(card.finishTitle, "commandFinishedSuccess 56s");
+    assert.strictEqual(card.finishDetail, "commandFinishedLoggedErrorsDetail");
+    assert.strictEqual(card.showConfetti, false);
+    assert.strictEqual(card.showGoToError, true);
+    assert.strictEqual(card.statusPillLabel, "statusCompletedLabel");
+    assert.match(card.statusPillClass, /hardis-status-success/);
+  });
+
+  test("the error of the card has no terminal color code", () => {
+    const card = complete({
+      success: false,
+      error: "\x1b[31mNo access\x1b[39m\nsecond line",
+    });
+    assert.strictEqual(card.finishDetail, "No access");
+  });
+
+  test("an error logged during a progress bar is found, even once its line is gone", () => {
+    assert.match(
+      extractMember(js, "addLogToProgressSection(logLine) {"),
+      /logLine\.logType === "error"[\s\S]*currentProgressSection\.hasErrorLine = true/,
+    );
+    const card = complete({ success: false }, (toSet) => {
+      toSet.logSections = [
+        { id: "old", logs: [{ logType: "error" }] },
+        { id: "progress", hasErrorLine: true, progressLogs: [] },
+      ];
+    });
+    assert.strictEqual(card.lastErrorSection.id, "progress");
   });
 
   test("the confetti can be turned off, and is on by default", () => {

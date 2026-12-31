@@ -530,6 +530,7 @@
   "commandFinishedFailed": "Quebrou após {{duration}}",
   "commandFinishedFailedDetail": "O motivo está nas linhas acima.",
   "commandFinishedFilesDetail": "Os arquivos gerados estão logo abaixo.",
+  "commandFinishedLoggedErrorsDetail": "Concluído, mas o log contém erros.",
   "commandFinishedSuccess": "Tudo pronto em {{duration}}",
   "commandFinishedSuccessDetail": "{{command}} terminou sem erros.",
   "commandNotAllowedOnlyRegistered": "This command is not allowed. Only SFDX-Hardis and configured custom/plugin commands can be executed.",

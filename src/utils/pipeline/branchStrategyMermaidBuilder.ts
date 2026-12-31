@@ -186,6 +186,7 @@ export class BranchStrategyMermaidBuilder {
     if (!options.onlyMajorBranches) {
       this.listFeatureBranches();
     }
+    this.dropLinksToUnknownBranches();
     this.listSalesforceOrgsAndLinks();
     if (options.devOrgs) {
       this.listDevOrgs(options.devOrgAddBranches || []);
@@ -393,8 +394,33 @@ export class BranchStrategyMermaidBuilder {
           class: "gitFeature",
           level: 0,
         });
+        // The branch of another Pull Request (stacked Pull Requests) keeps its link to its own target
+        for (const pullRequest of featurePullRequests) {
+          if (
+            pullRequest.sourceBranch === targetBranch &&
+            pullRequest.targetBranch
+          ) {
+            this.gitLinks.push({
+              source: targetNodeName,
+              target:
+                this.sanitizeNodeName(pullRequest.targetBranch) + "Branch",
+              type: "gitFeatureMerge",
+              label: this.buildPrChip(pullRequest),
+              activePR: pullRequest,
+            });
+          }
+        }
       }
     }
+  }
+
+  /**
+   * A merge target without a configuration file has no node, unless a Pull Request targets it:
+   * mermaid would draw its raw node id outside of the Git Branches box.
+   */
+  private dropLinksToUnknownBranches(): void {
+    const known = new Set(this.gitBranches.map((branch) => branch.nodeName));
+    this.gitLinks = this.gitLinks.filter((link) => known.has(link.target));
   }
 
   /**
