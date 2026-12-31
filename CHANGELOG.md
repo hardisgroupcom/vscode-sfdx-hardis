@@ -3,6 +3,7 @@
 ## Unreleased
 
 - ServiceNow: a new ServiceNow URL setting in Pipeline Settings links the tickets of the DevOps Pipeline, even before you connect to ServiceNow
+- Security: bump ws and js-yaml to fix security advisories
 
 ## [8.26.1] 2026-12-30
 
