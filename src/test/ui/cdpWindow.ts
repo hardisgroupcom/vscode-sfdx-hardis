@@ -386,6 +386,32 @@ export async function inWebview(expression: string): Promise<any> {
 }
 
 /**
+ * What each webview shows, for the error of a test that waited for something in a page: a panel
+ * still loading, an empty one, or another panel in front.
+ */
+export async function describeWebviews(): Promise<string> {
+  const pages: any[] = [];
+  for (const target of await debugTargets()) {
+    if (!String(target.url || "").startsWith("vscode-webview://")) {
+      continue;
+    }
+    pages.push(
+      await evaluateInTarget(
+        target.webSocketDebuggerUrl,
+        `return {
+          frames: [...document.querySelectorAll("iframe")].map((element) => element.id),
+          panel: panelDocument.querySelector("#app > *")?.localName || "none",
+          loading: panelDocument.readyState,
+          visibility: panelDocument.visibilityState,
+          avatars: deepAll(panelDocument, ".hardis-avatar").length,
+          text: (panelDocument.body?.innerText || "").trim().slice(0, 200) };`,
+      ).catch((error) => String(error)),
+    );
+  }
+  return JSON.stringify(pages);
+}
+
+/**
  * Evaluates an expression in a page that a panel frames from another site, like inWebview
  * does in the webviews. Such a frame runs in a process of its own, so it is a debugging target
  * of its own: the first target whose address contains `urlPart` and answers a value wins.

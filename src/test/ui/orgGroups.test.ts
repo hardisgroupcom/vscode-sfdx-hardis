@@ -13,7 +13,7 @@ import {
   waitFor,
   waitForPanelLoaded,
 } from "./uiTestUtils";
-import { inWebview } from "./cdpWindow";
+import { describeWebviews, inWebview } from "./cdpWindow";
 
 /**
  * UI integration tests of the org groups of the Orgs Manager panel, against the
@@ -165,7 +165,11 @@ suite("Orgs Manager org groups UI tests", function () {
           return { copied, name: name.textContent, initials };`),
       20000,
       "the username cells",
-    );
+    ).catch(async (error) => {
+      throw new Error(`${error.message}. Pages: ${await describeWebviews()}`, {
+        cause: error,
+      });
+    });
     assert.match(copied.name, /@/);
     assert.strictEqual(copied.copied, copied.name);
     assert.match(copied.initials, /^"[A-Z0-9?]{1,2}"$/, "still drawn");
