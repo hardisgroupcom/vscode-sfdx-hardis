@@ -76,6 +76,21 @@ function reportedChoices(): any[] {
 }
 
 suite("promptInput choice rows contract", () => {
+  test("Cancel stops the command, whatever the type of the question", () => {
+    for (const type of ["multiselect", "select", "text"]) {
+      const sent: any[] = [];
+      const cancel = new Function(
+        `return function ${extractMember(source, "handleCancel()")}`,
+      )();
+      cancel.call({
+        promptName: "tags",
+        isMultiselectInput: type === "multiselect",
+        dispatchPromptResponse: (response: any) => sent.push(response),
+      });
+      assert.deepStrictEqual(sent, [{ tags: "exitNow" }], type);
+    }
+  });
+
   test("every iteration key is unique even on a list the CLI repeated itself", () => {
     // No dedupe here on purpose: the rows must be told apart by their own identity, so that an
     // extension paired with an older CLI still renders

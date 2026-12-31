@@ -846,13 +846,8 @@ export default class PromptInput extends SharedMixin(LightningElement) {
       return;
     }
 
-    const response = {};
-    if (this.isMultiselectInput) {
-      response[this.promptName] = [];
-    } else {
-      response[this.promptName] = "exitNow";
-    }
-    this.dispatchPromptResponse(response);
+    // An empty list would be "nothing selected", which some commands save
+    this.dispatchPromptResponse({ [this.promptName]: "exitNow" });
   }
 
   buildResponse() {

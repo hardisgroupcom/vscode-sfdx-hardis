@@ -915,6 +915,7 @@
   "devOrgRemoving": "削除しています...",
   "devOrgRoadStart": "最終バックプロモート ({{branch}} から)",
   "devOrgRoadStartNever": "バックプロモートはまだありません。この日付以降の Pull Request を数えています",
+  "devOrgRoadStartRegistered": "登録日。この日付以降の Pull Request を数えています",
   "devOrgSaveFailed": "開発組織は更新されませんでした: {{message}}",
   "devOrgSaving": "保存しています...",
   "devOrgSeeOlder": "古い {{count}} 件を表示",

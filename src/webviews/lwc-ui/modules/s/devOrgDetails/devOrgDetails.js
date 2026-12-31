@@ -310,17 +310,23 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
       : "hardis-btn-tinted-blue";
   }
 
-  // The backpromote the count starts from, else the day the org is counted from
+  // The day sfdx-hardis counts the Pull Requests from
   get roadStartDate() {
     return this._formatDate(
-      this.devOrg?.lastBackpromote?.date || this.devOrg?.startDate,
+      this.devOrg?.startDate || this.devOrg?.lastBackpromote?.date,
     );
   }
 
+  // The last backpromote is not where the count starts when it is older than the registration, or
+  // from another branch
   get roadStartLabel() {
     const last = this.devOrg?.lastBackpromote;
+    const startDate = this.devOrg?.startDate || last?.date;
+    if (last?.date && last.date === startDate) {
+      return this.t("devOrgRoadStart", { branch: last.parentBranch || "" });
+    }
     return last?.date
-      ? this.t("devOrgRoadStart", { branch: last.parentBranch || "" })
+      ? this.i18n.devOrgRoadStartRegistered
       : this.i18n.devOrgRoadStartNever;
   }
 

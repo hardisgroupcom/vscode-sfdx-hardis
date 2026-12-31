@@ -915,6 +915,7 @@
   "devOrgRemoving": "Verwijderen...",
   "devOrgRoadStart": "Laatste backpromote, vanuit {{branch}}",
   "devOrgRoadStartNever": "Nog geen backpromote: Pull Requests tellen vanaf deze datum",
+  "devOrgRoadStartRegistered": "Registratie: Pull Requests tellen vanaf deze datum",
   "devOrgSaveFailed": "De ontwikkel-org is niet bijgewerkt: {{message}}",
   "devOrgSaving": "Opslaan...",
   "devOrgSeeOlder": "De {{count}} oudere bekijken",

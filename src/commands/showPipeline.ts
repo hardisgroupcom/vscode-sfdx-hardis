@@ -2914,7 +2914,7 @@ async function readOrgsToRegister(registered: DevOrgView[]): Promise<any> {
   try {
     return {
       orgs: selectOrgsToRegister(
-        await listAllOrgs(false, false, true),
+        await listAllOrgs(false, false, true, true),
         registered,
       ),
     };

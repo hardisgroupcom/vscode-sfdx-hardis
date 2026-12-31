@@ -8,6 +8,7 @@
 - The **pictures of the users** of GitHub, GitLab, Azure DevOps, Bitbucket and Jira replace their initials in the DevOps Pipeline, the Pull Request window, the DORA metrics and the scratch org pool. The initials stay when there is no picture
 - Copying a cell with a user name, like the username in the Orgs Manager, no longer copies the initials
 - A panel whose script did not load completely loads it again instead of staying empty
+- Cancel on a question with several possible answers stops the command, like on the other questions, instead of answering that nothing is selected
 - Pull Request window: the manual actions of the sfdx-hardis comments are shown in bold, without stars around their name
 
 ## [8.27.0] 2026-12-31

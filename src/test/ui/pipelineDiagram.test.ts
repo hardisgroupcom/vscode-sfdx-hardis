@@ -93,6 +93,7 @@ function buildPipelineData(loaded: any): any {
         date: "2026-11-20T10:00:00Z",
         parentBranch: "integration",
       } as any,
+      startDate: "2026-11-20T10:00:00Z",
       behind: {
         count: 10,
         cutOff: false,

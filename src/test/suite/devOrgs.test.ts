@@ -632,7 +632,13 @@ suite("Development orgs", () => {
       };
       assert.strictEqual(
         buildDevOrgRegisterCommand(request, ["integration"]),
-        'sf hardis:project:dev-org:register --target-org "me@example.com.dev3" --target-branch integration --users "," --default --tags "agentforce, qa" --agent',
+        'sf hardis:project:dev-org:register --target-org "me@example.com.dev3" --target-branch integration --default --tags "agentforce, qa" --agent',
+      );
+      assert.match(
+        buildDevOrgRegisterCommand({ ...request, users: "tom@example.com" }, [
+          "integration",
+        ]),
+        / --users "tom@example\.com" /,
       );
       assert.throws(
         () =>
@@ -1208,6 +1214,44 @@ suite("Development orgs", () => {
       road.showsAllMissing = true;
       assert.deepStrictEqual(road.roadPullRequests, [1, 2, 3, 4, 5]);
       assert.strictEqual(road.hiddenMissingCount, 0);
+    });
+
+    test("the missing Pull Requests are counted from the start date of the org, whatever its last backpromote", () => {
+      const js = readModuleFile("devOrgDetails", "devOrgDetails.js");
+      const start = (devOrg: any) => {
+        const road = new Function(
+          `return { ${["get roadStartDate()", "get roadStartLabel()"]
+            .map((signature) => extractMember(js, signature))
+            .join(",\n")} };`,
+        )();
+        Object.assign(road, {
+          devOrg,
+          i18n: {
+            devOrgRoadStartRegistered: "registered",
+            devOrgRoadStartNever: "never",
+          },
+          t: (_key: string, { branch }: any) => `backpromote from ${branch}`,
+          _formatDate: (date: string) => date,
+        });
+        return [road.roadStartDate, road.roadStartLabel];
+      };
+      const lastBackpromote = {
+        date: "2026-11-20",
+        parentBranch: "integration",
+      };
+      assert.deepStrictEqual(
+        start({ startDate: "2026-11-20", lastBackpromote }),
+        ["2026-11-20", "backpromote from integration"],
+      );
+      // The org targets another branch since
+      assert.deepStrictEqual(
+        start({ startDate: "2026-09-01", lastBackpromote }),
+        ["2026-09-01", "registered"],
+      );
+      assert.deepStrictEqual(
+        start({ startDate: "2026-09-01", lastBackpromote: null }),
+        ["2026-09-01", "never"],
+      );
     });
 
     test("registering an org sends its login, its tags and the default org, and waits for its own answers", () => {

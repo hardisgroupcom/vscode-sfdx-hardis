@@ -915,6 +915,7 @@
   "devOrgRemoving": "Rimozione...",
   "devOrgRoadStart": "Ultimo backpromote, da {{branch}}",
   "devOrgRoadStartNever": "Ancora nessun backpromote: le Pull Request si contano da questa data",
+  "devOrgRoadStartRegistered": "Registrazione: le Pull Request si contano da questa data",
   "devOrgSaveFailed": "La org di sviluppo non è stata aggiornata: {{message}}",
   "devOrgSaving": "Salvataggio...",
   "devOrgSeeOlder": "Vedi le {{count}} più vecchie",

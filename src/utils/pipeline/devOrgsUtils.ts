@@ -478,7 +478,10 @@ export function buildDevOrgRegisterCommand(
     parts.push(`--owner "${owner}"`);
   }
   // Users replace the registered ones. A lone comma is a list of nobody that every shell keeps.
-  parts.push(`--users "${users !== "" ? users : ","}"`);
+  // Not when registering: the org can be in the list already, with users this computer has not read
+  if (users !== "" || !isRegistering) {
+    parts.push(`--users "${users !== "" ? users : ","}"`);
+  }
   if (typeof request.isDefault === "boolean") {
     parts.push(request.isDefault ? "--default" : "--no-default");
   }

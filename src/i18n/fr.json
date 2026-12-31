@@ -915,6 +915,7 @@
   "devOrgRemoving": "Retrait en cours...",
   "devOrgRoadStart": "Dernière rétro-promotion, depuis {{branch}}",
   "devOrgRoadStartNever": "Pas encore de rétro-promotion : les Pull Requests sont comptées à partir de cette date",
+  "devOrgRoadStartRegistered": "Enregistrement : les Pull Requests sont comptées à partir de cette date",
   "devOrgSaveFailed": "L'org de développement n'a pas été modifiée : {{message}}",
   "devOrgSaving": "Enregistrement...",
   "devOrgSeeOlder": "Voir les {{count}} plus anciennes",
