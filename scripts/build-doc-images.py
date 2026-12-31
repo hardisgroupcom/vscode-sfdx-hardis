@@ -302,6 +302,11 @@ BOX_CROPS = {
         "dev-orgs/dev-orgs-edit",
         (640, 40, 1700, 860),
     ),
+    # The form of the + of a list
+    "dev-orgs-register.png": (
+        "dev-orgs/dev-orgs-register",
+        (640, 40, 1700, 860),
+    ),
 }
 
 # --- VS Code user guides -----------------------------------------------------

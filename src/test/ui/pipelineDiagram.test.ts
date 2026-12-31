@@ -559,7 +559,8 @@ suite("DevOps Pipeline diagram UI tests", function () {
         return {
           callout: one(".dev-org-callout-title").textContent.trim(),
           road: deepAll(modal, ".dev-org-road > li").map((step) => step.textContent.trim()),
-          people: deepAll(modal, ".dev-org-person").map((person) => person.textContent.trim()),
+          people: deepAll(modal, ".dev-org-person-text").map((person) =>
+            [...person.children].map((text) => text.textContent.trim()).join(" ")),
           disabled: deepAll(modal, ".dev-org-callout lightning-button").map((button) => button.disabled),
           order: [box(".dev-org-callout"), box(".dev-org-road"), box(".dev-org-facts")],
           columns: new Set([...one(".dev-org-facts").children].map((column) =>
@@ -581,10 +582,10 @@ suite("DevOps Pipeline diagram UI tests", function () {
     assert.match(shown.road[1], /2/);
     assert.match(shown.road[2], /#53 Story 53/);
     assert.match(shown.road[9], /#60 Story 60[\s\S]*#12 Carried/);
-    assert.deepStrictEqual(
-      shown.people.map((person: string) => person.split("@")[0]),
-      ["Jane Doejane.doe", "Tom Leetom.lee"],
-    );
+    assert.deepStrictEqual(shown.people, [
+      "Jane Doe jane.doe@mycompany.com",
+      "Tom Lee tom.lee@mycompany.com",
+    ]);
     for (const index of [1, 2]) {
       assert.ok(shown.order[index].top >= shown.order[index - 1].bottom);
     }

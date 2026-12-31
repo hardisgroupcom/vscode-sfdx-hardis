@@ -88,7 +88,8 @@ suite("Pictures of the users", function () {
   });
 
   teardown(() => {
-    fs.rmSync(storageDir, { recursive: true, force: true });
+    // A picture may still be on its way to the disk
+    fs.rmSync(storageDir, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const ask = async (
