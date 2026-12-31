@@ -379,6 +379,9 @@ suite("DevOps Pipeline diagram UI tests", function () {
     await showView(1, "pullRequest");
   });
 
+  // A test that failed may have left a window open
+  setup(closeWindow);
+
   suiteTeardown(function () {
     panelManager?.disposePanel(LWC_ID);
   });
@@ -563,6 +566,7 @@ suite("DevOps Pipeline diagram UI tests", function () {
             [...person.children].map((text) => text.textContent.trim()).join(" ")),
           disabled: deepAll(modal, ".dev-org-callout lightning-button").map((button) => button.disabled),
           order: [box(".dev-org-callout"), box(".dev-org-road"), box(".dev-org-facts")],
+          factsWidth: one(".dev-org-facts").clientWidth,
           columns: new Set([...one(".dev-org-facts").children].map((column) =>
             Math.round(column.getBoundingClientRect().left))).size,
           overflow: content.scrollWidth - content.clientWidth,
@@ -589,7 +593,11 @@ suite("DevOps Pipeline diagram UI tests", function () {
     for (const index of [1, 2]) {
       assert.ok(shown.order[index].top >= shown.order[index - 1].bottom);
     }
-    assert.ok(shown.columns >= 2, "the facts are side by side");
+    // On top of each other in a narrow window
+    assert.ok(
+      shown.columns >= (shown.factsWidth > 550 ? 2 : 1),
+      `${shown.columns} column(s) of facts in ${shown.factsWidth}px`,
+    );
     assert.ok(shown.overflow <= 1, "nothing is wider than the window");
 
     await inPipeline(

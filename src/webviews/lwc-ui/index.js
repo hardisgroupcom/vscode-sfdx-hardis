@@ -96,6 +96,16 @@ function flushPendingMessages() {
   messagesToProcess.forEach((msg) => routeMessageToComponent(msg));
 }
 
+// VS Code keeps the scripts of a webview in a cache, by address: a script that arrived cut short
+// would come back cut short
+function askScriptsAtNewAddress() {
+  scriptsAddressSuffix = `?retry=${Date.now()}`;
+}
+let scriptsAddressSuffix = "";
+const getScriptFilename = __webpack_get_script_filename__;
+__webpack_get_script_filename__ = (chunkId) =>
+  getScriptFilename(chunkId) + scriptsAddressSuffix;
+
 // Static import map for all LWC modules (ensures Webpack bundles them)
 const lwcModules = {
   "s-welcome": () => import("s/welcome"),
@@ -244,7 +254,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       // Dynamically import the LWC class using the static import map
       componentLoading = true;
-      const lwcClass = (await importWithRetry(lwcImportFn)).default;
+      const lwcClass = (
+        await importWithRetry(lwcImportFn, askScriptsAtNewAddress)
+      ).default;
       componentLoading = false;
 
       // Create the LWC element
