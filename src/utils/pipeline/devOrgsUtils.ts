@@ -16,6 +16,7 @@ import {
 } from "../cliAnswerUtils";
 import { safeWebUrl } from "../doraReportUtils";
 import { isOrgConnected, isSafeUsername } from "../orgConnectionUtils";
+import type { SalesforceOrg } from "../orgUtils";
 
 export const DEV_ORGS_DOC_URL =
   "https://sfdx-hardis.cloudity.com/salesforce-devops-dev-orgs/";
@@ -137,7 +138,10 @@ export interface DevOrgConnectionRunners {
 
 // What the Edit form of the details window asks sfdx-hardis to write
 export interface DevOrgEditRequest {
-  orgId: string;
+  // The registered org to edit
+  orgId?: string;
+  // Or the login of the org to register
+  username?: string;
   targetBranch: string;
   owner: string;
   users: string;
@@ -380,6 +384,45 @@ export function applySavedDevOrg(
   });
 }
 
+/** The list once sf hardis:project:dev-org:register added an org to it */
+export function withRegisteredDevOrg(
+  devOrgs: DevOrgsView,
+  entry: any,
+  isDefaultAsked?: boolean,
+): DevOrgsView {
+  const isKnown = devOrgs.orgs.some((org) =>
+    isSameOrgId(org.orgId, entry?.orgId),
+  );
+  return applySavedDevOrg(
+    isKnown
+      ? devOrgs
+      : sanitizeDevOrgs({
+          ...devOrgs,
+          orgs: [...devOrgs.orgs, { ...entry, isDefault: false, behind: null }],
+        }),
+    entry,
+    isDefaultAsked,
+  );
+}
+
+/** The logins of this computer that can be registered: no production org, none already in the list */
+export function selectOrgsToRegister(
+  orgs: SalesforceOrg[],
+  registered: Array<Pick<DevOrgView, "orgId">>,
+): Array<{ username: string; alias: string }> {
+  return orgs
+    .filter(
+      (org) =>
+        org.orgType !== "production" &&
+        isSafeUsername(org.username) &&
+        !registered.some((devOrg) => isSameOrgId(devOrg.orgId, org.orgId)),
+    )
+    .map((org) => ({
+      username: String(org.username),
+      alias: cleanText(org.alias, MAX_TEXT_LENGTH),
+    }));
+}
+
 /** The list once sf hardis:project:dev-org:remove removed an org */
 export function withoutDevOrg(
   devOrgs: DevOrgsView,
@@ -392,7 +435,7 @@ export function withoutDevOrg(
 }
 
 /**
- * The command the Edit form of the details window runs. Throws with the reason when a value
+ * The command the form of the details window runs, to edit an org or to register one. Throws with the reason when a value
  * cannot be passed on a command line.
  * @param request what the form holds
  * @param majorBranches the major branches of the pipeline: the only target branches offered
@@ -401,7 +444,12 @@ export function buildDevOrgRegisterCommand(
   request: DevOrgEditRequest,
   majorBranches: string[],
 ): string {
-  if (!isSafeOrgId(request?.orgId)) {
+  const isRegistering = !request?.orgId && !!request?.username;
+  if (
+    isRegistering
+      ? !isSafeUsername(request.username)
+      : !isSafeOrgId(request?.orgId)
+  ) {
     throw new Error("invalidOrgId");
   }
   const targetBranch = String(request?.targetBranch || "").trim();
@@ -419,7 +467,9 @@ export function buildDevOrgRegisterCommand(
   }
   const parts = [
     "sf hardis:project:dev-org:register",
-    `--org-id ${request.orgId}`,
+    isRegistering
+      ? `--target-org "${request.username}"`
+      : `--org-id ${request.orgId}`,
     `--target-branch ${targetBranch}`,
   ];
   // No owner keeps the registered one: an empty value is dropped by some shells, the flag

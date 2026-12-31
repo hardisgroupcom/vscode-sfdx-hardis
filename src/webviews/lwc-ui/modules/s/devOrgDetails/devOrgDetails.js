@@ -3,8 +3,16 @@
 // @ts-nocheck
 // eslint-env es6
 import { LightningElement, api, track } from "lwc";
+import {
+  getInitials,
+  getUserAvatarClass,
+  getUsernameInitials,
+} from "s/avatarUtils";
 import { formatShortDate } from "s/dateUtils";
 import { SharedMixin } from "s/sharedMixin";
+
+// Missing Pull Requests shown at first: the newest ones
+const SHOWN_MISSING_PULL_REQUESTS = 8;
 
 /**
  * Details window of a development org of the DevOps Pipeline (a developer sandbox or a scratch
@@ -12,7 +20,10 @@ import { SharedMixin } from "s/sharedMixin";
  * the matching messages to the extension, which runs sfdx-hardis.
  *
  * Events: close, refresh, backpromote, openorg, connectorg, save ({ orgId, targetBranch, owner,
- * users }, with isDefault and tags when they changed), remove ({ orgId }).
+ * users }, with isDefault and tags when they changed), register (the same with the username of the
+ * org in place of orgId), remove ({ orgId }).
+ *
+ * With registration in place of devOrg, the window is the form that registers an org.
  *
  * Open (a working login on this computer) or Connect (none) shows once the extension checked the
  * login, after the window opened.
@@ -20,6 +31,9 @@ import { SharedMixin } from "s/sharedMixin";
 export default class DevOrgDetails extends SharedMixin(LightningElement) {
   // The org, as sf hardis:project:dev-org:list describes it (sanitized by the extension)
   @api devOrg = null;
+  // Registering an org: { targetBranch, orgs (null while they are read), error, defaultOrgNames
+  // (name of the default org by branch), supportsTags }. Null when the window shows devOrg
+  @api registration = null;
   // Major branches of the pipeline: the target branches the Edit form offers
   @api majorBranches = [];
   // Username of a working login to the org on this computer, null when there is none
@@ -39,6 +53,8 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
 
   // "view", "edit" or "confirmRemove"
   @track mode = "view";
+  @track showsAllMissing = false;
+  @track editUsername = "";
   @track editTargetBranch = "";
   @track editOwner = "";
   @track editUsers = "";
@@ -48,13 +64,46 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   // An error of the form (or removal) opened before is not the one of this one
   @track changeAsked = false;
 
+  connectedCallback() {
+    super.connectedCallback();
+    if (this.isRegistering) {
+      this._openForm({ targetBranch: this.registration.targetBranch });
+    }
+  }
+
   // ---- Header ----
 
+  get isRegistering() {
+    return !!this.registration;
+  }
+
   get title() {
-    return this.devOrg?.name || "";
+    return this.isRegistering
+      ? this.i18n.menuRegisterDevOrg
+      : this.devOrg?.name || "";
+  }
+
+  get isScratch() {
+    return this.devOrg?.orgType === "scratch";
+  }
+
+  // The colors and the clouds of the lists of the diagram
+  get headerClass() {
+    return `slds-modal__header dev-org-header${this.isScratch ? " scratch" : ""}`;
+  }
+
+  get cloudTileClass() {
+    return `hardis-tile dev-org-cloud${this.isScratch ? " scratch" : ""}`;
+  }
+
+  get cloudClass() {
+    return `hardis-glyph hardis-glyph-cloud${this.isStale ? "-off" : ""}`;
   }
 
   get subtitle() {
+    if (!this.devOrg) {
+      return "";
+    }
     return this.t("devOrgDetailsSubtitle", {
       type: this.typeLabel,
       branch: this.devOrg?.targetBranch || "",
@@ -110,21 +159,27 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
 
   // Older sfdx-hardis versions know neither tags nor default orgs
   get supportsTags() {
-    return Array.isArray(this.devOrg?.tags);
+    return this.isRegistering
+      ? this.registration.supportsTags === true
+      : Array.isArray(this.devOrg?.tags);
   }
 
   get tags() {
     return this.devOrg?.tags || [];
   }
 
-  get hasTags() {
-    return this.tags.length > 0;
-  }
-
   // The tags of the project, and those of the org that are not in the list anymore
   get tagOptions() {
     return [...new Set([...(this.allowedTags || []), ...this.tags])].map(
-      (tag) => ({ label: tag, value: tag }),
+      (tag) => {
+        const isPicked = this.editTags.includes(tag);
+        return {
+          label: tag,
+          value: tag,
+          pressed: String(isPicked),
+          className: `dev-org-tag-choice${isPicked ? " on" : ""}`,
+        };
+      },
     );
   }
 
@@ -144,25 +199,25 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
     return !!this.instanceUrl;
   }
 
-  // Owner and users show their email; the name is the tooltip of the email
-  get ownerLabel() {
-    return this.devOrg?.owner?.email || this.i18n.devOrgNotSet;
+  // Without the protocol: the tooltip has the whole address
+  get instanceUrlLabel() {
+    return this.instanceUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
   }
 
-  get ownerName() {
-    return this._nameTooltip(this.devOrg?.owner);
-  }
-
-  get users() {
-    return (this.devOrg?.users || []).map((person) => ({
-      key: person.email,
-      label: person.email,
-      name: this._nameTooltip(person),
-    }));
-  }
-
-  get hasUsers() {
-    return this.users.length > 0;
+  get peopleGroups() {
+    const owner = this.devOrg?.owner;
+    return [
+      {
+        key: "owner",
+        title: this.i18n.devOrgOwner,
+        people: owner?.email ? [this._person(owner)] : [],
+      },
+      {
+        key: "users",
+        title: this.i18n.devOrgUsers,
+        people: (this.devOrg?.users || []).map((user) => this._person(user)),
+      },
+    ].map((group) => ({ ...group, isEmpty: group.people.length === 0 }));
   }
 
   get featureBranches() {
@@ -179,35 +234,27 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
     return this.featureBranches.length > 0;
   }
 
-  get registeredAtLabel() {
-    return (
-      this._formatDate(this.devOrg?.registeredAt) || this.i18n.devOrgNotSet
-    );
-  }
-
-  get lastActivityLabel() {
-    return (
-      this._formatDate(this.devOrg?.lastActivityAt) || this.i18n.devOrgNotSet
-    );
-  }
-
-  get lastBackpromoteLabel() {
-    const last = this.devOrg?.lastBackpromote;
-    if (!last || !last.date) {
-      return this.i18n.devOrgNever;
-    }
-    return this.t("devOrgLastBackpromoteValue", {
-      date: this._formatDate(last.date),
-      branch: last.parentBranch || "",
-    });
-  }
-
-  get hasExpiration() {
-    return !!this.devOrg?.expirationDate;
-  }
-
-  get expirationLabel() {
-    return this._formatDate(this.devOrg?.expirationDate);
+  get dates() {
+    const devOrg = this.devOrg || {};
+    const notSet = this.i18n.devOrgNotSet;
+    return [
+      ["activity", this.i18n.devOrgLastActivity, devOrg.lastActivityAt, notSet],
+      [
+        "backpromote",
+        this.i18n.devOrgLastBackpromote,
+        devOrg.lastBackpromote?.date,
+        this.i18n.devOrgNever,
+      ],
+      ["registered", this.i18n.devOrgRegisteredAt, devOrg.registeredAt, notSet],
+      // Only scratch orgs expire
+      ["expiration", this.i18n.devOrgExpiration, devOrg.expirationDate, ""],
+    ]
+      .map(([key, label, value, otherwise]) => ({
+        key,
+        label,
+        value: this._formatDate(value) || otherwise,
+      }))
+      .filter((date) => date.value !== "");
   }
 
   // ---- Missing Pull Requests ----
@@ -221,24 +268,77 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
     return !!behind && behind.count === 0 && !behind.cutOff;
   }
 
-  get upToDateLabel() {
-    return this.t("devOrgUpToDate", {
-      branch: this.devOrg?.targetBranch || "",
-    });
+  get calloutClass() {
+    if (this.behindNotComputed) {
+      return "hardis-note dev-org-callout";
+    }
+    return `hardis-note dev-org-callout ${this.isUpToDate ? "success" : "warning"}`;
   }
 
-  get missingDescription() {
-    return this.t("devOrgMissingPullRequestsDesc", {
-      branch: this.devOrg?.targetBranch || "",
-    });
-  }
-
-  get missingCountLabel() {
+  get calloutTitle() {
     const behind = this.devOrg?.behind;
     if (!behind) {
-      return "";
+      return this.i18n.devOrgBehindNotComputedTitle;
     }
-    return `${behind.count}${behind.cutOff ? "+" : ""}`;
+    if (this.isUpToDate) {
+      return this.i18n.devOrgUpToDateTitle;
+    }
+    return behind.count === 1 && !behind.cutOff
+      ? this.i18n.devOrgToBringOne
+      : this.t("devOrgToBring", {
+          count: `${behind.count}${behind.cutOff ? "+" : ""}`,
+        });
+  }
+
+  get calloutText() {
+    if (this.behindNotComputed) {
+      return this.i18n.devOrgBehindNotComputed;
+    }
+    // The button is off until then: say why where it is
+    if (this.connectionChecked && !this.connectedUsername) {
+      return this.i18n.devOrgBackpromoteNotConnected;
+    }
+    const counted = { branch: this.targetBranch, date: this.roadStartDate };
+    return this.isUpToDate
+      ? this.t("devOrgUpToDate", counted)
+      : this.t("devOrgToBringDesc", counted);
+  }
+
+  get backpromoteClass() {
+    return this.behindNotComputed || this.isUpToDate
+      ? ""
+      : "hardis-btn-tinted-blue";
+  }
+
+  // The backpromote the count starts from, else the day the org is counted from
+  get roadStartDate() {
+    return this._formatDate(
+      this.devOrg?.lastBackpromote?.date || this.devOrg?.startDate,
+    );
+  }
+
+  get roadStartLabel() {
+    const last = this.devOrg?.lastBackpromote;
+    return last?.date
+      ? this.t("devOrgRoadStart", { branch: last.parentBranch || "" })
+      : this.i18n.devOrgRoadStartNever;
+  }
+
+  // Oldest first. The older ones wait behind a link when there are many
+  get roadPullRequests() {
+    const newestFirst = this.missingPullRequests;
+    const shown = this.showsAllMissing
+      ? newestFirst
+      : newestFirst.slice(0, SHOWN_MISSING_PULL_REQUESTS);
+    return [...shown].reverse();
+  }
+
+  get hiddenMissingCount() {
+    return this.missingPullRequests.length - this.roadPullRequests.length;
+  }
+
+  get hiddenMissingLabel() {
+    return this.t("devOrgSeeOlder", { count: this.hiddenMissingCount });
   }
 
   get missingPullRequests() {
@@ -247,10 +347,7 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
       key: `${pullRequest.number}-${index}`,
       label: `#${pullRequest.number} ${pullRequest.title || ""}`.trim(),
       url: pullRequest.url,
-      mergedLabel: this.t("devOrgMergedOn", {
-        date: this._formatDate(pullRequest.mergedAt),
-      }),
-      sourceBranch: pullRequest.sourceBranch,
+      mergedDate: this._formatDate(pullRequest.mergedAt),
       vehicle: pullRequest.vehicle === true,
       hasCarried:
         pullRequest.vehicle === true &&
@@ -272,6 +369,10 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
 
   get showCutOff() {
     return this.devOrg?.behind?.cutOff === true;
+  }
+
+  get showCutOffAlone() {
+    return this.showCutOff && !this.hasMissingPullRequests;
   }
 
   get computedAtLabel() {
@@ -331,11 +432,70 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
     return branches.map((branch) => ({ label: branch, value: branch }));
   }
 
+  // ---- Form that registers an org ----
+
+  get orgOptions() {
+    return (this.registration?.orgs || []).map((org) => ({
+      label: org.alias ? `${org.alias} (${org.username})` : org.username,
+      value: org.username,
+    }));
+  }
+
+  get orgChoiceDisabled() {
+    return this.changing || this.orgOptions.length === 0;
+  }
+
+  get orgPlaceholder() {
+    return this.registration?.orgs || this.registration?.error
+      ? ""
+      : this.i18n.devOrgRegisterOrgsLoading;
+  }
+
+  // Why there is nothing to choose
+  get orgsNote() {
+    if (this.registration?.error) {
+      return this.registration.error;
+    }
+    return this.registration?.orgs?.length === 0
+      ? this.i18n.devOrgRegisterNoOrg
+      : null;
+  }
+
+  get ownerHelp() {
+    return this.isRegistering
+      ? this.i18n.devOrgRegisterOwnerHelp
+      : this.i18n.devOrgOwnerHelp;
+  }
+
+  // The default org of the branch is shared by the team: name the one that would lose its place
+  get defaultHint() {
+    if (this._openedForm?.isDefault) {
+      return this.i18n.devOrgDefaultHint;
+    }
+    const current =
+      this.registration?.defaultOrgNames?.[this.editTargetBranch] || "";
+    return current
+      ? `${this.i18n.devOrgDefaultHint} ${this.t("devOrgDefaultReplaces", {
+          name: current,
+          branch: this.editTargetBranch,
+        })}`
+      : this.i18n.devOrgDefaultHelp;
+  }
+
   get saveDisabled() {
-    return !this.editTargetBranch || this.changing;
+    return (
+      !this.editTargetBranch ||
+      this.changing ||
+      (this.isRegistering && !this.editUsername)
+    );
   }
 
   get saveLabel() {
+    if (this.isRegistering) {
+      return this.changing
+        ? this.i18n.devOrgRegistering
+        : this.i18n.devOrgRegisterButton;
+    }
     return this.changing ? this.i18n.devOrgSaving : this.i18n.save;
   }
 
@@ -383,28 +543,16 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
     this.dispatchEvent(new CustomEvent("connectorg"));
   }
 
+  handleShowAllMissing() {
+    this.showsAllMissing = true;
+  }
+
   handleEdit() {
-    const devOrg = this.devOrg || {};
-    this.editTargetBranch = (this.majorBranches || []).includes(
-      devOrg.targetBranch,
-    )
-      ? devOrg.targetBranch
-      : "";
-    this.editOwner = this._formatPerson(devOrg.owner);
-    this.editUsers = (devOrg.users || [])
-      .map((person) => this._formatPerson(person))
-      .join(", ");
-    this.editTags = [...this.tags];
-    this.editTagsText = this.tags.join(", ");
-    this.editIsDefault = this.isDefault;
-    // What the form opened with: the list can be read again meanwhile
-    this._openedForm = {
-      targetBranch: this.targetBranch,
-      tags: [...this.tags],
-      isDefault: this.isDefault,
-    };
-    this.changeAsked = false;
-    this.mode = "edit";
+    this._openForm(this.devOrg || {});
+  }
+
+  handleOrgChange(event) {
+    this.editUsername = event.detail.value;
   }
 
   handleTargetBranchChange(event) {
@@ -423,8 +571,11 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
     this.editUsers = event.detail.value;
   }
 
-  handleTagsChange(event) {
-    this.editTags = event.detail.value;
+  handleTagClick(event) {
+    const tag = event.currentTarget.dataset.tag;
+    this.editTags = this.editTags.includes(tag)
+      ? this.editTags.filter((picked) => picked !== tag)
+      : [...this.editTags, tag];
   }
 
   handleTagsTextChange(event) {
@@ -436,18 +587,24 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
   }
 
   handleCancel() {
+    if (this.isRegistering) {
+      this.handleClose();
+      return;
+    }
     this.mode = "view";
   }
 
   handleSave() {
-    if (!this.editTargetBranch || !this.devOrg || this.changing) {
+    if (this.saveDisabled || (!this.devOrg && !this.isRegistering)) {
       return;
     }
     this.changeAsked = true;
     this.dispatchEvent(
-      new CustomEvent("save", {
+      new CustomEvent(this.isRegistering ? "register" : "save", {
         detail: {
-          orgId: this.devOrg.orgId,
+          ...(this.isRegistering
+            ? { username: this.editUsername }
+            : { orgId: this.devOrg.orgId }),
           targetBranch: this.editTargetBranch,
           owner: this.editOwner || "",
           users: this.editUsers || "",
@@ -482,9 +639,41 @@ export default class DevOrgDetails extends SharedMixin(LightningElement) {
 
   // ---- Private ----
 
-  // The name of a person when it says more than the email, else nothing
-  _nameTooltip(person) {
-    return person?.name && person.name !== person.email ? person.name : "";
+  // The form, on an org to edit or on nothing but a target branch to register one
+  _openForm(devOrg) {
+    this.editTargetBranch = (this.majorBranches || []).includes(
+      devOrg.targetBranch,
+    )
+      ? devOrg.targetBranch
+      : "";
+    this.editOwner = this._formatPerson(devOrg.owner);
+    this.editUsers = (devOrg.users || [])
+      .map((person) => this._formatPerson(person))
+      .join(", ");
+    this.editTags = [...this.tags];
+    this.editTagsText = this.tags.join(", ");
+    this.editIsDefault = this.isDefault;
+    // What the form opened with: the list can be read again meanwhile
+    this._openedForm = {
+      targetBranch: this.targetBranch,
+      tags: [...this.tags],
+      isDefault: this.isDefault,
+    };
+    this.changeAsked = false;
+    this.mode = "edit";
+  }
+
+  // The picture of a person is found by name, like in the lists of Pull Requests
+  _person(person) {
+    const name = person.name && person.name !== person.email ? person.name : "";
+    return {
+      key: person.email,
+      name,
+      email: person.email,
+      emailClass: name ? "dev-org-person-email muted" : "dev-org-person-email",
+      initials: name ? getInitials(name) : getUsernameInitials(person.email),
+      avatarClass: getUserAvatarClass(name || person.email),
+    };
   }
 
   // The list shown can be older than the registry: what was not changed here is not sent, not to

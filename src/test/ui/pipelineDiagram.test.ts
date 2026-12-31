@@ -87,7 +87,25 @@ function buildPipelineData(loaded: any): any {
     buildDevOrg("devAlpha", {
       isDefault: true,
       tags: ["agentforce", "demo"],
-      behind: { count: 3, cutOff: false } as any,
+      users: [{ name: "Tom Lee", email: "tom.lee@mycompany.com" }],
+      lastBackpromote: {
+        date: "2026-11-20T10:00:00Z",
+        parentBranch: "integration",
+      } as any,
+      behind: {
+        count: 10,
+        cutOff: false,
+        computedAt: "2026-12-10T10:00:00Z",
+        pullRequests: Array.from({ length: 10 }, (_, index) => ({
+          number: 60 - index,
+          title: `Story ${60 - index}`,
+          url: `https://git.example.com/pull/${60 - index}`,
+          mergedAt: `2026-12-${String(10 - index).padStart(2, "0")}T10:00:00Z`,
+          ...(index === 0
+            ? { vehicle: true, carried: [{ number: 12, title: "Carried" }] }
+            : {}),
+        })),
+      } as any,
     }),
     buildDevOrg("devBeta"),
     buildDevOrg("devHotfix", { targetBranch: "preprod" }),
@@ -137,6 +155,27 @@ function buildPipelineData(loaded: any): any {
     releaseVersioningDeclared: true,
     devOrgGroups: builder.getDevOrgGroups(),
     warnings: [],
+  };
+}
+
+/**
+ * The dev orgs and the versions of the real pipeline may still be on their way (slow runners):
+ * they would replace the made-up one. They are held here, since the page of the panel reads a
+ * message before any listener a test adds to it.
+ */
+function holdRealPipeline(panel: any): void {
+  const isReal = (data: any) => data?.pipelineData && !data.pipelineData.madeUp;
+  const sendData = panel.sendInitializationData.bind(panel);
+  panel.sendInitializationData = (data: any) => {
+    if (!isReal(data)) {
+      sendData(data);
+    }
+  };
+  const sendMessage = panel.sendMessage.bind(panel);
+  panel.sendMessage = (message: any) => {
+    if (!isReal(message?.data)) {
+      sendMessage(message);
+    }
   };
 }
 
@@ -259,6 +298,9 @@ suite("DevOps Pipeline diagram UI tests", function () {
           toolbars: deepAll(panelDocument, ".pipeline-diagram-toolbar").length,
           spinners: text("lightning-spinner").length,
           errors: text(".slds-text-color_error"),
+          text: panelDocument.body.innerText.slice(0, 900),
+          pages: deepAll(panelDocument, "s-pipeline").length,
+          failures: page.failures,
           received: page.receivedMessages,
           sent: page.keptMessages.map((message) => message.type),
         };`),
@@ -290,6 +332,7 @@ suite("DevOps Pipeline diagram UI tests", function () {
     const { panel, data } = await waitForLoadedPipeline(panelManager);
     pipelinePanel = panel;
     loadedData = data;
+    holdRealPipeline(panel);
     // Nothing leaves the page from now on, automatic refreshes included. The workspace of the tests
     // has no major branch, so there is no diagram yet.
     await waitFor(
@@ -302,15 +345,15 @@ suite("DevOps Pipeline diagram UI tests", function () {
           page.keptMessages = [];
           page.askedPeople = [];
           page.receivedMessages = [];
-          // The dev orgs and the versions of the real pipeline may still be on their way (slow
-          // runners): they would replace the made-up one
+          page.failures = [];
+          page.addEventListener("error", (event) =>
+            page.failures.push(event.message + " " + (event.error?.stack || "").slice(0, 1500)), true);
+          page.addEventListener("unhandledrejection", (event) =>
+            page.failures.push(String(event.reason?.stack || event.reason).slice(0, 1500)));
           page.addEventListener("message", (event) => {
             const pipelineData = event.data?.data?.pipelineData;
             page.receivedMessages.push(
-              event.data?.type + (pipelineData ? (pipelineData.madeUp ? " made-up" : " held back") : ""));
-            if (pipelineData && !pipelineData.madeUp) {
-              event.stopImmediatePropagation();
-            }
+              event.data?.type + (pipelineData ? (pipelineData.madeUp ? " made-up" : " real") : ""));
           }, true);
           // A window hidden behind others (Windows runners) draws no frame
           page.requestAnimationFrame = (callback) => page.setTimeout(callback, 16);
@@ -487,13 +530,139 @@ suite("DevOps Pipeline diagram UI tests", function () {
       orgId: "org-devAlpha",
       parentBranch: "integration",
     });
-    await clickAction("addDevOrg", "uat_run");
-    assert.strictEqual(
-      (await keptMessage("runCommand")).data.command,
-      "sf hardis:project:dev-org:register --target-branch uat_run",
-    );
     await clickAction("devOrg", "devBeta");
     assert.match(await windowText(), /devBeta/);
+    await closeWindow();
+  });
+
+  test("the window of an org starts with what it misses, oldest first, then who and when", async function () {
+    await clickAction("devOrg", "devAlpha");
+    await windowText();
+    const { data } = await keptMessage("getDevOrgConnection");
+    pipelinePanel.sendMessage({
+      type: "devOrgConnection",
+      data: {
+        ...data,
+        connected: true,
+        username: "me@mycompany.com.alpha",
+      },
+    });
+    const readWindow = () =>
+      inPipeline(`
+        const [modal] = deepAll(panelDocument, ".slds-modal__container");
+        const one = (selector) => deepAll(modal, selector)[0];
+        const box = (selector) => {
+          const rect = one(selector).getBoundingClientRect();
+          return { top: rect.top, bottom: rect.bottom };
+        };
+        const content = one(".dev-org-content");
+        return {
+          callout: one(".dev-org-callout-title").textContent.trim(),
+          road: deepAll(modal, ".dev-org-road > li").map((step) => step.textContent.trim()),
+          people: deepAll(modal, ".dev-org-person").map((person) => person.textContent.trim()),
+          disabled: deepAll(modal, ".dev-org-callout lightning-button").map((button) => button.disabled),
+          order: [box(".dev-org-callout"), box(".dev-org-road"), box(".dev-org-facts")],
+          columns: new Set([...one(".dev-org-facts").children].map((column) =>
+            Math.round(column.getBoundingClientRect().left))).size,
+          overflow: content.scrollWidth - content.clientWidth,
+        };`);
+    const shown = await waitFor(
+      async () => {
+        const read = await readWindow();
+        return read?.disabled[0] === false ? read : null;
+      },
+      10000,
+      "the backpromote of the connected org to be available",
+    );
+    assert.match(shown.callout, /10/);
+    // The start, the link to the older ones, then the 8 newest
+    assert.strictEqual(shown.road.length, 10);
+    assert.match(shown.road[0], /integration/);
+    assert.match(shown.road[1], /2/);
+    assert.match(shown.road[2], /#53 Story 53/);
+    assert.match(shown.road[9], /#60 Story 60[\s\S]*#12 Carried/);
+    assert.deepStrictEqual(
+      shown.people.map((person: string) => person.split("@")[0]),
+      ["Jane Doejane.doe", "Tom Leetom.lee"],
+    );
+    for (const index of [1, 2]) {
+      assert.ok(shown.order[index].top >= shown.order[index - 1].bottom);
+    }
+    assert.ok(shown.columns >= 2, "the facts are side by side");
+    assert.ok(shown.overflow <= 1, "nothing is wider than the window");
+
+    await inPipeline(
+      `deepAll(panelDocument, ".dev-org-road .more button")[0].click(); return true;`,
+    );
+    await waitFor(
+      async () => (await readWindow())?.road.length === 11 || null,
+      10000,
+      "the older Pull Requests",
+    );
+    await closeWindow();
+  });
+
+  test("the + of a list opens the form that registers an org, with its tags and the default org", async function () {
+    await clickAction("addDevOrg", "integration");
+    const { data } = await keptMessage("listOrgsToRegister");
+    assert.match(await windowText(), /devAlpha/);
+    pipelinePanel.sendMessage({
+      type: "orgsToRegister",
+      data: {
+        requestId: data.requestId,
+        orgs: [{ username: "me@mycompany.com.gamma", alias: "devGamma" }],
+      },
+    });
+    const inForm = (script: string) =>
+      inPipeline(`
+        const [form] = deepAll(panelDocument, ".dev-org-form");
+        const [footer] = deepAll(panelDocument, ".dev-org-footer");
+        if (!form) { return null; }
+        const register = [...footer.querySelectorAll("lightning-button")].pop();
+        ${script}`);
+    await waitFor(
+      () =>
+        inForm(
+          `return deepAll(form, "lightning-combobox")[0].options?.length === 1 || null;`,
+        ),
+      10000,
+      "the orgs to choose from",
+    );
+    assert.strictEqual(await inForm(`return register.disabled;`), true);
+    // The form has the color of the lists, over the one of every other window
+    const colors = await inPipeline(`
+      const color = (selector) =>
+        page.getComputedStyle(deepAll(panelDocument, selector)[0]).backgroundColor;
+      return [color(".dev-org-header"), color(".dev-org-content")];`);
+    assert.notStrictEqual(colors[0], colors[1]);
+    await inForm(`
+      const change = (element, detail) =>
+        element.dispatchEvent(new page.CustomEvent("change", { detail }));
+      change(deepAll(form, "lightning-combobox")[0], { value: "me@mycompany.com.gamma" });
+      const toggle = deepAll(form, "lightning-input").find((input) => input.type === "toggle");
+      toggle.checked = true;
+      change(toggle, { checked: true });
+      return true;`);
+    await waitFor(
+      () => inForm(`return register.disabled === false || null;`),
+      10000,
+      "the org to be chosen",
+    );
+    await inForm(`register.click(); return true;`);
+    const sent = (await keptMessage("registerDevOrg")).data;
+    assert.strictEqual(sent.username, "me@mycompany.com.gamma");
+    assert.strictEqual(sent.targetBranch, "integration");
+    assert.strictEqual(sent.isDefault, true);
+    // A refusal stays in the window, with what was typed
+    pipelinePanel.sendMessage({
+      type: "devOrgChanged",
+      data: { requestId: sent.requestId, error: "The org was refused" },
+    });
+    await waitFor(
+      async () => /The org was refused/.test(await windowText()) || null,
+      10000,
+      "the reason of the refusal",
+    );
     await closeWindow();
   });
 

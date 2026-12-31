@@ -1145,6 +1145,7 @@
     <template if:true={showDevOrgModal}>
         <s-dev-org-details
             dev-org={selectedDevOrg}
+            registration={devOrgRegistration}
             major-branches={devOrgMajorBranches}
             connected-username={devOrgConnectionUsername}
             connection-checked={devOrgConnectionChecked}
@@ -1159,6 +1160,7 @@
             onopenorg={handleDevOrgOpen}
             onconnectorg={handleDevOrgConnect}
             onsave={handleDevOrgSave}
+            onregister={handleDevOrgSave}
             onremove={handleDevOrgRemove}
         ></s-dev-org-details>
     </template>

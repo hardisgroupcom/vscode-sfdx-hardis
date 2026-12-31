@@ -9,7 +9,7 @@
     >
       <div class="slds-modal__container">
         <div class="modal-accent-strip"></div>
-        <header class="slds-modal__header">
+        <header class={headerClass}>
           <button
             class="slds-button slds-button_icon slds-modal__close"
             title={i18n.close}
@@ -18,24 +18,39 @@
             <lightning-icon icon-name="utility:close" size="small" alternative-text={i18n.close}></lightning-icon>
             <span class="slds-assistive-text">{i18n.close}</span>
           </button>
-          <!-- Three columns: the title stays centered, Open or Connect on its right never covers it -->
-          <div class="dev-org-title-row">
-            <span></span>
-            <h2 id="dev-org-details-heading" class="slds-modal__title slds-hyphenate">{title}</h2>
+          <div class="dev-org-head">
+            <span class={cloudTileClass}><span class={cloudClass}></span></span>
+            <div class="dev-org-head-text">
+              <h2 id="dev-org-details-heading" class="slds-modal__title slds-hyphenate">{title}<template if:true={isDefault}><span class="dev-org-star" title={defaultTitle}>★</span></template></h2>
+              <template if:true={subtitle}>
+                <p class="dev-org-subtitle">{subtitle}</p>
+              </template>
+              <template if:true={devOrg}>
+                <div class="hardis-chip-row dev-org-badges">
+                  <template if:true={isMine}>
+                    <span class="hardis-pill hardis-status-success">{i18n.devOrgMineBadge}</span>
+                  </template>
+                  <template if:true={isDefault}>
+                    <span class="hardis-pill hardis-status-info" title={defaultTitle}>{i18n.devOrgDefaultBadge}</span>
+                  </template>
+                  <template if:true={isStale}>
+                    <span class="hardis-pill hardis-status-pending">{staleBadgeLabel}</span>
+                  </template>
+                  <template for:each={tags} for:item="tag">
+                    <span key={tag} class="hardis-pill dev-org-tag">{tag}</span>
+                  </template>
+                </div>
+              </template>
+            </div>
             <!-- Open or Connect, once VS Code checked the login to the org -->
             <template if:true={isViewMode}>
               <div class="dev-org-header-action">
                 <template if:true={isCheckingConnection}>
-                  <lightning-button
-                    variant="neutral"
-                    label={i18n.devOrgConnectionChecking}
-                    disabled
-                  ></lightning-button>
+                  <lightning-button variant="neutral" label={i18n.devOrgConnectionChecking} disabled></lightning-button>
                 </template>
                 <template if:true={showOpenButton}>
                   <lightning-button
                     variant="neutral"
-                    class="hardis-btn-tinted-blue"
                     label={i18n.devOrgOpen}
                     title={openTitle}
                     icon-name="utility:new_window"
@@ -45,6 +60,7 @@
                 <template if:true={showConnectButton}>
                   <lightning-button
                     variant="neutral"
+                    class="hardis-btn-tinted-blue"
                     label={i18n.devOrgConnect}
                     title={i18n.devOrgConnectTitle}
                     icon-name="utility:link"
@@ -54,120 +70,64 @@
               </div>
             </template>
           </div>
-          <p class="dev-org-subtitle">{subtitle}</p>
-          <div class="hardis-chip-row dev-org-badges">
-            <span class="hardis-pill hardis-status-info">{typeLabel}</span>
-            <template if:true={isDefault}>
-              <span class="hardis-pill hardis-status-info" title={defaultTitle}>★ {i18n.devOrgDefaultBadge}</span>
-            </template>
-            <template if:true={isMine}>
-              <span class="hardis-pill hardis-status-success"><span class="hardis-pill-dot"></span>{i18n.devOrgMineBadge}</span>
-            </template>
-            <template if:true={isStale}>
-              <span class="hardis-pill hardis-status-pending"><span class="hardis-pill-dot"></span>{staleBadgeLabel}</span>
-            </template>
-          </div>
         </header>
 
-        <div class="slds-modal__content slds-p-around_medium">
-          <!-- Details and missing Pull Requests -->
+        <div class="slds-modal__content dev-org-content">
+          <!-- What the org misses, with the button that brings it, then who and when -->
           <template if:true={isViewMode}>
-            <div class="hardis-prop-grid">
-              <div class="hardis-prop">
-                <div class="hardis-prop-key">{i18n.devOrgTargetBranch}</div>
-                <div class="hardis-prop-value"><span class="hardis-branch-chip">{targetBranch}</span></div>
-              </div>
-              <div class="hardis-prop">
-                <div class="hardis-prop-key">{i18n.devOrgOwner}</div>
-                <div class="hardis-prop-value"><span title={ownerName}>{ownerLabel}</span></div>
-              </div>
-              <div class="hardis-prop">
-                <div class="hardis-prop-key">{i18n.devOrgUsers}</div>
-                <div class="hardis-prop-value">
-                  <template if:true={hasUsers}>
-                    <template for:each={users} for:item="user">
-                      <div key={user.key} title={user.name}>{user.label}</div>
-                    </template>
-                  </template>
-                  <template if:false={hasUsers}>
-                    <span class="muted">{i18n.devOrgNotSet}</span>
-                  </template>
+            <div class="dev-org-main">
+              <div class={calloutClass}>
+                <div class="dev-org-callout-text">
+                  <div class="dev-org-callout-title">{calloutTitle}</div>
+                  <div>{calloutText}</div>
                 </div>
+                <template if:true={behindNotComputed}>
+                  <lightning-button
+                    variant="neutral"
+                    label={refreshLabel}
+                    title={i18n.devOrgRefreshTitle}
+                    icon-name="utility:refresh"
+                    disabled={refreshing}
+                    onclick={handleRefresh}
+                  ></lightning-button>
+                </template>
+                <!-- The tooltip sits on a wrapper: a disabled button shows none of its own -->
+                <span title={backpromoteTitle}>
+                  <lightning-button
+                    variant="neutral"
+                    class={backpromoteClass}
+                    label={i18n.devOrgBackpromote}
+                    icon-name="utility:download"
+                    disabled={backpromoteDisabled}
+                    onclick={handleBackpromote}
+                  ></lightning-button>
+                </span>
               </div>
-              <template if:true={supportsTags}>
-                <div class="hardis-prop">
-                  <div class="hardis-prop-key">{i18n.devOrgTags}</div>
-                  <div class="hardis-prop-value hardis-chip-row">
-                    <template if:true={hasTags}>
-                      <template for:each={tags} for:item="tag">
-                        <span key={tag} class="hardis-pill hardis-status-unknown">{tag}</span>
-                      </template>
-                    </template>
-                    <template if:false={hasTags}>
-                      <span class="muted">{i18n.devOrgNotSet}</span>
-                    </template>
-                  </div>
-                </div>
+              <template if:false={behindNotComputed}>
+                <p class="dev-org-listed">
+                  {computedAtLabel}
+                  <button type="button" class="hardis-textlink" title={i18n.devOrgRefreshTitle} disabled={refreshing} onclick={handleRefresh}>{refreshLabel}</button>
+                </p>
               </template>
-              <div class="hardis-prop">
-                <div class="hardis-prop-key">{i18n.devOrgInstanceUrl}</div>
-                <div class="hardis-prop-value">
-                  <template if:true={hasInstanceUrl}>
-                    <a href="#" class="hardis-textlink dev-org-link" data-url={instanceUrl} title={instanceUrl} onclick={handleOpenUrl}>{instanceUrl}</a>
-                  </template>
-                  <template if:false={hasInstanceUrl}>
-                    <span class="muted">{i18n.devOrgNotSet}</span>
-                  </template>
-                </div>
-              </div>
-              <div class="hardis-prop">
-                <div class="hardis-prop-key">{i18n.devOrgRegisteredAt}</div>
-                <div class="hardis-prop-value">{registeredAtLabel}</div>
-              </div>
-              <div class="hardis-prop">
-                <div class="hardis-prop-key">{i18n.devOrgLastActivity}</div>
-                <div class="hardis-prop-value">{lastActivityLabel}</div>
-              </div>
-              <div class="hardis-prop">
-                <div class="hardis-prop-key">{i18n.devOrgLastBackpromote}</div>
-                <div class="hardis-prop-value">{lastBackpromoteLabel}</div>
-              </div>
-              <template if:true={hasExpiration}>
-                <div class="hardis-prop">
-                  <div class="hardis-prop-key">{i18n.devOrgExpiration}</div>
-                  <div class="hardis-prop-value">{expirationLabel}</div>
-                </div>
-              </template>
-              <template if:true={hasFeatureBranches}>
-                <div class="hardis-prop dev-org-prop-wide">
-                  <div class="hardis-prop-key">{i18n.devOrgFeatureBranches}</div>
-                  <div class="hardis-prop-value hardis-chip-row">
-                    <template for:each={featureBranches} for:item="branch">
-                      <span key={branch.key} class="hardis-branch-chip" title={branch.title}>{branch.name}</span>
-                    </template>
-                  </div>
-                </div>
-              </template>
-            </div>
 
-            <div class="hardis-group-label dev-org-section">
-              {i18n.devOrgMissingPullRequests}
+              <!-- From the last backpromote to today, oldest first -->
               <template if:true={hasMissingPullRequests}>
-                <span class="hardis-count-chip">{missingCountLabel}</span>
-              </template>
-            </div>
-            <template if:true={behindNotComputed}>
-              <div class="hardis-note">{i18n.devOrgBehindNotComputed}</div>
-            </template>
-            <template if:false={behindNotComputed}>
-              <p class="hardis-group-desc">{missingDescription} {computedAtLabel}</p>
-              <template if:true={isUpToDate}>
-                <div class="hardis-note success">{upToDateLabel}</div>
-              </template>
-              <template if:true={hasMissingPullRequests}>
-                <ul class="dev-org-pr-list">
-                  <template for:each={missingPullRequests} for:item="pullRequest">
-                    <li key={pullRequest.key} class="dev-org-pr">
+                <ol class="dev-org-road">
+                  <li class="start">
+                    <div class="dev-org-road-date">{roadStartDate}</div>
+                    <div>{roadStartLabel}</div>
+                  </li>
+                  <template if:true={showCutOff}>
+                    <li class="more">{i18n.devOrgBehindCutOff}</li>
+                  </template>
+                  <template if:true={hiddenMissingCount}>
+                    <li class="more">
+                      <button type="button" class="hardis-textlink" onclick={handleShowAllMissing}>{hiddenMissingLabel}</button>
+                    </li>
+                  </template>
+                  <template for:each={roadPullRequests} for:item="pullRequest">
+                    <li key={pullRequest.key}>
+                      <div class="dev-org-road-date">{pullRequest.mergedDate}</div>
                       <div class="dev-org-pr-head">
                         <template if:true={pullRequest.url}>
                           <a href="#" class="hardis-textlink dev-org-link" data-url={pullRequest.url} title={pullRequest.label} onclick={handleOpenUrl}>{pullRequest.label}</a>
@@ -177,12 +137,6 @@
                         </template>
                         <template if:true={pullRequest.vehicle}>
                           <span class="hardis-pill hardis-status-unknown">{i18n.devOrgVehicleBadge}</span>
-                        </template>
-                      </div>
-                      <div class="dev-org-pr-meta muted">
-                        {pullRequest.mergedLabel}
-                        <template if:true={pullRequest.sourceBranch}>
-                          <span class="hardis-branch-chip">{pullRequest.sourceBranch}</span>
                         </template>
                       </div>
                       <template if:true={pullRequest.hasCarried}>
@@ -204,18 +158,79 @@
                       </template>
                     </li>
                   </template>
-                </ul>
+                </ol>
               </template>
-              <template if:true={showCutOff}>
-                <div class="hardis-note warning slds-m-top_small">{i18n.devOrgBehindCutOff}</div>
+              <template if:true={showCutOffAlone}>
+                <div class="hardis-note warning">{i18n.devOrgBehindCutOff}</div>
               </template>
-            </template>
+            </div>
+
+            <div class="dev-org-facts">
+              <div>
+                <template for:each={peopleGroups} for:item="group">
+                  <div key={group.key} class="dev-org-fact">
+                    <h3 class="dev-org-fact-title">{group.title}</h3>
+                    <template for:each={group.people} for:item="person">
+                      <div key={person.key} class="dev-org-person">
+                        <span class={person.avatarClass} data-initials={person.initials} aria-hidden="true"></span>
+                        <span class="dev-org-person-text">
+                          <template if:true={person.name}><span class="dev-org-person-name">{person.name}</span></template>
+                          <span class={person.emailClass}>{person.email}</span>
+                        </span>
+                      </div>
+                    </template>
+                    <template if:true={group.isEmpty}><span class="muted">{i18n.devOrgNotSet}</span></template>
+                  </div>
+                </template>
+              </div>
+              <div class="dev-org-fact">
+                <h3 class="dev-org-fact-title">{i18n.devOrgActivity}</h3>
+                <dl class="dev-org-dates">
+                  <template for:each={dates} for:item="date">
+                    <div key={date.key}><dt>{date.label}</dt><dd>{date.value}</dd></div>
+                  </template>
+                </dl>
+              </div>
+              <div>
+                <template if:true={hasFeatureBranches}>
+                  <div class="dev-org-fact">
+                    <h3 class="dev-org-fact-title">{i18n.devOrgFeatureBranches}</h3>
+                    <template for:each={featureBranches} for:item="branch">
+                      <span key={branch.key} class="hardis-branch-chip" title={branch.title}>{branch.name}</span>
+                    </template>
+                  </div>
+                </template>
+                <template if:true={hasInstanceUrl}>
+                  <div class="dev-org-fact">
+                    <h3 class="dev-org-fact-title">{i18n.devOrgInstanceUrl}</h3>
+                    <a href="#" class="hardis-textlink dev-org-link" data-url={instanceUrl} title={instanceUrl} onclick={handleOpenUrl}>{instanceUrlLabel}</a>
+                  </div>
+                </template>
+              </div>
+            </div>
           </template>
 
           <!-- Edit form: written by sfdx-hardis in the background, the window stays open meanwhile -->
           <template if:true={isEditMode}>
-            <div class="slds-grid slds-wrap slds-gutters">
-              <div class="slds-col slds-size_1-of-1 slds-m-bottom_small">
+            <div class="dev-org-form">
+              <template if:true={isRegistering}>
+                <div class="wide">
+                  <lightning-combobox
+                    label={i18n.devOrgRegisterOrg}
+                    value={editUsername}
+                    placeholder={orgPlaceholder}
+                    options={orgOptions}
+                    field-level-help={i18n.devOrgRegisterOrgHelp}
+                    disabled={orgChoiceDisabled}
+                    onchange={handleOrgChange}
+                    required
+                  ></lightning-combobox>
+                  <template if:true={orgsNote}>
+                    <p class="dev-org-hint" role="status">{orgsNote}</p>
+                  </template>
+                </div>
+              </template>
+              <div>
                 <lightning-combobox
                   label={i18n.devOrgTargetBranch}
                   value={editTargetBranch}
@@ -225,17 +240,17 @@
                   required
                 ></lightning-combobox>
               </div>
-              <div class="slds-col slds-size_1-of-1 slds-m-bottom_small">
+              <div>
                 <lightning-input
                   label={i18n.devOrgOwner}
                   value={editOwner}
                   placeholder="Jane Doe <jane.doe@example.com>"
-                  field-level-help={i18n.devOrgOwnerHelp}
+                  field-level-help={ownerHelp}
                   disabled={changing}
                   onchange={handleOwnerChange}
                 ></lightning-input>
               </div>
-              <div class="slds-col slds-size_1-of-1 slds-m-bottom_small">
+              <div class="wide">
                 <lightning-textarea
                   label={i18n.devOrgUsers}
                   value={editUsers}
@@ -246,16 +261,15 @@
                 ></lightning-textarea>
               </div>
               <template if:true={supportsTags}>
-                <div class="slds-col slds-size_1-of-1 slds-m-bottom_small">
+                <div class="wide">
                   <!-- The tags of the project to pick from, or free text when it defines none -->
                   <template if:true={hasTagOptions}>
-                    <lightning-checkbox-group
-                      label={i18n.devOrgTags}
-                      options={tagOptions}
-                      value={editTags}
-                      disabled={changing}
-                      onchange={handleTagsChange}
-                    ></lightning-checkbox-group>
+                    <div class="slds-form-element__label" id="dev-org-tags-label">{i18n.devOrgTags}</div>
+                    <div class="dev-org-tag-choices" role="group" aria-labelledby="dev-org-tags-label">
+                      <template for:each={tagOptions} for:item="tag">
+                        <button key={tag.value} type="button" class={tag.className} data-tag={tag.value} aria-pressed={tag.pressed} disabled={changing} onclick={handleTagClick}>{tag.label}</button>
+                      </template>
+                    </div>
                   </template>
                   <template if:false={hasTagOptions}>
                     <lightning-input
@@ -268,15 +282,17 @@
                     ></lightning-input>
                   </template>
                 </div>
-                <div class="slds-col slds-size_1-of-1 slds-m-bottom_small">
+                <div class="wide">
                   <lightning-input
-                    type="checkbox"
+                    type="toggle"
                     label={i18n.devOrgDefaultField}
+                    message-toggle-active=""
+                    message-toggle-inactive=""
                     checked={editIsDefault}
-                    field-level-help={i18n.devOrgDefaultHelp}
                     disabled={changing}
                     onchange={handleDefaultChange}
                   ></lightning-input>
+                  <p class="dev-org-hint">{defaultHint}</p>
                 </div>
               </template>
             </div>
@@ -284,7 +300,7 @@
 
           <!-- Removal from the list, confirmed first -->
           <template if:true={isConfirmRemoveMode}>
-            <div class="hardis-note warning">{removeConfirmLabel}</div>
+            <div class="dev-org-main"><div class="hardis-note warning">{removeConfirmLabel}</div></div>
           </template>
         </div>
 
@@ -292,38 +308,18 @@
           <template if:true={isViewMode}>
             <div class="dev-org-footer-actions">
               <lightning-button
-                variant="neutral"
-                class="hardis-btn-tinted-red"
-                label={i18n.devOrgRemove}
-                icon-name="utility:delete"
+                variant="base"
+                class="dev-org-remove"
+                label={i18n.devOrgRemoveConfirmButton}
                 onclick={handleRemove}
               ></lightning-button>
-              <lightning-button
-                variant="neutral"
-                label={i18n.edit}
-                icon-name="utility:edit"
-                onclick={handleEdit}
-              ></lightning-button>
-              <lightning-button
-                variant="neutral"
-                label={refreshLabel}
-                title={i18n.devOrgRefreshTitle}
-                icon-name="utility:refresh"
-                disabled={refreshing}
-                onclick={handleRefresh}
-              ></lightning-button>
-              <!-- The tooltip sits on a wrapper: a disabled button shows none of its own -->
-              <span title={backpromoteTitle}>
-                <lightning-button
-                  variant="neutral"
-                  class="hardis-btn-tinted-blue"
-                  label={i18n.devOrgBackpromote}
-                  icon-name="utility:download"
-                  disabled={backpromoteDisabled}
-                  onclick={handleBackpromote}
-                ></lightning-button>
-              </span>
             </div>
+            <lightning-button
+              variant="neutral"
+              label={i18n.edit}
+              icon-name="utility:edit"
+              onclick={handleEdit}
+            ></lightning-button>
             <lightning-button variant="neutral" label={i18n.close} onclick={handleClose}></lightning-button>
           </template>
           <template if:true={isEditMode}>

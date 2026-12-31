@@ -1086,6 +1086,20 @@ lightning-helptext::part(icon) {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
+/* The window of a development org has the color of its cloud. Here and not in the component, whose
+   own CSS cannot win over the header rule above */
+.slds-scope[data-theme] .dev-org-header.slds-modal__header {
+  background: light-dark(
+    var(--slds-g-color-palette-blue-95),
+    var(--slds-g-color-palette-blue-90)
+  );
+}
+.slds-scope[data-theme] .dev-org-header.scratch.slds-modal__header {
+  background: light-dark(
+    var(--slds-g-color-palette-teal-95),
+    var(--slds-g-color-palette-teal-90)
+  );
+}
 /* Modal title composed of several parts (text + chip + count badge) */
 .slds-scope[data-theme] .modal-title-parts,
 .slds-scope .modal-title-parts {

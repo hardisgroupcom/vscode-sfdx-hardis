@@ -2897,6 +2897,19 @@ suite("Documentation screenshots", function () {
       if (editing) {
         await sleep(1200);
         await captureStable("dev-orgs-edit");
+        // The same form registers an org, from the + of a list
+        await inWebview(`
+          deepAll(panelDocument, ".slds-modal__close")[0].click();
+          return true;
+        `);
+        await sleep(800);
+        await inWebview(`
+          deepAll(panelDocument, '[data-list-action="addDevOrg"]').pop().dispatchEvent(
+            new MouseEvent("click", { bubbles: true }));
+          return true;
+        `);
+        await sleep(4000);
+        await captureStable("dev-orgs-register");
       } else {
         console.log("      [shot] dev-orgs-edit: Edit button not found");
       }

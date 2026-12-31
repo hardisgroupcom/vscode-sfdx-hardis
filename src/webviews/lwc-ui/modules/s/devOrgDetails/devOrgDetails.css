@@ -1,45 +1,273 @@
 /* Details window of a development org: layout only, colors come from the global kits */
 
-/* Open or Connect on the right of the title. The two side columns share what the title leaves:
-   equal while there is room (the title stays centered), the button keeps its width when there is
-   not (the title moves left, never under it) */
-.dev-org-title-row {
-  display: grid;
-  grid-template-columns: 1fr minmax(0, auto) 1fr;
-  align-items: center;
-  gap: 0.75rem;
+/* Header: the cloud of the org and its color in the diagram */
+.dev-org-header {
+  text-align: left;
 }
 
-.dev-org-header-action {
-  justify-self: end;
-  white-space: nowrap;
+.dev-org-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.dev-org-cloud {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--slds-g-color-palette-blue-40);
+  color: var(--slds-g-color-neutral-base-100);
+}
+
+.dev-org-cloud.scratch {
+  background: var(--slds-g-color-palette-teal-40);
+}
+
+.dev-org-cloud .hardis-glyph {
+  width: 34px;
+  height: 34px;
+}
+
+.dev-org-head-text {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.dev-org-head-text .slds-modal__title {
+  font-weight: 700;
+  text-align: left;
+}
+
+.dev-org-star {
+  margin-left: 0.4rem;
+  color: var(--slds-g-color-palette-orange-50);
 }
 
 .dev-org-subtitle {
-  margin-top: 0.25rem;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
 }
 
 .dev-org-badges {
-  justify-content: center;
-  margin-top: 0.5rem;
+  margin-top: 0.4rem;
 }
 
-.dev-org-prop-wide {
+.dev-org-tag {
+  border: 1px solid var(--slds-g-color-neutral-base-80);
+  background: var(--slds-g-color-neutral-base-100);
+  color: var(--slds-g-color-neutral-base-30);
+}
+
+.dev-org-header-action {
+  white-space: nowrap;
+}
+
+/* The bands of the content reach its edges */
+.dev-org-content {
+  padding: 0;
+}
+
+.dev-org-main {
+  padding: 1rem;
+}
+
+.dev-org-callout {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.dev-org-callout-text {
+  flex: 1 1 14rem;
+}
+
+.dev-org-callout-title {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.dev-org-listed {
+  margin: 0.6rem 0 0;
+  font-size: 0.78rem;
+  color: var(--slds-g-color-neutral-base-40);
+}
+
+/* The road from the last backpromote to today: a full dot, then a dot by Pull Request */
+.dev-org-road {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dev-org-road > li {
+  position: relative;
+  margin: 0;
+  padding: 0 0 0.9rem 1.75rem;
+}
+
+.dev-org-road > li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.2rem;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--slds-g-color-palette-orange-50);
+  border-radius: 50%;
+}
+
+.dev-org-road > li::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: calc(0.2rem + 16px);
+  bottom: -0.05rem;
+  border-left: 2px dashed var(--slds-g-color-palette-orange-50);
+}
+
+.dev-org-road > li:last-child {
+  padding-bottom: 0;
+}
+
+.dev-org-road > li:last-child::after {
+  content: none;
+}
+
+.dev-org-road > li.start::before {
+  border-color: var(--slds-g-color-palette-green-50);
+  background: var(--slds-g-color-palette-green-50);
+}
+
+/* Something is folded or missing here: no dot, the line goes on */
+.dev-org-road > li.more::before {
+  content: none;
+}
+
+.dev-org-road > li.more::after {
+  top: 0;
+}
+
+.dev-org-road-date {
+  font-size: 0.75rem;
+  color: var(--slds-g-color-neutral-base-40);
+}
+
+/* Who, when and where: as many columns as the width allows */
+.dev-org-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem 1.75rem;
+  padding: 1rem;
+  border-top: 1px solid var(--slds-g-color-neutral-base-90);
+  background: light-dark(
+    var(--slds-g-color-neutral-base-95),
+    var(--slds-g-color-neutral-base-80)
+  );
+}
+
+.dev-org-facts > div {
+  min-width: 0;
+}
+
+.dev-org-fact + .dev-org-fact {
+  margin-top: 0.9rem;
+}
+
+.dev-org-fact-title {
+  margin-bottom: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.dev-org-person {
+  display: flex;
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+
+.dev-org-person-text {
+  min-width: 0;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.dev-org-person-name,
+.dev-org-person-email {
+  display: block;
+}
+
+.dev-org-person-email.muted {
+  font-size: 0.75rem;
+}
+
+.dev-org-dates > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.1rem 0;
+}
+
+.dev-org-dates dt {
+  color: var(--slds-g-color-neutral-base-40);
+}
+
+.dev-org-dates dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* Form: the short fields share a line */
+.dev-org-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.9rem 1.25rem;
+  padding: 1rem;
+}
+
+.dev-org-form > .wide {
   grid-column: 1 / -1;
 }
 
-.dev-org-section {
-  margin-top: 1.25rem;
+.dev-org-tag-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
-.dev-org-pr-list {
-  margin: 0.5rem 0 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
+.dev-org-tag-choice {
+  padding: 0.2rem 0.8rem;
+  border: 1px solid var(--slds-g-color-neutral-base-60);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--slds-g-color-neutral-base-30);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.dev-org-tag-choice.on {
+  border-color: var(--slds-g-color-palette-blue-50);
+  background: var(--slds-g-color-palette-blue-90);
+  color: var(--slds-g-color-palette-blue-40);
+  font-weight: 700;
+}
+
+.dev-org-tag-choice.on::before {
+  content: "✓ ";
+}
+
+.dev-org-tag-choice:focus-visible {
+  outline: 2px solid var(--slds-g-color-palette-blue-50);
+  outline-offset: 2px;
+}
+
+.dev-org-tag-choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.dev-org-hint {
+  margin-top: 0.2rem;
+  font-size: 0.75rem;
+  color: var(--slds-g-color-neutral-base-40);
 }
 
 .dev-org-pr-head {
@@ -47,15 +275,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-}
-
-.dev-org-pr-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.15rem;
-  font-size: 0.75rem;
 }
 
 .dev-org-carried-list {
