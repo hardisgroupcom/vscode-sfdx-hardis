@@ -1077,18 +1077,32 @@ def build_gif(recording, target, dry_run, docs_images=DEFAULT_DOCS_IMAGES):
     if len(frame_files) < 2:
         return False
 
-    # Frame rate of this recording (written by record() in the harness); the
-    # pipeline scenario uses a higher rate so the animated edges read forward
-    frame_ms = GIF_FRAME_MS
-    meta_file = os.path.join(frames_dir, "recording.json")
-    if os.path.exists(meta_file):
-        with open(meta_file, encoding="utf8") as stream:
-            frame_ms = int(round(1000 / float(json.load(stream).get("fps", 5))))
+    # Written by record() in the harness: the time each frame was taken at (a
+    # busy machine takes them irregularly), and the part of the window to keep
+    meta = {}
+    if os.path.exists(scripted_file):
+        with open(scripted_file, encoding="utf8") as stream:
+            meta = json.load(stream)
+    frame_ms = int(round(1000 / float(meta.get("fps", 1000 / GIF_FRAME_MS))))
+    times = {frame["file"]: frame["t"] for frame in meta.get("frames") or []}
+    crop = meta.get("crop") or {"left": 0, "top": 0}
+
+    def load_frame(path):
+        image = Image.open(path).convert("RGB")
+        return image.crop((crop["left"], crop["top"], image.width, image.height))
 
     # Merge identical consecutive frames into (file, duration) pairs
     kept = []
     previous_bytes = None
-    for frame_file in frame_files:
+    for index, frame_file in enumerate(frame_files):
+        if times:
+            taken = times.get(os.path.basename(frame_file))
+            following = [
+                times[os.path.basename(name)]
+                for name in frame_files[index + 1 : index + 2]
+                if os.path.basename(name) in times
+            ]
+            frame_ms = following[0] - taken if following else SCRIPTED_END_HOLD_MS
         with open(frame_file, "rb") as stream:
             content = stream.read()
         if content == previous_bytes:
@@ -1097,20 +1111,26 @@ def build_gif(recording, target, dry_run, docs_images=DEFAULT_DOCS_IMAGES):
             kept.append([frame_file, frame_ms])
         previous_bytes = content
 
-    first = Image.open(kept[0][0]).convert("RGB")
+    first = load_frame(kept[0][0])
     if is_blank(first):
         sys.exit(
             f"{kept[0][0]} is blank: the session was probably locked while "
             "recording. Unlock it and run `yarn screenshots` again."
         )
-    # One global palette, computed on the first frame (the theme never changes
-    # during a recording, so its colors represent the whole sequence well).
-    palette = first.quantize(colors=255, method=Image.MEDIANCUT)
+    # One global palette, from frames spread over the recording: the colors of a
+    # question or of the end of a command are not in the first frame
+    samples = [load_frame(kept[index][0]) for index in range(0, len(kept), max(1, len(kept) // 12))]
+    samples.append(load_frame(kept[-1][0]))
+    tile = (first.width // 2, first.height // 2)
+    mosaic = Image.new("RGB", (tile[0], tile[1] * len(samples)))
+    for index, sample in enumerate(samples):
+        mosaic.paste(sample.resize(tile, Image.NEAREST), (0, tile[1] * index))
+    palette = mosaic.quantize(colors=255, method=Image.MEDIANCUT)
 
     images = []
     durations = []
     for frame_file, duration in kept:
-        frame = Image.open(frame_file).convert("RGB")
+        frame = load_frame(frame_file)
         images.append(frame.quantize(palette=palette, dither=Image.NONE))
         durations.append(duration)
 

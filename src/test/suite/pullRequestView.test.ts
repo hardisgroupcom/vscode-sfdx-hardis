@@ -1,5 +1,8 @@
 import * as assert from "assert";
+import * as fs from "fs";
+import * as path from "path";
 import {
+  REPO_ROOT,
   assertKeysTranslated,
   extractMember,
   readModuleFile,
@@ -2176,6 +2179,38 @@ suite("Pull Request view", () => {
         !/insertAdjacentHTML|outerHTML/.test(view),
         "markdownView must not build markup from the text of a comment",
       );
+    });
+
+    test("the label of a manual action is bold, not shown with its stars", () => {
+      const source = readModuleFile("markdownUtils", "markdownUtils.js");
+      assert.match(source, /markdown\.replace\(TASK_MARKER, "\$1"\)/);
+      const pattern = /const TASK_MARKER = \/(.+)\/gm;/.exec(source);
+      assert.ok(pattern, "TASK_MARKER is in markdownUtils");
+      const withoutTaskMarkers = (text: string) =>
+        text.replace(new RegExp(pattern[1], "gm"), "$1");
+      // The file the panels load, run the way a page does: marked is an ES module package
+      const library = { exports: {} as any };
+      new Function(
+        "module",
+        "exports",
+        fs.readFileSync(
+          path.join(REPO_ROOT, "node_modules/marked/lib/marked.umd.js"),
+          "utf8",
+        ),
+      )(library, library.exports);
+      const marked = library.exports;
+      const item =
+        "- [ ] <!-- sfdx-hardis-manual-action id:a org:integration pr:130 when:pre-deploy --> **Activate Agentforce**\n  > In Setup";
+      const render = (text: string) =>
+        marked.parse(text, { gfm: true, async: false });
+      assert.match(render(item), /\*\*Activate/);
+      assert.match(
+        render(withoutTaskMarkers(item)),
+        /<strong>Activate Agentforce<\/strong>/,
+      );
+      // Only the marker of a checkbox goes
+      const other = "A `<!-- code -->`\n\n- <!-- kept --> x";
+      assert.strictEqual(withoutTaskMarkers(other), other);
     });
 
     test("the other panels hand their Pull Request links to the host", () => {

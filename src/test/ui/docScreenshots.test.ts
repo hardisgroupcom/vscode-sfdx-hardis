@@ -2,6 +2,7 @@
 import * as assert from "assert";
 import {
   CdpWindow,
+  CAPTURE_WIDTH,
   inFramedPage,
   inWebview,
   inWorkbench,
@@ -237,6 +238,9 @@ async function recordHorizontalScrollbarsAt(
  * id: where mermaid puts it depends on the branches of the fixture.
  */
 async function clickBranchNode(branch: string): Promise<void> {
+  await pointAt(
+    `deepAll(panelDocument, "g.node").filter((element) => (element.id || "").includes("flowchart-${branch}Branch-"))`,
+  );
   const clicked = await inWebview(`
     const node = deepAll(panelDocument, "g.node").find((element) =>
       (element.id || "").includes("flowchart-${branch}Branch-"),
@@ -251,8 +255,14 @@ async function clickBranchNode(branch: string): Promise<void> {
   assert.ok(clicked, `${branch} is in the diagram`);
 }
 
-/** Opens a Pull Request from the feature branches list of the diagram */
+/** The row of a Pull Request in the lists of the diagram, as an expression for panelBox */
+function listedPullRequest(number: number): string {
+  return `deepAll(panelDocument, '[data-list-action="pullRequest"]').filter((element) => element.textContent.includes("#${number}"))`;
+}
+
+/** Opens a Pull Request from the lists of the diagram */
 async function clickListedPullRequest(number: number): Promise<void> {
+  await pointAt(listedPullRequest(number));
   const clicked = await inWebview(`
     const row = deepAll(panelDocument, '[data-list-action="pullRequest"]').find(
       (element) => element.textContent.includes("#${number}"),
@@ -264,6 +274,57 @@ async function clickListedPullRequest(number: number): Promise<void> {
     return true;
   `);
   assert.ok(clicked, `Pull Request #${number} is listed in the diagram`);
+}
+
+/**
+ * The part of a capture (x, y, width, height) that holds the elements of the
+ * panel an expression returns, with `margin` pixels around them. The captions
+ * of a recording use it for what mermaid places, which moves with the branches.
+ */
+async function panelBox(
+  elements: string,
+  margin = 6,
+): Promise<[number, number, number, number]> {
+  const box = await inWebview(`
+    const rects = (${elements})
+      .map((element) => element.getBoundingClientRect())
+      .filter((rect) => rect.width > 0);
+    if (rects.length === 0) {
+      return null;
+    }
+    return {
+      left: Math.min(...rects.map((rect) => rect.left)),
+      top: Math.min(...rects.map((rect) => rect.top)),
+      right: Math.max(...rects.map((rect) => rect.right)),
+      bottom: Math.max(...rects.map((rect) => rect.bottom)),
+    };
+  `);
+  const webview = await webviewBoxInWindow();
+  assert.ok(box && webview, `${elements} is in the panel`);
+  // Captures are in device pixels, the boxes in CSS pixels of the window
+  const scale = CAPTURE_WIDTH / webview.windowWidth;
+  return [
+    Math.round((webview.x + box.left) * scale) - margin,
+    Math.round((webview.y + box.top) * scale) - TITLE_BAR_HEIGHT - margin,
+    Math.round((box.right - box.left) * scale) + margin * 2,
+    Math.round((box.bottom - box.top) * scale) + margin * 2,
+  ];
+}
+
+/**
+ * Moves the pointer of a scripted recording to the middle of an element that
+ * the scenario clicks by itself, without the mouse.
+ */
+async function pointAt(elements: string): Promise<void> {
+  if (!timeline) {
+    return;
+  }
+  const [x, y, width, height] = await panelBox(elements, 0);
+  timelineEvent({
+    type: "click",
+    x: x + Math.round(width / 2) - SIDE_BAR_WIDTH,
+    y: y + Math.round(height / 2),
+  });
 }
 
 /**
@@ -743,6 +804,8 @@ interface RecordingTimeline {
   events: Array<Record<string, unknown>>;
 }
 let timeline: RecordingTimeline | null = null;
+/** Longest time between two frames of a scripted recording */
+const SCRIPTED_MAX_GAP_MS = 330;
 
 function timelineEvent(event: Record<string, unknown>): void {
   if (timeline && !timeline.paused) {
@@ -825,8 +888,6 @@ async function record(
     scripted?: boolean;
     untilScenarioEnds?: boolean;
     cards?: unknown;
-    /** Frames saved uncropped, for a recording that needs its full frame rate */
-    rawFrames?: boolean;
   } = {},
 ): Promise<void> {
   const driver = windowDriver();
@@ -853,13 +914,10 @@ async function record(
       JSON.stringify(
         {
           fps,
-          ...(options.rawFrames
-            ? { crop: { left: SIDE_BAR_WIDTH, top: TITLE_BAR_HEIGHT } }
-            : {}),
+          crop: { left: SIDE_BAR_WIDTH, top: TITLE_BAR_HEIGHT },
           ...(options.cards ? { cards: options.cards } : {}),
-          ...(recorded.events.length
-            ? { events: recorded.events, frames }
-            : {}),
+          ...(recorded.events.length ? { events: recorded.events } : {}),
+          frames,
         },
         null,
         2,
@@ -871,9 +929,10 @@ async function record(
   // The other recordings are assembled from their frames alone
   timeline = options.scripted ? recorded : null;
   // The frames are taken from here while the scenario drives the UI: a frame is asked every
-  // 1/fps second, one at a time (a capture slower than the interval delays the next one
-  // instead of piling up). The documentation GIFs show the panel only: the activity bar and
-  // the side bar are cropped out.
+  // 1/fps second, one at a time. A capture slower than the interval skips the ones it made
+  // late: each frame carries the time it was taken at, and the GIF is timed from it. The
+  // documentation GIFs show the panel only: the activity bar and the side bar are cropped out
+  // when the GIF is assembled, cropping here takes longer than a frame lasts.
   const frameCount = Math.round(seconds * fps);
   const intervalMs = 1000 / fps;
   let recorderOutput = "";
@@ -884,6 +943,8 @@ async function record(
       const wait = due - Date.now();
       if (wait > 0) {
         await sleep(wait);
+      } else if (-wait > intervalMs) {
+        continue;
       }
       if (options.untilScenarioEnds && scenarioEnded) {
         break;
@@ -895,14 +956,7 @@ async function record(
       const file = `frame-${String(frame).padStart(4, "0")}.png`;
       try {
         const takenAt = Date.now() - startedAt;
-        if (options.rawFrames) {
-          await driver.captureRaw(path.join(outDir, file));
-        } else {
-          await driver.capture(path.join(outDir, file), {
-            top: TITLE_BAR_HEIGHT,
-            left: SIDE_BAR_WIDTH,
-          });
-        }
+        await driver.captureRaw(path.join(outDir, file));
         frameTimes.push({ file, t: takenAt });
       } catch (error: any) {
         recorderOutput = `(frame ${frame}: ${error?.message || error})`;
@@ -930,17 +984,17 @@ async function record(
   console.log(
     `      [rec] ${name}: ${frames.length} frames ${recorderOutput.trim()}`,
   );
-  // A busy machine takes its frames late. Under the rate asked for, an
-  // animation that repeats (the running edges of the pipeline) is seen
-  // standing still or going backward: such a recording is to take again.
+  // A busy machine takes its frames late. Too late, the running links of the
+  // pipeline (18px/s over a 14px dash period, see "recording: devops pipeline")
+  // would be seen going backward: such a recording is to take again.
   const gaps = frameTimes
     .map((frame, index) => frame.t - (frameTimes[index - 1]?.t ?? frame.t))
     .filter((gap) => gap > 0 && gap < 2000)
     .sort((x, y) => x - y);
   const medianGap = gaps[Math.floor(gaps.length / 2)] || 0;
-  if (options.rawFrames && medianGap > intervalMs * 1.2) {
+  if (options.scripted && medianGap > SCRIPTED_MAX_GAP_MS) {
     console.log(
-      `      [rec] ${name}: TOO SLOW, a frame every ${medianGap} ms instead of ${intervalMs}: take it again on a quieter machine`,
+      `      [rec] ${name}: TOO SLOW, a frame every ${medianGap} ms instead of ${SCRIPTED_MAX_GAP_MS} at most: take it again on a quieter machine`,
     );
   }
 }
@@ -5252,7 +5306,7 @@ suite("Documentation screenshots", function () {
       force: true,
     });
     const asked = trackAskedPrompts();
-    await record("install-packages", 42, async () => {
+    const scenario = async () => {
       await sleep(1500);
       await click(1630, 850); // "Manage Packages" contribution card
       await waitFor(
@@ -5306,6 +5360,9 @@ suite("Documentation screenshots", function () {
       await sleep(1500);
       await click(1815, 109); // "Refresh"
       await sleep(3500);
+    };
+    await record("install-packages", 180, scenario, 5, {
+      untilScenarioEnds: true,
     });
   });
 
@@ -5351,8 +5408,16 @@ suite("Documentation screenshots", function () {
       this.skip();
     }
     const showcase = await prepareShowcase();
-    const openPipeline = () =>
-      shootPanel(panelManager, {
+    // The banners of the comments are images of GitHub: the harness sends every
+    // outbound call to a dead proxy (runUiTest.ts), so that host goes direct
+    const httpSettings = vscode.workspace.getConfiguration("http");
+    await httpSettings.update(
+      "noProxy",
+      ["localhost", "127.0.0.1", "raw.githubusercontent.com"],
+      vscode.ConfigurationTarget.Global,
+    );
+    const openPipeline = async () => {
+      await shootPanel(panelManager, {
         name: "pipeline-for-recording",
         force: true,
         command: "vscode-sfdx-hardis.showPipeline",
@@ -5360,6 +5425,21 @@ suite("Documentation screenshots", function () {
         ready: pipelineFullyLoaded,
         settleMs: 9000,
       });
+      // The dashes of a running link move 45px/s over a 14px period: they would
+      // appear to flow backward in the GIF when a busy machine takes less than
+      // 7 frames per second. Slowed down, 4 frames per second are enough.
+      await inWebview(`
+        if (!panelDocument.querySelector("s-pipeline, [class*='pipeline']")) {
+          return null;
+        }
+        const style = panelDocument.createElement("style");
+        style.textContent = "svg path.edge-animation-fast, svg path.edge-animation-slow { animation-duration: 50s !important; }";
+        panelDocument.head.appendChild(style);
+        return true;
+      `);
+    };
+    // The line of a results table about the deployment actions
+    const actionsResult = `deepAll(panelDocument, "tr").filter((element) => element.textContent.includes("Deployment actions"))`;
     const TAB_Y = 312;
     const TABS = {
       tickets: 725,
@@ -5372,9 +5452,7 @@ suite("Documentation screenshots", function () {
     try {
       await showcase.setState("open");
       await openPipeline();
-      // 10 fps: the running edges of the diagram move their dashes 45px/s over
-      // a 14px dash period; sampled at 5 fps the dashes would appear to flow
-      // backward in the GIF
+      // 10 fps: the running edges and the pointer move smoothly
       await record(
         "devops-pipeline",
         300,
@@ -5387,7 +5465,7 @@ suite("Documentation screenshots", function () {
           await sleep(3800);
           caption(
             "Open any Pull Request from the pipeline",
-            [495, 422, 290, 72],
+            await panelBox(listedPullRequest(130)),
           );
           await sleep(3000);
           caption(
@@ -5424,12 +5502,7 @@ suite("Documentation screenshots", function () {
           await sleep(2200);
           caption("");
           await click(CONTENT.x, CONTENT.y, { scroll: -4 });
-          caption(
-            "Every action is checked too",
-            [515, 380, 1250, 360],
-            "below",
-            "end",
-          );
+          caption("Every action is checked too", await panelBox(actionsResult));
           await sleep(3000);
           caption("");
           // The tabs scroll with what they show: back to the top to reach them
@@ -5445,16 +5518,17 @@ suite("Documentation screenshots", function () {
             await showcase.setState("deploying");
             await openPipeline();
           }, showcase.stillsDir);
-          const deployment: [number, number, number, number] = [
-            875, 428, 960, 80,
-          ];
-          caption("Deployed by your own CI/CD pipeline", deployment);
+          const deployment = `deepAll(panelDocument, 'g.edgePaths path[id*="L_integrationBranch_integrationOrg_"], g.node[id*="flowchart-integrationOrg-"]')`;
+          caption(
+            "Deployed by your own CI/CD pipeline",
+            await panelBox(deployment),
+          );
           await sleep(4000);
           await cut(async () => {
             await showcase.setState("deployed");
             await openPipeline();
           });
-          caption("Deployment successful", deployment);
+          caption("Deployment successful", await panelBox(deployment));
           await sleep(2800);
 
           caption(
@@ -5480,7 +5554,7 @@ suite("Documentation screenshots", function () {
           await sleep(2000);
           caption("");
           await click(CONTENT.x, CONTENT.y, { scroll: -4 });
-          caption("The result of every action", [515, 580, 1210, 160], "above");
+          caption("The result of every action", await panelBox(actionsResult));
           await sleep(3000);
           caption("");
           await click(CONTENT.x, CONTENT.y, { scroll: 8 });
@@ -5511,12 +5585,16 @@ suite("Documentation screenshots", function () {
         {
           scripted: true,
           untilScenarioEnds: true,
-          rawFrames: true,
           cards: showcase.cards,
         },
       );
     } finally {
       await showcase.restore();
+      await httpSettings.update(
+        "noProxy",
+        undefined,
+        vscode.ConfigurationTarget.Global,
+      );
     }
   });
 
@@ -5596,6 +5674,8 @@ suite("Documentation screenshots", function () {
   /**
    * Runs one of the CI/CD workflow commands and records it, answering each
    * question after a pause long enough for the prompt to be visible in the GIF.
+   * It starts on the first question, and ends a few seconds after the card that
+   * says how the command ended. `seconds` is its longest length.
    */
   async function recordWorkflowCommand(
     name: string,
@@ -5606,9 +5686,14 @@ suite("Documentation screenshots", function () {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     await sleep(400);
     const asked = trackAskedPrompts();
-    await record(name, seconds, async () => {
-      const panelId = await runCommandAndWaitForPanel(panelManager, command);
-      const panel = panelManager.getPanel(panelId);
+    const panelId = await runCommandAndWaitForPanel(panelManager, command);
+    const panel = panelManager.getPanel(panelId);
+    await waitFor(
+      () => asked(answers[0].prompt),
+      30000,
+      `prompt ${answers[0].prompt}`,
+    );
+    const scenario = async () => {
       for (const answer of answers) {
         await waitFor(
           () => asked(answer.prompt),
@@ -5623,15 +5708,17 @@ suite("Documentation screenshots", function () {
         40000,
         `${command} to complete`,
       );
-      await sleep(2500);
-    });
+      await sleep(5000);
+    };
+    // 10 frames per second: the confetti of a success falls for two seconds
+    await record(name, seconds, scenario, 10, { untilScenarioEnds: true });
   }
 
   test("recording: new user story", async function () {
     if (!shouldTake("rec-work-new")) {
       this.skip();
     }
-    await recordWorkflowCommand("work-new", "sf hardis:work:new", 32, [
+    await recordWorkflowCommand("work-new", "sf hardis:work:new", 120, [
       { prompt: "targetBranch", data: { targetBranch: "integration" } },
       { prompt: "storyType", data: { storyType: "feature" } },
       {
@@ -5648,7 +5735,7 @@ suite("Documentation screenshots", function () {
     if (!shouldTake("rec-work-save")) {
       this.skip();
     }
-    await recordWorkflowCommand("work-save", "sf hardis:work:save", 26, [
+    await recordWorkflowCommand("work-save", "sf hardis:work:save", 120, [
       { prompt: "commitReady", data: { commitReady: "commitReady" } },
       { prompt: "pushCommits", data: { pushCommits: "yes" } },
     ]);
@@ -5711,7 +5798,7 @@ suite("Documentation screenshots", function () {
     await recordWorkflowCommand(
       "command-runner",
       "sf hardis:org:mock-showcase",
-      30,
+      120,
       [
         { prompt: "setDefault", data: { setDefault: "yes" } },
         {

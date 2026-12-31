@@ -39,6 +39,11 @@ const ALLOWED_TAGS = [
 ];
 const ALLOWED_ATTR = ["href", "alt", "title", "align", "open", "src", "width"];
 
+// The hidden marker sfdx-hardis writes after the checkbox of a manual action. marked takes what
+// follows a checkbox as a new block: one that starts with a comment is raw HTML up to the end of
+// its line, and the bold label after it would show its stars.
+const TASK_MARKER = /^([ \t]*[-*+] \[[ xX]\] )<!--(?:(?!-->).)*-->[ \t]*/gm;
+
 // The texts of the last markdowns searched, so a key typed does not parse every comment again
 const SEARCH_TEXTS_MAX = 50;
 const searchTexts = new Map();
@@ -64,7 +69,10 @@ export function markdownToSafeHtml(markdown) {
   }
   try {
     installImageHook(purify);
-    const rawHtml = marked.parse(markdown, { gfm: true, async: false });
+    const rawHtml = marked.parse(markdown.replace(TASK_MARKER, "$1"), {
+      gfm: true,
+      async: false,
+    });
     return purify.sanitize(rawHtml, {
       ALLOWED_TAGS,
       ALLOWED_ATTR,

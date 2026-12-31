@@ -2111,12 +2111,19 @@ async function runHardisCommand(commandId) {
 
   return await new Promise((resolve) => {
     const ws = new WebSocket(`ws://${websocketHostPort}`);
-    const safetyTimeout = setTimeout(() => {
-      try {
-        ws.terminate();
-      } catch {}
-      resolve(0);
-    }, 20000);
+    // Ends a command nobody answers. Counted again from each answer: a scenario with several
+    // questions, recorded on a busy machine, takes longer than that as a whole
+    let safetyTimeout = null;
+    const armSafetyTimeout = () => {
+      clearTimeout(safetyTimeout);
+      safetyTimeout = setTimeout(() => {
+        try {
+          ws.terminate();
+        } catch {}
+        resolve(0);
+      }, 20000);
+    };
+    armSafetyTimeout();
 
     const send = (data) => ws.send(JSON.stringify({ ...data, context }));
 
@@ -2141,6 +2148,7 @@ async function runHardisCommand(commandId) {
       try {
         const data = JSON.parse(raw.toString());
         if (data.event === "promptsResponse" && promptWaiters.length > 0) {
+          armSafetyTimeout();
           const waiter = promptWaiters.shift();
           waiter(data.promptsResponse);
         }
