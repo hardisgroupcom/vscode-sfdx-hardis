@@ -174,9 +174,7 @@
         "files": [
           "force-app/main/default/bots/Case_Triage_Agent/Case_Triage_Agent.bot-meta.xml"
         ],
-        "pullRequests": [
-          130
-        ],
+        "pullRequests": [130],
         "excludedLastTime": false,
         "noOverwrite": false
       },
@@ -184,12 +182,8 @@
         "key": "ApexClass:CaseTriageService",
         "type": "ApexClass",
         "name": "CaseTriageService",
-        "files": [
-          "force-app/main/default/classes/CaseTriageService.cls"
-        ],
-        "pullRequests": [
-          130
-        ],
+        "files": ["force-app/main/default/classes/CaseTriageService.cls"],
+        "pullRequests": [130],
         "excludedLastTime": false,
         "noOverwrite": false
       },
@@ -200,9 +194,7 @@
         "files": [
           "force-app/main/default/permissionsets/Case_Triage_Agent.permissionset-meta.xml"
         ],
-        "pullRequests": [
-          130
-        ],
+        "pullRequests": [130],
         "excludedLastTime": false,
         "noOverwrite": false
       }
@@ -218,9 +210,7 @@
           "parentHead": null
         },
         "diffLines": 0,
-        "pullRequests": [
-          130
-        ],
+        "pullRequests": [130],
         "threeWay": false,
         "decision": null,
         "prepared": false,
@@ -237,9 +227,7 @@
           "parentHead": null
         },
         "diffLines": 0,
-        "pullRequests": [
-          130
-        ],
+        "pullRequests": [130],
         "threeWay": false,
         "decision": null,
         "prepared": false,
@@ -256,9 +244,7 @@
           "parentHead": null
         },
         "diffLines": 0,
-        "pullRequests": [
-          130
-        ],
+        "pullRequests": [130],
         "threeWay": false,
         "decision": null,
         "prepared": false,
