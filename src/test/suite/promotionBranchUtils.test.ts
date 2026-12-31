@@ -1035,7 +1035,7 @@ suite("An open promotion is drawn on the edge between its two branches", () => {
     };
   }
 
-  function diagram(pullRequests: PullRequest[], enabled: boolean): string {
+  function build(pullRequests: PullRequest[], enabled: boolean) {
     const builder = new BranchStrategyMermaidBuilder(
       BRANCHES_AND_ORGS,
       true,
@@ -1045,7 +1045,21 @@ suite("An open promotion is drawn on the edge between its two branches", () => {
       3,
       { enabled: enabled, allowedSteps: [] },
     );
-    return builder.build({ format: "string", withMermaidTag: false }) as string;
+    const text = builder.build({
+      format: "string",
+      withMermaidTag: false,
+    }) as string;
+    const listed = builder
+      .getFeatureBranchGroups()
+      .map((group) => [
+        group.targetBranch,
+        group.pullRequests.map((pr) => pr.number),
+      ]);
+    return { text, listed };
+  }
+
+  function diagram(pullRequests: PullRequest[], enabled: boolean): string {
+    return build(pullRequests, enabled).text;
   }
 
   test("a Pull Request into a branch the pipeline does not declare gets a node named after it", () => {
@@ -1079,7 +1093,7 @@ suite("An open promotion is drawn on the edge between its two branches", () => {
   });
 
   test("the promotion sits on the uat to preprod edge, not on a node of its own", () => {
-    const out = diagram(
+    const { text: out, listed } = build(
       [openPr(41, "promotion/uat/preprod/2026-09-06-1", "preprod")],
       true,
     );
@@ -1093,14 +1107,15 @@ suite("An open promotion is drawn on the edge between its two branches", () => {
       edge!.includes("#41"),
       `the promotion belongs on the edge: ${edge}`,
     );
-    assert.ok(
-      !out.includes("promotion_uat_preprod"),
-      "no feature node should be created for the promotion branch",
+    assert.deepStrictEqual(
+      listed,
+      [],
+      "the promotion branch is not listed as a feature branch",
     );
   });
 
   test("with the feature off it stays an ordinary feature branch", () => {
-    const out = diagram(
+    const { text: out, listed } = build(
       [openPr(42, "promotion/uat/preprod/2026-09-06-1", "preprod")],
       false,
     );
@@ -1110,10 +1125,8 @@ suite("An open promotion is drawn on the edge between its two branches", () => {
         (line) => line.includes("uatBranch ") && line.includes("preprodBranch"),
       );
     assert.ok(!edge!.includes("#42"), `the edge must stay free: ${edge}`);
-    assert.ok(
-      out.includes("#42"),
-      "the Pull Request is still drawn, as a feature branch",
-    );
+    // The Pull Request is still there, as a feature branch
+    assert.deepStrictEqual(listed, [["preprod", [42]]]);
   });
 
   test("a promotion retargeted by hand is not put on any edge", () => {
@@ -1136,8 +1149,12 @@ suite("An open promotion is drawn on the edge between its two branches", () => {
     assert.ok(!preprodToMain!.includes("#43"), `${preprodToMain}`);
   });
 
-  test("a User Story targeting a major branch keeps its own node", () => {
-    const out = diagram([openPr(44, "feature/PROJ-1", "preprod")], true);
-    assert.ok(out.includes("feature_PROJ-1Branch"), out);
+  test("a User Story targeting a major branch is listed left of it", () => {
+    const { text, listed } = build(
+      [openPr(44, "feature/PROJ-1", "preprod")],
+      true,
+    );
+    assert.deepStrictEqual(listed, [["preprod", [44]]]);
+    assert.match(text, /preprodPrList -\.+- preprodBranch\n/);
   });
 });

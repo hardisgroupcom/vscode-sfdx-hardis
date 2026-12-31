@@ -84,7 +84,7 @@
         <div class="hardis-tl">
           <template for:each={logSectionsForDisplay} for:item="section">
             <template if:false={section.isLatestQuestionSectionToHide}>
-              <div key={section.id} class={section.itemClass}>
+              <div key={section.id} class={section.itemClass} data-timeline-id={section.id}>
                 <!-- Status node -->
                 <div class={section.nodeClass}>
                   <template if:true={section.nodeIconName}>
@@ -119,7 +119,7 @@
                     <template if:true={section.hasLogs}>
                       <div class="hardis-tl-logs">
                         <template for:each={section.progressLogs} for:item="logLine">
-                          <div key={logLine.id} class={logLine.cssClass}>
+                          <div key={logLine.id} class={logLine.cssClass} data-log-type={logLine.logType}>
                             <template if:true={logLine.formattedMessage}>
                               <lightning-formatted-rich-text value={logLine.formattedMessage} disable-linkify="true"></lightning-formatted-rich-text>
                             </template>
@@ -240,7 +240,7 @@
                             </div>
                           </template>
                           <template if:false={logLine.isTable}>
-                            <div key={logLine.id} class={logLine.cssClass}>
+                            <div key={logLine.id} class={logLine.cssClass} data-log-type={logLine.logType}>
                               <template if:true={logLine.formattedMessage}>
                                 <lightning-formatted-rich-text value={logLine.formattedMessage} disable-linkify="true"></lightning-formatted-rich-text>
                               </template>
@@ -293,6 +293,64 @@
                       </lightning-button>
                     </div>
                   </div>
+                </template>
+              </div>
+            </div>
+          </template>
+
+          <!-- How the command ended -->
+          <template if:true={completion}>
+            <div class={finishCardClass}>
+              <template if:true={showConfetti}>
+                <span class="hardis-confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              </template>
+              <template if:true={isCompletionSuccess}>
+                <svg class="hardis-mascot happy" viewBox="-1 0 26 24" aria-hidden="true">
+                  <path class="hardis-mascot-cloud" d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path>
+                  <path d="M7.6 13.2q1-1.3 2 0"></path>
+                  <path d="M14 13.2q1-1.3 2 0"></path>
+                  <path d="M9.6 15.4q2.2 2.2 4.4 0"></path>
+                </svg>
+              </template>
+              <template if:true={isCompletionFailed}>
+                <svg class="hardis-mascot dizzy" viewBox="-1 0 26 24" aria-hidden="true">
+                  <path class="hardis-mascot-cloud" d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path>
+                  <path d="M7.8 12.2l1.6 1.6M9.4 12.2l-1.6 1.6"></path>
+                  <path d="M14.2 12.2l1.6 1.6M15.8 12.2l-1.6 1.6"></path>
+                  <path d="M9.9 16.9q1.9-1.7 3.8 0"></path>
+                  <path d="M7 21.4l-.7 1.6M12 21.4l-.7 1.6M17 21.4l-.7 1.6"></path>
+                </svg>
+              </template>
+              <template if:true={isCompletionAborted}>
+                <svg class="hardis-mascot asleep" viewBox="-1 0 26 24" aria-hidden="true">
+                  <path class="hardis-mascot-cloud" d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path>
+                  <path d="M7.6 13q1 .9 2 0"></path>
+                  <path d="M14 13q1 .9 2 0"></path>
+                  <path d="M10.9 16h1.8"></path>
+                  <path d="M20.4 1.2h2.4l-2.4 2.8h2.4"></path>
+                  <path d="M17.2 4.6h1.6l-1.6 1.8h1.6"></path>
+                </svg>
+              </template>
+              <div class="hardis-finish-text">
+                <div class="hardis-finish-title">{finishTitle}</div>
+                <div class="hardis-finish-detail">{finishDetail}</div>
+              </div>
+              <div class="hardis-finish-actions">
+                <template if:true={showGoToError}>
+                  <lightning-button label={i18n.goToTheError} icon-name="utility:up" onclick={handleGoToError}></lightning-button>
+                </template>
+                <template if:true={canRunAgain}>
+                  <lightning-button
+                    class="hardis-btn-tinted-blue"
+                    label={i18n.runAgain}
+                    icon-name="utility:refresh"
+                    title={i18n.runAgainTooltip}
+                    disabled={runAgainRequested}
+                    onclick={handleRunAgain}
+                  ></lightning-button>
+                </template>
+                <template if:true={commandLogFile}>
+                  <lightning-button label={i18n.logFileLabel} icon-name="utility:description" title={i18n.openCommandLogFile} onclick={handleOpenCommandLogFile}></lightning-button>
                 </template>
               </div>
             </div>

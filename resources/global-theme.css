@@ -7,13 +7,16 @@
 
 */
 
-
 body {
-    min-height: 100vh;
-    height: auto;
-    margin: 0 !important;
-    padding: 0 !important;
-    font-family: "Salesforce Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  min-height: 100vh;
+  height: auto;
+  margin: 0 !important;
+  padding: 0 !important;
+  font-family:
+    "Salesforce Sans",
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
 }
 
 /* The Orgs Manager tables size their columns to the width of their box, in
@@ -23,26 +26,34 @@ body {
    up after the tables were drawn (a group expanded) would narrow them the same
    way: its gutter is reserved. */
 html:has(s-org-manager) {
-    scrollbar-gutter: stable;
+  scrollbar-gutter: stable;
 }
 s-org-manager s-hardis-datatable {
-    display: block;
-    width: round(down, 100%, 1px);
+  display: block;
+  width: round(down, 100%, 1px);
 }
 
 /* Remove any padding/margin from slds-scope when used on body */
 body.slds-scope {
-    margin: 0 !important;
-    padding: 0 !important;
-    background: linear-gradient(135deg, var(--slds-g-color-info-base-95) 0%, var(--slds-g-color-info-base-90) 100%);
-    color: var(--slds-g-color-neutral-base-10);
+  margin: 0 !important;
+  padding: 0 !important;
+  background: linear-gradient(
+    135deg,
+    var(--slds-g-color-info-base-95) 0%,
+    var(--slds-g-color-info-base-90) 100%
+  );
+  color: var(--slds-g-color-neutral-base-10);
 }
 
 /* Base tokens (dark/light) */
 .slds-scope[data-theme],
 .slds-scope[data-theme] .slds-theme_default,
 div.slds-scope[data-theme] {
-  background: linear-gradient(135deg, var(--slds-g-color-info-base-95) 0%, var(--slds-g-color-info-base-90) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--slds-g-color-info-base-95) 0%,
+    var(--slds-g-color-info-base-90) 100%
+  );
   color: var(--slds-g-color-palette-neutral-10);
 }
 
@@ -50,9 +61,12 @@ body.slds-scope[data-theme="dark"],
 .slds-scope[data-theme="dark"],
 .slds-scope[data-theme="dark"] .slds-theme_default,
 div.slds-scope[data-theme="dark"] {
-  background: linear-gradient(55deg, var(--slds-g-color-palette-neutral-90) 0%, var(--slds-g-color-palette-neutral-95) 100%);
+  background: linear-gradient(
+    55deg,
+    var(--slds-g-color-palette-neutral-90) 0%,
+    var(--slds-g-color-palette-neutral-95) 100%
+  );
 }
-   
 
 /* Generic surfaces (cards, boxes, headers, modals) */
 .slds-scope[data-theme] .slds-box,
@@ -67,9 +81,11 @@ div.slds-scope[data-theme="dark"] {
 .slds-scope[data-theme] .slds-modal__close,
 .slds-scope[data-theme] .slds-text-color_weak,
 .slds-scope[data-theme] .slds-table,
-.slds-scope[data-theme] .slds-th__action
- {
-  background: light-dark(var(--slds-g-color-neutral-base-100), var(--slds-g-color-neutral-base-90));
+.slds-scope[data-theme] .slds-th__action {
+  background: light-dark(
+    var(--slds-g-color-neutral-base-100),
+    var(--slds-g-color-neutral-base-90)
+  );
   color: var(--slds-g-color-neutral-base-15);
   border-color: var(--slds-g-color-neutral-base-90);
 }
@@ -77,10 +93,12 @@ div.slds-scope[data-theme="dark"] {
 .slds-scope[data-theme] .slds-button_neutral,
 .slds-scope[data-theme] .slds-button_icon-border-filled,
 .slds-scope[data-theme] .slds-button_text-border-filled {
-  background: light-dark(var(--slds-g-color-neutral-base-100), var(--slds-g-color-neutral-base-90));
+  background: light-dark(
+    var(--slds-g-color-neutral-base-100),
+    var(--slds-g-color-neutral-base-90)
+  );
   border-color: var(--slds-g-color-neutral-base-60);
 }
-
 
 /* Modal backdrop overlay */
 .slds-scope[data-theme] .slds-fade-in-open,
@@ -133,7 +151,6 @@ div.slds-scope[data-theme="dark"] {
   fill: var(--slds-g-color-neutral-base-10);
 }
 
-
 .slds-scope[data-theme="light"] .muted,
 .slds-scope[data-theme="light"] .section-subtitle,
 .slds-scope[data-theme="light"] .docs-text,
@@ -171,7 +188,7 @@ div.slds-scope[data-theme="dark"] {
 .slds-scope[data-theme="dark"] .slds-textarea,
 .slds-scope[data-theme="dark"] .slds-select,
 .slds-scope[data-theme="dark"] .slds-dropdown,
-.slds-scope[data-theme="dark"] .slds-dropdown__item>a,
+.slds-scope[data-theme="dark"] .slds-dropdown__item > a,
 .slds-scope[data-theme="dark"] .slds-dueling-list__options,
 .slds-scope[data-theme="dark"] .slds-listbox__option.slds-has-focus,
 .slds-scope[data-theme="dark"] .slds-table td > .slds-has-focus,
@@ -182,19 +199,43 @@ div.slds-scope[data-theme="dark"] {
 }
 
 /* Scrollbar tweaks for dark */
-.slds-scope[data-theme="dark"] ::-webkit-scrollbar-track { background: #1a1a1a; }
-.slds-scope[data-theme="dark"] ::-webkit-scrollbar-thumb { background: #3a3a3a; }
+.slds-scope[data-theme="dark"] ::-webkit-scrollbar-track {
+  background: #1a1a1a;
+}
+.slds-scope[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: #3a3a3a;
+}
 
 /* Log container scrollbar styling */
-.slds-scope[data-theme="light"] .log-container::-webkit-scrollbar { width: 8px; }
-.slds-scope[data-theme="light"] .log-container::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
-.slds-scope[data-theme="light"] .log-container::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 4px; }
-.slds-scope[data-theme="light"] .log-container::-webkit-scrollbar-thumb:hover { background: #a8a8a8; }
+.slds-scope[data-theme="light"] .log-container::-webkit-scrollbar {
+  width: 8px;
+}
+.slds-scope[data-theme="light"] .log-container::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+.slds-scope[data-theme="light"] .log-container::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 4px;
+}
+.slds-scope[data-theme="light"] .log-container::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
 
-.slds-scope[data-theme="dark"] .log-container::-webkit-scrollbar { width: 8px; }
-.slds-scope[data-theme="dark"] .log-container::-webkit-scrollbar-track { background: #1a1a1a; border-radius: 4px; }
-.slds-scope[data-theme="dark"] .log-container::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
-.slds-scope[data-theme="dark"] .log-container::-webkit-scrollbar-thumb:hover { background: #505050; }
+.slds-scope[data-theme="dark"] .log-container::-webkit-scrollbar {
+  width: 8px;
+}
+.slds-scope[data-theme="dark"] .log-container::-webkit-scrollbar-track {
+  background: #1a1a1a;
+  border-radius: 4px;
+}
+.slds-scope[data-theme="dark"] .log-container::-webkit-scrollbar-thumb {
+  background: #3a3a3a;
+  border-radius: 4px;
+}
+.slds-scope[data-theme="dark"] .log-container::-webkit-scrollbar-thumb:hover {
+  background: #505050;
+}
 
 /* Additional command execution structural styles */
 .log-message {
@@ -206,7 +247,7 @@ lightning-input,
 lightning-combobox,
 lightning-helptext,
 lightning-helptext::part(icon) {
-    color: var(--slds-g-color-neutral-base-10);
+  color: var(--slds-g-color-neutral-base-10);
 }
 
 /* ------------------------------------------------------------------ */
@@ -221,8 +262,8 @@ lightning-helptext::part(icon) {
 /* dark bubble with light text in both themes.                          */
 /* ------------------------------------------------------------------ */
 .slds-scope[data-theme] {
-    --slds-c-tooltip-color-background: light-dark(#032d60, #0b2236);
-    --slds-c-tooltip-text-color: light-dark(#ffffff, #e6eef9);
+  --slds-c-tooltip-color-background: light-dark(#032d60, #0b2236);
+  --slds-c-tooltip-text-color: light-dark(#ffffff, #e6eef9);
 }
 
 /* ------------------------------------------------------------------ */
@@ -308,10 +349,30 @@ lightning-helptext::part(icon) {
 .slds-scope[data-theme] s-hardis-datatable tbody tr:nth-child(even) > th {
   background-color: rgba(27, 150, 255, 0.05);
 }
-.slds-scope[data-theme] lightning-datatable .slds-table:not(.slds-no-row-hover) tbody tr:hover > td,
-.slds-scope[data-theme] lightning-datatable .slds-table:not(.slds-no-row-hover) tbody tr:hover > th,
-.slds-scope[data-theme] s-hardis-datatable .slds-table:not(.slds-no-row-hover) tbody tr:hover > td,
-.slds-scope[data-theme] s-hardis-datatable .slds-table:not(.slds-no-row-hover) tbody tr:hover > th {
+.slds-scope[data-theme]
+  lightning-datatable
+  .slds-table:not(.slds-no-row-hover)
+  tbody
+  tr:hover
+  > td,
+.slds-scope[data-theme]
+  lightning-datatable
+  .slds-table:not(.slds-no-row-hover)
+  tbody
+  tr:hover
+  > th,
+.slds-scope[data-theme]
+  s-hardis-datatable
+  .slds-table:not(.slds-no-row-hover)
+  tbody
+  tr:hover
+  > td,
+.slds-scope[data-theme]
+  s-hardis-datatable
+  .slds-table:not(.slds-no-row-hover)
+  tbody
+  tr:hover
+  > th {
   background-color: rgba(27, 150, 255, 0.12);
 }
 /* Column headers: quiet uppercase labels, SLDS-report style */
@@ -739,6 +800,206 @@ lightning-helptext::part(icon) {
   color: var(--slds-g-color-neutral-base-40) !important;
 }
 
+/* Titles of the two frames of the diagram: mermaid writes them in the same dark
+   gray in both themes */
+#graphDiv .cluster-label span,
+#graphDiv .cluster-label p {
+  color: var(--slds-g-color-neutral-base-50) !important;
+}
+
+/* Lists of feature branches and development orgs, left of the DevOps Pipeline
+   diagram (s/diagramListUtils draws them in the box of a mermaid node). Sizes
+   are diagram units: the whole diagram is scaled to the panel. #graphDiv for
+   the reason given above: mermaid colors every span of the diagram. */
+#graphDiv .hardis-dlist {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--slds-g-color-neutral-base-70);
+  border-radius: 9px;
+  background: var(--slds-g-color-neutral-base-100);
+  font-size: 16px;
+  line-height: 1.3;
+  text-align: left;
+}
+#graphDiv .hardis-dlist-head,
+#graphDiv .hardis-dlist-row {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+}
+#graphDiv .hardis-dlist-head {
+  background: var(--slds-g-color-neutral-base-95);
+}
+#graphDiv .hardis-dlist-row,
+#graphDiv .hardis-dlist-more {
+  border-top: 1px solid var(--slds-g-color-neutral-base-90);
+}
+#graphDiv .hardis-dlist-row:hover,
+#graphDiv .hardis-dlist-more:hover {
+  background: var(--slds-g-color-neutral-base-95);
+}
+#graphDiv .hardis-dlist-row.current {
+  background: var(--slds-g-color-palette-blue-95);
+}
+#graphDiv .hardis-dlist button {
+  font-family: inherit;
+  border: 0;
+  cursor: pointer;
+}
+#graphDiv .hardis-dlist button:focus-visible {
+  outline: 2px solid var(--slds-g-color-palette-blue-50);
+  outline-offset: -2px;
+}
+#graphDiv .hardis-dlist-main {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+  font-size: 16px;
+}
+#graphDiv .hardis-dlist-branch,
+#graphDiv .hardis-dlist-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--slds-g-color-neutral-base-15);
+}
+#graphDiv .hardis-dlist-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* The star of a default org follows its name */
+#graphDiv .hardis-dlist-name.starred {
+  flex: 0 1 auto;
+}
+#graphDiv .hardis-dlist-branch,
+#graphDiv .hardis-dlist-row.current .hardis-dlist-name {
+  font-weight: 700;
+}
+#graphDiv .hardis-dlist-count,
+#graphDiv .hardis-dlist-note {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--slds-g-color-neutral-base-40);
+}
+#graphDiv .hardis-dlist-number {
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--slds-g-color-palette-blue-40);
+}
+#graphDiv .hardis-dlist-star {
+  margin-right: auto;
+  flex-shrink: 0;
+  color: var(--slds-g-color-palette-orange-50);
+}
+#graphDiv .hardis-dlist-row.stale .hardis-dlist-name,
+#graphDiv .hardis-dlist-row.stale .hardis-dlist-note {
+  color: var(--slds-g-color-palette-orange-40);
+}
+#graphDiv .hardis-dlist-sum {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+#graphDiv .hardis-dlist-running {
+  color: var(--slds-g-color-palette-blue-40);
+}
+#graphDiv .hardis-dlist-failed {
+  color: var(--slds-g-color-palette-red-40);
+}
+#graphDiv .hardis-dlist-more {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0 9px;
+  background: transparent;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--slds-g-color-palette-blue-40);
+}
+#graphDiv .hardis-dlist-add {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--slds-g-color-palette-blue-90);
+  color: var(--slds-g-color-palette-blue-40);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+}
+#graphDiv .hardis-dlist .hardis-avatar {
+  width: 23px;
+  height: 23px;
+  margin: 0;
+  font-size: 11px;
+  /* White on the avatar colors, as everywhere else */
+  color: #ffffff;
+}
+#graphDiv .hardis-dlist .hardis-chip {
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 20px;
+  padding: 0 7px;
+}
+#graphDiv .hardis-dlist .hardis-dlist-job {
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+#graphDiv .hardis-dlist .hardis-dev-org-tag {
+  /* The name of the org keeps its place: its tag shortens first */
+  flex: 0 20 auto;
+  min-width: 32px;
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+#graphDiv .hardis-dlist .hardis-status-success {
+  color: var(--slds-g-color-palette-green-30);
+}
+#graphDiv .hardis-dlist .hardis-status-running {
+  color: var(--slds-g-color-palette-blue-40);
+}
+#graphDiv .hardis-dlist .hardis-status-pending {
+  color: var(--slds-g-color-palette-orange-40);
+}
+#graphDiv .hardis-dlist .hardis-status-failed {
+  color: var(--slds-g-color-palette-red-40);
+}
+#graphDiv .hardis-dlist .hardis-status-unknown {
+  color: var(--slds-g-color-neutral-base-30);
+}
+/* The pill of a Pull Request pulses while one of its jobs is active */
+#graphDiv .hardis-dlist-job.hardis-status-running,
+#graphDiv .hardis-dlist-job.hardis-status-pending {
+  animation: hardis-dot-pulse 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  #graphDiv .hardis-dlist-job.hardis-status-running,
+  #graphDiv .hardis-dlist-job.hardis-status-pending {
+    animation: none;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Modal polish (all webviews)                                        */
 /* Brand accent strip on top of the modal container + optional title  */
@@ -806,8 +1067,13 @@ lightning-helptext::part(icon) {
     border-color 0.12s ease,
     box-shadow 0.12s ease;
 }
-.slds-scope[data-theme] .hardis-btn-tinted-green .slds-button .slds-button__icon,
-.slds-scope[data-theme] .slds-button.hardis-btn-tinted-green .slds-button__icon {
+.slds-scope[data-theme]
+  .hardis-btn-tinted-green
+  .slds-button
+  .slds-button__icon,
+.slds-scope[data-theme]
+  .slds-button.hardis-btn-tinted-green
+  .slds-button__icon {
   fill: currentColor;
 }
 .slds-scope[data-theme] .hardis-btn-tinted-green .slds-button:hover,
@@ -875,8 +1141,13 @@ lightning-helptext::part(icon) {
     border-color 0.12s ease,
     box-shadow 0.12s ease;
 }
-.slds-scope[data-theme] .hardis-btn-tinted-amber .slds-button .slds-button__icon,
-.slds-scope[data-theme] .slds-button.hardis-btn-tinted-amber .slds-button__icon {
+.slds-scope[data-theme]
+  .hardis-btn-tinted-amber
+  .slds-button
+  .slds-button__icon,
+.slds-scope[data-theme]
+  .slds-button.hardis-btn-tinted-amber
+  .slds-button__icon {
   fill: currentColor;
 }
 .slds-scope[data-theme] .hardis-btn-tinted-amber .slds-button:hover,
@@ -912,9 +1183,12 @@ lightning-helptext::part(icon) {
   --hardis-brand-gradient-end: light-dark(#7b2ff7, #cb65ff);
   /* Elevation tokens: the only box-shadows allowed in component CSS.
      Dark theme needs a stronger alpha to read against near-black surfaces. */
-  --hardis-shadow-sm: 0 1px 3px light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.45));
-  --hardis-shadow-md: 0 4px 12px light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.5));
-  --hardis-shadow-lg: 0 10px 30px light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.6));
+  --hardis-shadow-sm: 0 1px 3px
+    light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.45));
+  --hardis-shadow-md: 0 4px 12px
+    light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.5));
+  --hardis-shadow-lg: 0 10px 30px
+    light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.6));
   /* Release versions (purple family): the palette tokens switch light/dark on
      their own. strong + on-strong fill a released version, text + surface +
      border draw a release candidate and the next version */
@@ -1281,7 +1555,10 @@ lightning-helptext::part(icon) {
 }
 .hardis-card.clickable {
   cursor: pointer;
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .hardis-card.clickable:hover {
   transform: translateY(-3px);
@@ -1308,7 +1585,11 @@ lightning-helptext::part(icon) {
   top: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, var(--hardis-brand-gradient-start), var(--hardis-brand-gradient-end));
+  background: linear-gradient(
+    90deg,
+    var(--hardis-brand-gradient-start),
+    var(--hardis-brand-gradient-end)
+  );
 }
 
 .hardis-card-head {
@@ -1350,7 +1631,9 @@ lightning-helptext::part(icon) {
   font-size: 0.95rem;
   opacity: 0;
   transform: translateX(-4px);
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
 }
 .hardis-card.clickable:hover .hardis-card-arrow,
 .hardis-card.clickable:focus-visible .hardis-card-arrow {
@@ -1531,7 +1814,19 @@ lightning-helptext::part(icon) {
    input[role="combobox"] and stay compact, like toggles, checkboxes and
    buttons. :where() keeps specificity at a single class so component
    overrides (.stacked rows, add-form full-width controls) still win. */
-.hardis-field-control:where(:has(input:is([type="text"], [type="number"], [type="url"], [type="email"], [type="password"], [type="tel"], [type="search"]):not([role="combobox"]))),
+.hardis-field-control:where(
+    :has(
+      input:is(
+          [type="text"],
+          [type="number"],
+          [type="url"],
+          [type="email"],
+          [type="password"],
+          [type="tel"],
+          [type="search"]
+        ):not([role="combobox"])
+    )
+  ),
 .hardis-field-control:where(:has(textarea)) {
   flex: 1 1 340px;
   max-width: min(65%, 640px);
@@ -2283,7 +2578,11 @@ lightning-helptext::part(icon) {
 .slds-scope[data-theme] .hardis-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--slds-g-color-palette-cloud-blue-50), var(--slds-g-color-palette-indigo-50));
+  background: linear-gradient(
+    90deg,
+    var(--slds-g-color-palette-cloud-blue-50),
+    var(--slds-g-color-palette-indigo-50)
+  );
   position: relative;
   transition: width 0.3s ease;
   min-width: 7px;
@@ -2292,7 +2591,12 @@ lightning-helptext::part(icon) {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.35),
+    transparent
+  );
   animation: hardis-progress-shine 1.8s ease-in-out infinite;
 }
 @keyframes hardis-progress-shine {
@@ -2314,7 +2618,9 @@ lightning-helptext::part(icon) {
   height: 3px;
   border-radius: 0;
 }
-.slds-scope[data-theme] .hardis-progress-track.indeterminate .hardis-progress-fill {
+.slds-scope[data-theme]
+  .hardis-progress-track.indeterminate
+  .hardis-progress-fill {
   width: 100%;
   border-radius: 0;
 }
@@ -2438,7 +2744,9 @@ lightning-helptext::part(icon) {
   text-align: left;
   font-family: inherit;
   color: var(--slds-g-color-neutral-base-15);
-  transition: border-color 0.12s ease, background 0.12s ease;
+  transition:
+    border-color 0.12s ease,
+    background 0.12s ease;
 }
 .slds-scope[data-theme] .hardis-option-card:hover,
 .slds-scope[data-theme] .hardis-option-card:focus-visible {
@@ -2584,6 +2892,19 @@ lightning-helptext::part(icon) {
   background: var(--slds-g-color-palette-cloud-blue-50);
   color: #ffffff;
 }
+/* Number of items a choice shows, after its label */
+.slds-scope[data-theme] .hardis-seg-count {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 0.35rem;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--slds-g-color-neutral-base-90);
+  color: var(--slds-g-color-neutral-base-30);
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-align: center;
+}
 .slds-scope[data-theme] .hardis-seg.warn-on {
   background: var(--slds-g-color-palette-orange-60);
   color: #ffffff;
@@ -2613,6 +2934,218 @@ lightning-helptext::part(icon) {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+}
+
+/* --- Finish card: how the command ended, last item of the timeline ---
+   <div class="hardis-finish-card success|failed|aborted"> with a cloud mascot
+   (.hardis-mascot happy|dizzy|asleep), a text and buttons. */
+.slds-scope[data-theme] .hardis-finish-card {
+  --finish-surface: var(--slds-g-color-neutral-base-95);
+  --finish-border: var(--slds-g-color-neutral-base-80);
+  --finish-ink: var(--slds-g-color-neutral-base-30);
+  --finish-cloud: var(--slds-g-color-neutral-base-90);
+  --finish-line: var(--slds-g-color-neutral-base-50);
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.8rem;
+  margin: 0.5rem 0 0.4rem;
+  padding: 0.55rem 0.9rem;
+  border: 1.5px solid var(--finish-border);
+  border-radius: 12px;
+  background: var(--finish-surface);
+}
+.slds-scope[data-theme] .hardis-finish-card.success {
+  --finish-surface: var(--slds-g-color-palette-green-95);
+  --finish-border: var(--slds-g-color-palette-green-70);
+  --finish-ink: var(--slds-g-color-palette-green-30);
+  --finish-cloud: var(--slds-g-color-palette-green-90);
+  --finish-line: var(--slds-g-color-palette-green-50);
+}
+.slds-scope[data-theme] .hardis-finish-card.failed {
+  --finish-surface: var(--slds-g-color-palette-red-95);
+  --finish-border: var(--slds-g-color-palette-red-70);
+  --finish-ink: var(--slds-g-color-palette-red-30);
+  --finish-cloud: var(--slds-g-color-palette-red-90);
+  --finish-line: var(--slds-g-color-palette-red-50);
+}
+.hardis-mascot {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--finish-ink);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hardis-mascot-cloud {
+  fill: var(--finish-cloud);
+  stroke: var(--finish-line);
+}
+.hardis-mascot.happy {
+  animation: hardis-mascot-hop 0.7s ease-out both;
+}
+@keyframes hardis-mascot-hop {
+  0% {
+    transform: translateY(14px) scale(0.85);
+  }
+  55% {
+    transform: translateY(-8px);
+  }
+  100% {
+    transform: none;
+  }
+}
+.hardis-finish-text {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.slds-scope[data-theme] .hardis-finish-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--finish-ink);
+}
+.slds-scope[data-theme] .hardis-finish-detail {
+  font-size: 0.8rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  color: var(--slds-g-color-neutral-base-30);
+}
+.hardis-finish-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+/* Pieces thrown once from the mascot, gone at the end. They start hidden, so
+   nothing shows when motion is reduced. */
+.hardis-confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.hardis-confetti i {
+  position: absolute;
+  left: 38px;
+  top: 50%;
+  width: 9px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--slds-g-color-palette-blue-50);
+  opacity: 0;
+  animation: hardis-confetti 1.6s cubic-bezier(0.15, 0.8, 0.3, 1) both;
+}
+.hardis-confetti i:nth-child(4n + 1) {
+  background: var(--slds-g-color-palette-purple-50);
+}
+.hardis-confetti i:nth-child(4n + 2) {
+  background: var(--slds-g-color-palette-teal-50);
+}
+.hardis-confetti i:nth-child(4n + 3) {
+  background: var(--slds-g-color-palette-orange-50);
+}
+.hardis-confetti i:nth-child(1) {
+  --x: 61px;
+  --y: -8px;
+  --r: -168deg;
+}
+.hardis-confetti i:nth-child(2) {
+  --x: 100px;
+  --y: 15px;
+  --r: -141deg;
+}
+.hardis-confetti i:nth-child(3) {
+  --x: 124px;
+  --y: -38px;
+  --r: -210deg;
+}
+.hardis-confetti i:nth-child(4) {
+  --x: 168px;
+  --y: 24px;
+  --r: -72deg;
+}
+.hardis-confetti i:nth-child(5) {
+  --x: 191px;
+  --y: -18px;
+  --r: 46deg;
+}
+.hardis-confetti i:nth-child(6) {
+  --x: 241px;
+  --y: 0px;
+  --r: -79deg;
+}
+.hardis-confetti i:nth-child(7) {
+  --x: 263px;
+  --y: -33px;
+  --r: -86deg;
+}
+.hardis-confetti i:nth-child(8) {
+  --x: 298px;
+  --y: -43px;
+  --r: 204deg;
+}
+.hardis-confetti i:nth-child(9) {
+  --x: 346px;
+  --y: -13px;
+  --r: 189deg;
+}
+.hardis-confetti i:nth-child(10) {
+  --x: 368px;
+  --y: -22px;
+  --r: -136deg;
+}
+.hardis-confetti i:nth-child(11) {
+  --x: 403px;
+  --y: -9px;
+  --r: 101deg;
+}
+.hardis-confetti i:nth-child(12) {
+  --x: 439px;
+  --y: -35px;
+  --r: 212deg;
+}
+.hardis-confetti i:nth-child(13) {
+  --x: 481px;
+  --y: -3px;
+  --r: 123deg;
+}
+.hardis-confetti i:nth-child(14) {
+  --x: 508px;
+  --y: 18px;
+  --r: -93deg;
+}
+.hardis-confetti i:nth-child(15) {
+  --x: 535px;
+  --y: -15px;
+  --r: 22deg;
+}
+.hardis-confetti i:nth-child(16) {
+  --x: 572px;
+  --y: -35px;
+  --r: 198deg;
+}
+@keyframes hardis-confetti {
+  0% {
+    transform: none;
+    opacity: 0;
+  }
+  10%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--x), var(--y)) rotate(var(--r));
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hardis-mascot.happy,
+  .hardis-confetti i {
+    animation: none;
+  }
 }
 
 /* --- Reports dock (bottom bar, appears when a command produces output) --- */

@@ -28,6 +28,7 @@ import {
   readModuleFile,
   REPO_ROOT,
 } from "./lwcSourceUtils";
+import { buildMajorBranches } from "./pipelineFixtures";
 
 /**
  * Development orgs of the DevOps Pipeline: developer sandboxes and scratch orgs registered by
@@ -231,16 +232,22 @@ suite("Development orgs", () => {
       assert.doesNotMatch(js, /setDevOrgsDisplay|displayDevOrgs/);
     });
 
-    test("the diagram card has the Major branches / Feature branches / Dev orgs switch, never the old toggle", () => {
+    test("the diagram card has the Major branches / Pull Requests / Dev orgs switch, never the old toggle", () => {
       const html = readModuleFile("pipeline", "pipeline.html");
       assert.match(
         html,
         /<div class="pipeline-diagram-toolbar">[\s\S]*handleShowMajorBranchesView[\s\S]*handleShowFeatureBranchesView[\s\S]*handleShowDevOrgsView/,
       );
-      // Not in the header anymore: the switch comes after the diagram container opens
+      // A row above the diagram: nothing covers it, and nothing follows its layout
       assert.ok(
-        html.indexOf("pipeline-view-switch") >
-          html.indexOf('class="pipeline-container"'),
+        html.indexOf("pipeline-diagram-toolbar") <
+          html.indexOf("mermaidViewportClass"),
+      );
+      const css = readModuleFile("pipeline", "pipeline.css");
+      const toolbar = css.slice(css.indexOf(".pipeline-diagram-toolbar {"));
+      assert.doesNotMatch(
+        toolbar.slice(0, toolbar.indexOf("}")),
+        /position: absolute/,
       );
       assert.doesNotMatch(
         html,
@@ -270,15 +277,12 @@ suite("Development orgs", () => {
       );
     });
 
-    test("a click on a + node registers an org on its branch, before the other routes", () => {
+    test("the + of a list registers an org on its branch", () => {
       const js = readModuleFile("pipeline", "pipeline.js");
-      const addRoute = js.indexOf('nodeIdentifier.endsWith("DevOrgAdd")');
-      const devOrgRoute = js.indexOf('nodeIdentifier.endsWith("DevOrg")');
-      assert.ok(addRoute > 0, "DevOrgAdd route");
-      assert.ok(addRoute < devOrgRoute, "DevOrgAdd route first");
+      assert.match(js, /case "addDevOrg":\s*this\.handleAddDevOrg\(key\);/);
       assert.match(
         js,
-        /command: `sf hardis:project:dev-org:register --target-branch \$\{slot\.branch\}`/,
+        /SAFE_BRANCH_NAME\.test\(group\.targetBranch \|\| ""\)[\s\S]*?command: `sf hardis:project:dev-org:register --target-branch \$\{group\.targetBranch\}`/,
       );
     });
   });
@@ -813,8 +817,8 @@ suite("Development orgs", () => {
         "utf8",
       );
       const connect = source.slice(
-        source.indexOf('type === "connectDevOrg"'),
-        source.indexOf('type === "registerDevOrg"'),
+        source.indexOf("function connectDevOrg("),
+        source.indexOf("async function checkDevOrgConnection("),
       );
       // No setDefault: sfdx-hardis asks
       assert.match(
@@ -913,7 +917,7 @@ suite("Development orgs", () => {
       );
       assert.match(
         source,
-        /type === "connectDevOrg"[\s\S]*?buildOrgReconnectCommand\(/,
+        /type === "connectDevOrg"\) \{[^}]*?connectDevOrg\(\s*data\?\.orgId,/,
       );
     });
 
@@ -935,24 +939,19 @@ suite("Development orgs", () => {
   });
 
   suite("nodes in the diagram", () => {
-    const branches = [
-      { branchName: "integration", level: 50, mergeTargets: ["uat"] },
-      { branchName: "uat", level: 70, mergeTargets: ["main"] },
-      { branchName: "main", level: 100, mergeTargets: [] },
-    ].map((branch) => ({
-      ...branch,
-      instanceUrl: "",
-      jobs: [],
-      jobsStatus: "unknown",
-    }));
+    const branches = buildMajorBranches([
+      ["integration", 50, ["uat"]],
+      ["uat", 70, ["main"]],
+      ["main", 100, []],
+    ]);
 
-    function diagram(
+    function build(
       orgs: DevOrgView[],
       withDevOrgs: boolean,
       onlyMajor = false,
       addBranches: string[] = [],
-    ): string {
-      return new BranchStrategyMermaidBuilder(
+    ) {
+      const builder = new BranchStrategyMermaidBuilder(
         branches,
         true,
         [],
@@ -962,13 +961,24 @@ suite("Development orgs", () => {
         undefined,
         {},
         orgs,
-      ).build({
+      );
+      const text = builder.build({
         format: "string",
         withMermaidTag: false,
         onlyMajorBranches: onlyMajor,
         devOrgs: withDevOrgs,
         devOrgAddBranches: addBranches,
       }) as string;
+      return { text, groups: builder.getDevOrgGroups() };
+    }
+
+    function diagram(
+      orgs: DevOrgView[],
+      withDevOrgs: boolean,
+      onlyMajor = false,
+      addBranches: string[] = [],
+    ): string {
+      return build(orgs, withDevOrgs, onlyMajor, addBranches).text;
     }
 
     const orgs = devOrgs([
@@ -989,144 +999,93 @@ suite("Development orgs", () => {
       }),
     ]);
 
-    test("each org is a node left of the branch it targets, linked without arrowhead, the behind count on the line", () => {
-      const text = diagram(orgs, true);
-      const nodeA = devOrgNodeName(ORG_A);
-      assert.match(
-        text,
-        new RegExp(`${nodeA}\\(\\[".*dev-alpha.*"\\]\\):::salesforceDev\\b`),
-      );
-      // Name only on the node: no owner, no count bubble (that one means Pull Requests to promote)
-      assert.doesNotMatch(text, /Jane Doe/);
-      assert.doesNotMatch(
-        text,
-        new RegExp(`${nodeA}\\(\\[[^\\n]*hardis-node-count`),
-      );
-      assert.match(
-        text,
-        new RegExp(
-          `${nodeA} -\\.-\\|"<span class='hardis-pill hardis-chip hardis-status-pending hardis-chip-backpromote' data-behind='2' data-dev-org='${nodeA}' style='cursor:pointer;' title='[^']+'>[^<]+</span>"\\| integrationBranch\\n`,
-        ),
-      );
+    test("the orgs of a branch are one list linked to it without arrowhead", () => {
+      const { text, groups } = build(orgs, true);
+      assert.match(text, /integrationDevOrgList\(.*\):::diagramList\n/);
+      assert.match(text, /integrationDevOrgList -\.+- integrationBranch\n/);
+      assert.match(text, /uatDevOrgList -\.+- uatBranch\n/);
       // No arrowhead on either side: an org never deploys to a branch
-      assert.doesNotMatch(text, /<-\.->|DevOrg -\.->/);
-      // An org whose missing Pull Requests are not known yet gets a line without chip
-      assert.match(
-        text,
-        new RegExp(`${devOrgNodeName(ORG_C)} -\\.- integrationBranch\\n`),
-      );
-      assert.match(
-        text,
-        /subgraph SalesforceDevOrgsintegration \["[^"[\]]+"\]/,
-      );
-      assert.match(text, /subgraph SalesforceDevOrgsuat /);
-      assert.match(text, /style SalesforceDevOrgsintegration /);
+      assert.doesNotMatch(text, /DevOrgList [^\n]*>/);
       assert.match(
         text,
         /linkStyle [0-9,]+ stroke:#0176d3,stroke-width:1.5px,color:#66788a/,
       );
+      assert.deepStrictEqual(
+        groups.map((group) => [group.targetBranch, group.devOrgNodeNames]),
+        [
+          ["integration", [devOrgNodeName(ORG_A), devOrgNodeName(ORG_C)]],
+          ["uat", [devOrgNodeName(ORG_B)]],
+        ],
+      );
     });
 
-    test("the node of an org shows the star of the default org and its first tags", () => {
-      const nodeOf = (overrides: any) =>
-        diagram(devOrgs([rawOrg(overrides)]), true)
-          .split("\n")
-          .find((line) =>
-            line.trim().startsWith(`${devOrgNodeName(ORG_A)}([`),
-          ) || "";
-      const chipsOf = (node: string) =>
-        [...node.matchAll(/hardis-dev-org-tag'>([^<]+)</g)].map(
-          (match) => match[1],
-        );
-      const plain = nodeOf({ isDefault: false, tags: [] });
-      assert.ok(plain && !/★|<br\/>|hardis-dev-org-tag/.test(plain), plain);
-      const older = nodeOf({});
-      assert.ok(older && !/★|hardis-dev-org-tag/.test(older), older);
-      const tagged = nodeOf({ isDefault: true, tags: ["agentforce", "qa"] });
-      assert.match(tagged, /★<\/span><br\/>/);
-      assert.deepStrictEqual(chipsOf(tagged), ["agentforce", "qa"]);
-      const many = nodeOf({
-        tags: ["a", "b", "a-very-long-tag-of-a-project", "d", "e"],
-      });
-      assert.doesNotMatch(many, /★/);
-      assert.deepStrictEqual(chipsOf(many), [
-        "a",
-        "b",
-        "a-very-long-tag…",
-        "+2",
+    test("my orgs come first, then the default one, the inactive ones last", () => {
+      const { groups } = build(
+        devOrgs([
+          rawOrg({ name: "a-stale", isMine: true, stale: true }),
+          rawOrg({ orgId: ORG_B, name: "b-other", isMine: false }),
+          rawOrg({
+            orgId: ORG_C,
+            name: "c-default",
+            isMine: false,
+            isDefault: true,
+          }),
+          rawOrg({ orgId: "00D000000000004AAA", name: "z-mine", isMine: true }),
+        ]),
+        true,
+      );
+      assert.deepStrictEqual(groups[0].devOrgNodeNames, [
+        devOrgNodeName("00D000000000004AAA"),
+        devOrgNodeName(ORG_C),
+        devOrgNodeName(ORG_B),
+        devOrgNodeName(ORG_A),
       ]);
-      assert.match(many, /title='a, b, a-very-long-tag-of-a-project, d, e'/);
-      assert.doesNotMatch(nodeOf({ tags: ["<img src=x>'"] }), /<img/);
     });
 
-    test("a stale org and an org whose missing Pull Requests are unknown have their own class", () => {
-      const text = diagram(orgs, true);
-      assert.match(
-        text,
-        new RegExp(
-          `${devOrgNodeName(ORG_B)}\\(\\[.*\\):::salesforceDevStale\\b`,
-        ),
+    test("no name of an org is written in the diagram, the webview draws the rows", () => {
+      const { text } = build(
+        devOrgs([rawOrg({ name: "<img src=x>", tags: ["<b>"] })]),
+        true,
       );
-      assert.match(
-        text,
-        new RegExp(
-          `${devOrgNodeName(ORG_C)}\\(\\[.*\\):::salesforceDevUnknown\\b`,
-        ),
-      );
-      assert.match(text, /classDef salesforceDevStale /);
-      assert.match(text, /classDef salesforceDevUnknown /);
+      assert.doesNotMatch(text, /<img|<b>|Jane Doe/);
     });
 
     test("an org whose target branch is not drawn is left out", () => {
-      assert.doesNotMatch(diagram(orgs, true), /elsewhere/);
+      const { text, groups } = build(orgs, true);
+      assert.doesNotMatch(text, /not-in-pipeline/);
+      assert.ok(!groups.some((g) => g.targetBranch === "not-in-pipeline"));
     });
 
-    test("the Dev orgs view draws every org, mine or not, next to the major branches", () => {
-      const text = diagram(orgs, true, true);
-      assert.match(text, /dev-alpha/);
-      assert.match(text, /dev-bravo/);
-      assert.match(text, /subgraph SalesforceDevOrgsintegration /);
-    });
-
-    test("a target branch no org targets gets a + node linked to it, the others none", () => {
-      const text = diagram(devOrgs([rawOrg()]), true, true, [
+    test("a target branch no org targets gets an empty list, to register one", () => {
+      const { text, groups } = build(devOrgs([rawOrg()]), true, true, [
         "integration",
         "uat",
         "not-in-pipeline",
       ]);
-      assert.match(
-        text,
-        /uatDevOrgAdd\(\["<span class='hardis-dev-org-add' title='[^']+'>\+<\/span>"\]\):::salesforceDevAdd/,
-      );
-      assert.match(text, /uatDevOrgAdd -\.- uatBranch\n/);
-      assert.doesNotMatch(text, /integrationDevOrgAdd/);
-      assert.doesNotMatch(text, /not-in-pipeline/);
-      assert.strictEqual((text.match(/DevOrgAdd\(/g) || []).length, 1);
-      assert.match(text, /classDef salesforceDevAdd /);
-    });
-
-    test("no + node without devOrgs", () => {
-      assert.doesNotMatch(
-        diagram([], false, true, ["integration"]),
-        /DevOrgAdd/,
-      );
-    });
-
-    test("a cut off count shows a plus", () => {
-      const text = diagram(
-        devOrgs([
-          rawOrg({ behind: { ...rawOrg().behind, count: 7, cutOff: true } }),
+      assert.match(text, /uatDevOrgList -\.+- uatBranch\n/);
+      assert.deepStrictEqual(
+        groups.map((group) => [
+          group.targetBranch,
+          group.devOrgNodeNames.length,
         ]),
-        true,
+        [
+          ["integration", 1],
+          ["uat", 0],
+        ],
       );
-      assert.match(text, /data-behind='7\+'/);
+    });
+
+    test("no list without devOrgs", () => {
+      const { text, groups } = build([], false, true, ["integration"]);
+      assert.doesNotMatch(text, /DevOrgList/);
+      assert.deepStrictEqual(groups, []);
     });
 
     test("without devOrgs, the full and the major branches diagrams are the ones without development orgs", () => {
       const without = diagram([], false);
       assert.strictEqual(diagram(orgs, false), without);
       assert.strictEqual(diagram(orgs, false, true), diagram([], false, true));
-      assert.doesNotMatch(without, /DevOrg|salesforceDev|SalesforceDevOrgs/);
+      assert.doesNotMatch(without, /DevOrg/);
     });
   });
 
@@ -1177,17 +1136,19 @@ suite("Development orgs", () => {
       );
     });
 
-    test("a click on the chip of an org opens its backpromote, before the node routes", () => {
+    test("a click in a list is routed before the nodes, the chip of an org to its backpromote", () => {
       const js = readModuleFile("pipeline", "pipeline.js");
-      const chipRoute = js.indexOf(
-        'target.closest(".hardis-chip-backpromote")',
-      );
+      const listRoute = js.indexOf('target.closest("[data-list-action]")');
       const nodeLookup = js.indexOf(
         'const mermaidNode = target.closest("g.node");',
       );
-      assert.ok(chipRoute > 0, "chip route");
-      // The chip sits in the label of a line, outside any node: checked before the node lookup
-      assert.ok(chipRoute < nodeLookup, "chip route before the node lookup");
+      assert.ok(listRoute > 0, "list route");
+      assert.ok(listRoute < nodeLookup, "list route before the node lookup");
+      assert.match(
+        js,
+        /case "backpromote":\s*this\.handleBackpromoteDevOrgChip\(key\);/,
+      );
+      assert.match(js, /case "devOrg":\s*this\.handleOpenDevOrgNode\(key\);/);
       assert.match(
         js,
         /type: "backpromoteDevOrg",\s*data: \{ orgId: devOrg\.orgId, parentBranch: devOrg\.targetBranch \}/,
@@ -1212,26 +1173,6 @@ suite("Development orgs", () => {
         /emitCommandCompleted\("hardis:work:backpromote", "success"\)/,
       );
       assert.ok(isDevOrgsChangeCommand("hardis:work:backpromote"));
-    });
-
-    test("the line to a development org is never animated like a pending job", () => {
-      const js = readModuleFile("pipeline", "pipeline.js");
-      const skip = js.indexOf(
-        'label.querySelector(".hardis-chip-backpromote")',
-      );
-      const pending = js.indexOf(
-        'label.querySelector(".hardis-status-pending")',
-      );
-      assert.ok(skip > 0, "backpromote chip skipped");
-      assert.ok(skip < pending, "skipped before the pending check");
-    });
-
-    test("a click on a development org opens its details, before the org node route", () => {
-      const js = readModuleFile("pipeline", "pipeline.js");
-      const devOrgRoute = js.indexOf('nodeIdentifier.endsWith("DevOrg")');
-      const orgRoute = js.indexOf('nodeIdentifier.endsWith("Org")');
-      assert.ok(devOrgRoute > 0, "DevOrg route");
-      assert.ok(devOrgRoute < orgRoute, "DevOrg route before the Org one");
     });
 
     test("the Edit form sends the tags and the default org to sfdx-hardis, only when they changed", () => {
@@ -1420,7 +1361,10 @@ suite("Development orgs", () => {
         "utf8",
       );
       assert.match(command, /targetOrgUsername/);
-      assert.match(command, /acceptChoices\(current, requestedChoices\)/);
+      assert.match(
+        command,
+        /acceptRequestedChoices\(current, requestedChoices\)/,
+      );
     });
 
     test("every label is translated in the 9 locales, used, and clean", () => {
@@ -1429,24 +1373,15 @@ suite("Development orgs", () => {
         readModuleFile("devOrgDetails", "devOrgDetails.html"),
         readModuleFile("pipeline", "pipeline.js"),
         readModuleFile("pipeline", "pipeline.html"),
+        readModuleFile("diagramListUtils", "diagramListUtils.js"),
         fs.readFileSync(
           path.join(REPO_ROOT, "src", "commands", "showPipeline.ts"),
-          "utf8",
-        ),
-        fs.readFileSync(
-          path.join(
-            REPO_ROOT,
-            "src",
-            "utils",
-            "pipeline",
-            "branchStrategyMermaidBuilder.ts",
-          ),
           "utf8",
         ),
       ].join("\n");
       const used = new Set<string>();
       for (const match of sources.matchAll(
-        /(?:i18n\.|t\(")((?:devOrg|legendDevOrg|menuDevOrgs|menuRegisterDevOrg)\w*)/g,
+        /(?:i18n\.|\bt\(\s*")((?:devOrg|legendDevOrg|menuDevOrgs|menuRegisterDevOrg)\w*)/g,
       )) {
         used.add(match[1]);
       }

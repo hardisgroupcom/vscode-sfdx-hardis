@@ -6,6 +6,11 @@ import { LightningElement, api, track } from "lwc";
 import { SharedMixin } from "s/sharedMixin";
 import { getAvatarClass, getInitials } from "s/avatarUtils";
 import {
+  drawDevOrgList,
+  drawFeatureList,
+  getActiveJobUrl,
+} from "s/diagramListUtils";
+import {
   getActionTypeLabel,
   getActionTypeIconName,
   getActionTypePillClass,
@@ -72,6 +77,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   @track ticketProviderName = "";
   @track ticketProviderKey = "";
   @track currentBranchPullRequest = null;
+  // The legend of the diagram opens with its button
+  @track showLegend = false;
   @track openPullRequests = [];
   // View of the switch above the diagram: "majorBranches", "featureBranches" or "devOrgs". The
   // panel always opens on the feature branches.
@@ -680,8 +687,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       }
     }
 
-    // Store "+N more" feature-branch groups (node name -> descriptor) so a click
-    // on the group node or its aggregated link opens a modal listing its PRs.
+    // Lists of feature branches (node name -> descriptor), to draw their rows and to open the
+    // modal listing their PRs.
     this.featureBranchGroupsMap = new Map();
     if (
       this.pipelineData &&
@@ -1389,7 +1396,6 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     }
     // The bubbles are sized for the scale just set: drawn again at every fit
     this._drawNodeCountBubbles(mermaidSvg);
-    this._placeDiagramToolbar(mermaidSvg);
   }
 
   _getAvailableMermaidViewportHeight(viewport) {
@@ -1571,12 +1577,21 @@ export default class Pipeline extends SharedMixin(LightningElement) {
 
   get openPrTabLabel() {
     const count = this.openPullRequests ? this.openPullRequests.length : 0;
-    const prLabelPlural = this.prButtonInfo?.pullRequestLabel
+    const prLabel = this.pullRequestsLabel;
+    return count > 0
+      ? this.t("openPrTabLabelWithCount", { prLabel, count })
+      : this.t("openPrTabLabel", { prLabel });
+  }
+
+  // As the git provider names them: Pull Requests, or Merge Requests on GitLab
+  get pullRequestsLabel() {
+    return this.prButtonInfo?.pullRequestLabel
       ? this.prButtonInfo.pullRequestLabel + "s"
       : this.i18n.pullRequests;
-    return count > 0
-      ? this.t("openPrTabLabelWithCount", { prLabel: prLabelPlural, count })
-      : this.t("openPrTabLabel", { prLabel: prLabelPlural });
+  }
+
+  get pipelineViewTitle() {
+    return this.t("pipelineViewTitle", { prLabel: this.pullRequestsLabel });
   }
 
   get currentPRCardTitle() {
@@ -1712,6 +1727,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
         if (mermaidSvg) {
           this._applyMermaidZoom(mermaidSvg);
           this._decorateMermaidNodes(mermaidSvg);
+          this._drawDiagramLists(mermaidSvg);
           this._bindPullRequestPills(mermaidSvg);
           mermaidSvg.addEventListener("click", (event) => {
             if (this._suppressNextMermaidClick) {
@@ -1721,12 +1737,10 @@ export default class Pipeline extends SharedMixin(LightningElement) {
               return;
             }
             const target = event.target;
-            // The chip of the Pull Requests a development org misses: its backpromote
-            const backpromoteChip = target.closest(".hardis-chip-backpromote");
-            if (backpromoteChip) {
-              this.handleBackpromoteDevOrgChip(
-                backpromoteChip.getAttribute("data-dev-org"),
-              );
+            // A row of the lists of feature branches or development orgs
+            const listAction = target.closest("[data-list-action]");
+            if (listAction) {
+              this._handleDiagramListClick(listAction, event);
               return;
             }
 
@@ -1737,30 +1751,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
             const targetId = mermaidNode.getAttribute("id") || "";
             const nodeIdentifier = this._extractNodeIdentifier(targetId);
 
-            // The "+" node of a target branch with no development org: register one
-            if (nodeIdentifier && nodeIdentifier.endsWith("DevOrgAdd")) {
-              this.handleAddDevOrgNode(nodeIdentifier);
-              return;
-            }
-
-            // A development org (checked first: its node id ends with "Org" too)
-            if (
-              nodeIdentifier &&
-              nodeIdentifier.endsWith("DevOrg") &&
-              this.devOrgsByNodeName.has(nodeIdentifier)
-            ) {
-              this.handleOpenDevOrgNode(nodeIdentifier);
-              return;
-            }
-
             if (nodeIdentifier && nodeIdentifier.endsWith("Org")) {
               this.handleOpenOrgNode(nodeIdentifier);
-              return;
-            }
-
-            // "+N more" group node -> modal with all PRs targeting that branch
-            if (nodeIdentifier && nodeIdentifier.endsWith("FeaturesGroup")) {
-              this.handleShowFeatureBranchGroup(nodeIdentifier);
               return;
             }
 
@@ -1777,9 +1769,6 @@ export default class Pipeline extends SharedMixin(LightningElement) {
               );
             }
           });
-
-          // Make the aggregated "+N more" links clickable (open the PR modal).
-          this._bindFeatureGroupEdgeClicks(mermaidSvg);
         }
 
         // Apply animation classes to links with running/pending PRs
@@ -1794,129 +1783,46 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       });
   }
 
+  // Links with a running or pending job move. Labels and paths are in two separate groups: the
+  // label carries the id of its link, which ends the id of its path. Never pair them by position,
+  // since an invisible link has a label and no path.
   applyLinkAnimations() {
-    // Apply CSS animations to any Mermaid link containing running/pending emojis
-    // The key insight: edge labels and edge paths are in SEPARATE sibling groups
-    // We need to match them by index position
     const mermaidSvg = this.template.querySelector(".mermaid svg");
     if (!mermaidSvg) {
       console.warn("Mermaid SVG not found for animation");
       return;
     }
+    const animate = (path, isRunning, isPending) => {
+      if (path && isRunning) {
+        path.classList.add("edge-animation-fast");
+      } else if (path && isPending) {
+        path.classList.add("edge-animation-slow");
+      }
+    };
 
-    // Find the edgeLabels group (contains all edge label text)
-    const edgeLabelsGroup = mermaidSvg.querySelector("g.edgeLabels");
-    if (!edgeLabelsGroup) {
-      console.warn("No edgeLabels group found");
-      return;
-    }
-
-    // Find the edgePaths group (contains all edge path elements)
-    const edgePathsGroup = mermaidSvg.querySelector("g.edgePaths");
-    if (!edgePathsGroup) {
-      console.warn("No edgePaths group found");
-      return;
-    }
-
-    // Get all individual edge labels and paths
-    const edgeLabels = edgeLabelsGroup.querySelectorAll("g.edgeLabel");
-    const edgePaths = edgePathsGroup.querySelectorAll("path.flowchart-link");
-
-    if (edgeLabels.length === 0 || edgePaths.length === 0) {
-      console.warn("No edge labels or paths found");
-      return;
-    }
-
-    if (edgeLabels.length !== edgePaths.length) {
-      console.warn(
-        `Mismatch: ${edgeLabels.length} labels but ${edgePaths.length} paths`,
+    // The link of a list of feature branches has no text: it moves with the jobs of its Pull
+    // Requests
+    for (const group of this.featureBranchGroupsMap.values()) {
+      const statuses = (group.pullRequests || []).map((pr) => pr.jobsStatus);
+      animate(
+        mermaidSvg.querySelector(
+          `g.edgePaths path[id*="L_${group.nodeName}_"]`,
+        ),
+        statuses.includes("running"),
+        statuses.includes("pending"),
       );
     }
 
-    // Match labels to paths by index
-    const maxIndex = Math.min(edgeLabels.length, edgePaths.length);
-
-    for (let i = 0; i < maxIndex; i++) {
-      const label = edgeLabels[i];
-      const path = edgePaths[i];
-
-      // The orange chip of the Pull Requests to backpromote is no job status: its dotted line
-      // to a development org never moves
-      if (label.querySelector(".hardis-chip-backpromote")) {
-        continue;
-      }
-
-      // Status is carried by the chip CSS classes emitted by the mermaid
-      // builder (hardis-status-*); keep the legacy emoji check as fallback.
-      const labelText = label.textContent || "";
-      const hasRunning =
-        !!label.querySelector(".hardis-status-running") ||
-        labelText.includes("⚙️");
-      const hasPending =
-        !!label.querySelector(".hardis-status-pending") ||
-        labelText.includes("⏳");
-
-      if (hasRunning || hasPending) {
-        // Apply the same animation class based on job status (running vs pending)
-        // Both git PR jobs and deployment jobs use identical animations
-        const animationClass = hasRunning
-          ? "edge-animation-fast"
-          : "edge-animation-slow";
-        path.classList.add(animationClass);
-        // Force browser to recognize the class change
-        void path.offsetWidth;
-      }
-    }
-  }
-
-  // Bind a click handler on each aggregated "+N more" link so clicking it opens
-  // the same PR modal as its group node. The group's edgeIndex matches the SVG
-  // edge order (declaration order), the same index correspondence relied on by
-  // applyLinkAnimations(). Only meaningful for the full diagram (feature
-  // branches shown), where the group edges exist.
-  _bindFeatureGroupEdgeClicks(mermaidSvg) {
-    if (
-      this.currentDiagram !== this.pipelineData?.mermaidDiagram ||
-      !mermaidSvg
-    ) {
-      return;
-    }
-    if (
-      !this.featureBranchGroupsMap ||
-      this.featureBranchGroupsMap.size === 0
-    ) {
-      return;
-    }
-    const edgePathsGroup = mermaidSvg.querySelector("g.edgePaths");
-    const edgeLabelsGroup = mermaidSvg.querySelector("g.edgeLabels");
-    if (!edgePathsGroup) {
-      return;
-    }
-    const edgePaths = edgePathsGroup.querySelectorAll("path.flowchart-link");
-    const edgeLabels = edgeLabelsGroup
-      ? edgeLabelsGroup.querySelectorAll("g.edgeLabel")
-      : [];
-    for (const group of this.featureBranchGroupsMap.values()) {
-      const idx = group.edgeIndex;
-      if (typeof idx !== "number" || idx < 0 || idx >= edgePaths.length) {
-        continue;
-      }
-      const bindClick = (element) => {
-        if (!element) {
-          return;
-        }
-        element.style.cursor = "pointer";
-        element.addEventListener("click", (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          this.handleShowFeatureBranchGroup(group.nodeName);
-        });
-      };
-      // The thin path is the primary target; the label gives a larger hit area.
-      bindClick(edgePaths[idx]);
-      if (idx < edgeLabels.length) {
-        bindClick(edgeLabels[idx]);
-      }
+    for (const label of mermaidSvg.querySelectorAll(
+      "g.edgeLabels g.label[data-id]",
+    )) {
+      animate(
+        mermaidSvg.querySelector(
+          `g.edgePaths path[id$="${label.getAttribute("data-id")}"]`,
+        ),
+        !!label.querySelector(".hardis-status-running"),
+        !!label.querySelector(".hardis-status-pending"),
+      );
     }
   }
 
@@ -2400,7 +2306,35 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     return String(this.diagramView === "devOrgs");
   }
 
-  // Legend entry of the development org nodes: only while they are drawn
+  get majorBranchesCount() {
+    return (this.pipelineData?.orgs || []).length;
+  }
+
+  // Number of open Pull Requests, not of branches with a list
+  get featureBranchesCount() {
+    return (this.pipelineData?.featureBranchGroups || []).reduce(
+      (total, group) => total + (group.pullRequests || []).length,
+      0,
+    );
+  }
+
+  get devOrgsCount() {
+    return (this.pipelineData?.devOrgs || []).length;
+  }
+
+  get legendButtonPressed() {
+    return String(this.showLegend);
+  }
+
+  get legendButtonClass() {
+    return this.showLegend ? "hardis-seg on" : "hardis-seg";
+  }
+
+  handleToggleLegend() {
+    this.showLegend = !this.showLegend;
+  }
+
+  // Legend entry of the development orgs: only while they are drawn
   get showDevOrgsLegend() {
     return (
       this.diagramView === "devOrgs" &&
@@ -2478,8 +2412,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
 
   // Versions toggle: saved in the extension settings, and the first time it is turned on the
   // versions are listed in the background
-  handleToggleVersions() {
-    const value = !this.showReleaseVersions;
+  handleToggleVersions(event) {
+    const value = event.target.checked === true;
     this._setShowReleaseVersions(value);
     window.sendMessageToVSCode({
       type: "saveShowReleaseVersions",
@@ -2513,19 +2447,19 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     }, 0);
   }
 
-  // "+" node: register an org on its branch; the org, the owner and the users are asked in the
+  // "+" of a list: register an org on its branch; the org, the owner and the users are asked in the
   // command runner
-  handleAddDevOrgNode(nodeName) {
-    const slot = (this.pipelineData?.devOrgAddNodes || []).find(
-      (node) => node.nodeName === nodeName,
+  handleAddDevOrg(nodeName) {
+    const group = (this.pipelineData?.devOrgGroups || []).find(
+      (candidate) => candidate.nodeName === nodeName,
     );
-    if (!slot || !/^[\w./-]+$/.test(slot.branch || "")) {
+    if (!group || !SAFE_BRANCH_NAME.test(group.targetBranch || "")) {
       return;
     }
     window.sendMessageToVSCode({
       type: "runCommand",
       data: {
-        command: `sf hardis:project:dev-org:register --target-branch ${slot.branch}`,
+        command: `sf hardis:project:dev-org:register --target-branch ${group.targetBranch}`,
       },
     });
   }
@@ -2591,7 +2525,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     window.sendMessageToVSCode({ type: "refreshDevOrgs", data: {} });
   }
 
-  // The chip on the line of an org: the Backpromote panel on that org, from its target branch.
+  // The orange chip of an org: the Backpromote panel on that org, from its target branch.
   // VS Code finds the org among the ones connected here; else the panel asks for it.
   handleBackpromoteDevOrgChip(nodeName) {
     const devOrg = this.devOrgsByNodeName.get(nodeName);
@@ -3074,8 +3008,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       .replace(/-+/g, "-");
   }
 
-  // Open a modal listing all pull requests targeting the branch behind a
-  // "+N more" group node (both the folded and still-visible ones).
+  // Open a modal listing all the pull requests of a list of feature branches, the ones that have a
+  // row and the other ones.
   handleShowFeatureBranchGroup(nodeIdentifier) {
     const group = this.featureBranchGroupsMap.get(nodeIdentifier);
     if (!group) {
@@ -3613,9 +3547,16 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     }
     const nodes = mermaidSvg.querySelectorAll("g.node");
     const runningCheckNodes = this._runningMajorBranchCheckNodeNames();
+    // The rows of a list are buttons, its box does nothing
+    const lists = [
+      ...(this.pipelineData?.featureBranchGroups || []),
+      ...(this.pipelineData?.devOrgGroups || []),
+    ].map((group) => group.nodeName);
     this._drawNodeCountBubbles(mermaidSvg);
-    this._placeDiagramToolbar(mermaidSvg);
     nodes.forEach((node) => {
+      if (lists.includes(this._extractNodeIdentifier(node.id))) {
+        return;
+      }
       node.style.cursor = "pointer";
       node.setAttribute("tabindex", "0");
       // A major branch whose deployment check is running pulses (pipeline.css), its running dot
@@ -3624,6 +3565,80 @@ export default class Pipeline extends SharedMixin(LightningElement) {
         node.classList.add("hardis-node-check-running");
       }
     });
+  }
+
+  // The rows of the lists of feature branches and development orgs, in the boxes the diagram
+  // reserved for them
+  _drawDiagramLists(mermaidSvg) {
+    const t = (key, params) => this.t(key, params);
+    const devOrgGroups = new Map(
+      (this.pipelineData?.devOrgGroups || []).map((group) => [
+        group.nodeName,
+        group,
+      ]),
+    );
+    for (const node of mermaidSvg.querySelectorAll("g.node")) {
+      const nodeName = this._extractNodeIdentifier(node.id);
+      const featureGroup = this.featureBranchGroupsMap.get(nodeName);
+      const devOrgGroup = devOrgGroups.get(nodeName);
+      if (featureGroup) {
+        drawFeatureList(node, featureGroup, {
+          prLabel: this.pullRequestsLabel,
+          currentPrNumber: this.currentBranchPullRequest?.number || 0,
+          t,
+        });
+      } else if (devOrgGroup) {
+        const devOrgs = devOrgGroup.devOrgNodeNames
+          .map((name) => this.devOrgsByNodeName.get(name))
+          .filter(Boolean);
+        drawDevOrgList(node, devOrgGroup, devOrgs, { t });
+      }
+    }
+  }
+
+  // Ctrl or Cmd click on a Pull Request opens it on the git provider, as its pills do
+  _handleDiagramListClick(element, event) {
+    event.preventDefault();
+    const key = element.getAttribute("data-list-key");
+    const pullRequest = () =>
+      (this.pipelineData?.featureBranchGroups || [])
+        .flatMap((group) => group.pullRequests || [])
+        .find((pr) => String(pr.number) === key);
+    switch (element.getAttribute("data-list-action")) {
+      case "job":
+        this._openWebUrl(getActiveJobUrl(pullRequest() || {}));
+        break;
+      case "pullRequest": {
+        const pr = pullRequest();
+        if (pr && (event.ctrlKey || event.metaKey)) {
+          this._openWebUrl(pr.webUrl);
+        } else if (pr) {
+          this.openPullRequestView({ pr });
+        }
+        break;
+      }
+      case "others":
+        this.handleShowFeatureBranchGroup(key);
+        break;
+      case "devOrg":
+        this.handleOpenDevOrgNode(key);
+        break;
+      case "backpromote":
+        this.handleBackpromoteDevOrgChip(key);
+        break;
+      case "addDevOrg":
+        this.handleAddDevOrg(key);
+        break;
+      default:
+        break;
+    }
+  }
+
+  _openWebUrl(value) {
+    const url = safeWebUrl(value);
+    if (url) {
+      window.sendMessageToVSCode({ type: "openExternal", data: { url } });
+    }
   }
 
   // The count bubbles of every node, for the scale the diagram has now. A diagram drawn while the
@@ -3644,51 +3659,6 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       this._drawNodeCountBubble(node, svgScale);
       this._drawNodeVersionChip(node);
     });
-  }
-
-  // The view switch and the Versions toggle sit inside the top left corner of the "Git Branches"
-  // group: the pipeline climbs from integration (bottom left) to production (top right), so that
-  // corner is empty whatever the view. They stay in the corner of the diagram (pipeline.css) while
-  // it is zoomed (it moves under them), or when the group is too narrow for them beside its title.
-  _placeDiagramToolbar(mermaidSvg) {
-    const toolbar = this.template.querySelector(".pipeline-diagram-toolbar");
-    if (!toolbar) {
-      return;
-    }
-    toolbar.style.top = "";
-    toolbar.style.left = "";
-    const container = toolbar.parentElement;
-    const group =
-      mermaidSvg && !this.isMermaidZoomed
-        ? mermaidSvg.querySelector('g.cluster[id$="GitBranches"]')
-        : null;
-    const frame = group ? group.querySelector("rect") : null;
-    if (!container || !frame) {
-      return;
-    }
-    const inset = 12;
-    const frameBox = frame.getBoundingClientRect();
-    const containerBox = container.getBoundingClientRect();
-    const toolbarBox = toolbar.getBoundingClientRect();
-    const title = group.querySelector(".cluster-label");
-    const titleBox = title ? title.getBoundingClientRect() : null;
-    const left = frameBox.left + inset;
-    const right = left + toolbarBox.width;
-    // Too narrow for the group itself: the corner of the diagram
-    if (frameBox.width <= 0 || right + inset > frameBox.right) {
-      return;
-    }
-    // Beside the title, or under it when the group is too narrow for both on one line
-    const besideTitle = !(
-      titleBox &&
-      titleBox.width > 0 &&
-      right + inset > titleBox.left
-    );
-    const top = besideTitle
-      ? frameBox.top + inset
-      : titleBox.bottom + inset / 2;
-    toolbar.style.left = `${Math.round(left - containerBox.left)}px`;
-    toolbar.style.top = `${Math.round(top - containerBox.top)}px`;
   }
 
   // Effective on-screen scale of the mermaid SVG: _applyMermaidZoom shrinks
@@ -6948,11 +6918,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   }
 
   handleOpenMajorBranchCheckJob() {
-    const url = safeWebUrl(this.modalMajorBranchCheck?.webUrl);
-    if (!url) {
-      return;
-    }
-    window.sendMessageToVSCode({ type: "openExternal", data: { url } });
+    this._openWebUrl(this.modalMajorBranchCheck?.webUrl);
   }
 
   handleOpenMajorBranchCheckDoc() {
@@ -7005,14 +6971,6 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       this.showReleaseVersions &&
       this.releaseVersionsFailed
     );
-  }
-
-  get versionsToggleClass() {
-    return this.showReleaseVersions ? "hardis-seg on" : "hardis-seg";
-  }
-
-  get versionsTogglePressed() {
-    return String(this.showReleaseVersions);
   }
 
   get versionsToggleBusy() {

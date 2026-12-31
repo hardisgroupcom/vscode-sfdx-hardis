@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import {
   BranchStrategyMermaidBuilder,
   DEFAULT_FEATURE_BRANCH_GROUP_THRESHOLD,
+  DevOrgGroup,
   FeatureBranchGroup,
 } from "./utils/pipeline/branchStrategyMermaidBuilder";
 import {
@@ -80,8 +81,8 @@ export interface PipelineData {
   mermaidDiagram: string;
   mermaidDiagramMajor: string;
   warnings: string[];
-  // Folded "+N more" feature-branch groups shown in the full diagram, so the
-  // webview can open a PR modal when a group node or its link is clicked.
+  // Lists of feature branches of the full diagram, one per target branch: the webview draws
+  // their rows
   featureBranchGroups: FeatureBranchGroup[];
   // Promotion branches switch of the project (sfdx-hardis enablePromotionBranches)
   promotionBranches?: PromotionBranchConfig;
@@ -112,8 +113,8 @@ export interface PipelineData {
   // The "Dev orgs" view: the major branches and every development org, without the feature
   // branches
   mermaidDiagramDevOrgs?: string;
-  // "+" nodes of that view: a target branch no development org targets yet
-  devOrgAddNodes?: Array<{ nodeName: string; branch: string }>;
+  // Its lists of development orgs, one per target branch: the webview draws their rows
+  devOrgGroups?: DevOrgGroup[];
   // developmentBranch and availableTargetBranches that are major branches of the pipeline
   devOrgTargetBranches?: string[];
 }
@@ -431,7 +432,7 @@ export class PipelineDataProvider {
       onlyMajorBranches: true,
     }) as string;
     // The "Dev orgs" view: the major branches and every development org, no feature branch,
-    // and a "+" node for each target branch no org targets yet (when the list is on)
+    // and an empty list for each target branch no org targets yet (when the list is on)
     const mermaidDiagramDevOrgs = mermaidBuilder.build({
       format: "string",
       withMermaidTag: true,
@@ -439,7 +440,7 @@ export class PipelineDataProvider {
       devOrgs: true,
       devOrgAddBranches: inputs.devOrgAddBranches,
     }) as string;
-    const devOrgAddNodes = mermaidBuilder.getDevOrgAddNodes();
+    const devOrgGroups = mermaidBuilder.getDevOrgGroups();
     // Build orgs for UI (not just for diagram)
     const orgs: OrgNode[] = majorOrgs.map((org) => ({
       name: org.branchName,
@@ -470,7 +471,7 @@ export class PipelineDataProvider {
       mermaidDiagramMajor,
       mermaidDiagramDevOrgs,
       featureBranchGroups,
-      devOrgAddNodes,
+      devOrgGroups,
       releaseVersioningEnabled,
       releaseVersionHistory: releaseVersioningEnabled
         ? releaseVersionList?.history || []
