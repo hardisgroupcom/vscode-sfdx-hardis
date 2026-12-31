@@ -232,7 +232,7 @@ suite("Development orgs", () => {
       assert.doesNotMatch(js, /setDevOrgsDisplay|displayDevOrgs/);
     });
 
-    test("the diagram card has the Major branches / Feature branches / Dev orgs switch, never the old toggle", () => {
+    test("the diagram card has the Major branches / Pull Requests / Dev orgs switch, never the old toggle", () => {
       const html = readModuleFile("pipeline", "pipeline.html");
       assert.match(
         html,

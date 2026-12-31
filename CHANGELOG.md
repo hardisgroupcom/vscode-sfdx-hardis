@@ -5,6 +5,7 @@
 - DevOps Pipeline:
   - The feature branches are listed per target branch, with the Pull Requests that need you first. A click on a row opens the Pull Request, a click on its status opens the job, and the status pulses while the job runs
   - The development orgs are listed per target branch, with their owner, tags and Pull Requests to backpromote, and a + to register one
+  - The Feature branches view is now named Pull Requests, or Merge Requests on GitLab
   - The buttons are in a row above the diagram, with the number of branches, Pull Requests and orgs, Versions is a toggle, and the legend opens with its own button
   - Fix the backpromote of a development org that could open on another org: it asks to connect to the org first when needed
   - The branches with the most branches behind them are at the bottom of the diagram

@@ -394,7 +394,7 @@ async function main() {
     );
   }
   // Lab 3.1 step 8 compares this picture with the learner's own panel, which has none of the Pull
-  // Requests of later labs: no open Pull Request, so the Feature branches view draws the major
+  // Requests of later labs: no open Pull Request, so the Pull Requests view draws the major
   // branches only (the panel has no toggle to hide feature branches anymore)
   if (pipelineState === "level3-split") {
     const fixture = JSON.parse(fs.readFileSync(gitProviderFixtureFile, "utf8"));

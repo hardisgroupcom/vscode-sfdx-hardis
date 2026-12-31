@@ -1577,12 +1577,21 @@ export default class Pipeline extends SharedMixin(LightningElement) {
 
   get openPrTabLabel() {
     const count = this.openPullRequests ? this.openPullRequests.length : 0;
-    const prLabelPlural = this.prButtonInfo?.pullRequestLabel
+    const prLabel = this.pullRequestsLabel;
+    return count > 0
+      ? this.t("openPrTabLabelWithCount", { prLabel, count })
+      : this.t("openPrTabLabel", { prLabel });
+  }
+
+  // As the git provider names them: Pull Requests, or Merge Requests on GitLab
+  get pullRequestsLabel() {
+    return this.prButtonInfo?.pullRequestLabel
       ? this.prButtonInfo.pullRequestLabel + "s"
       : this.i18n.pullRequests;
-    return count > 0
-      ? this.t("openPrTabLabelWithCount", { prLabel: prLabelPlural, count })
-      : this.t("openPrTabLabel", { prLabel: prLabelPlural });
+  }
+
+  get pipelineViewTitle() {
+    return this.t("pipelineViewTitle", { prLabel: this.pullRequestsLabel });
   }
 
   get currentPRCardTitle() {
@@ -3574,6 +3583,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       const devOrgGroup = devOrgGroups.get(nodeName);
       if (featureGroup) {
         drawFeatureList(node, featureGroup, {
+          prLabel: this.pullRequestsLabel,
           currentPrNumber: this.currentBranchPullRequest?.number || 0,
           t,
         });

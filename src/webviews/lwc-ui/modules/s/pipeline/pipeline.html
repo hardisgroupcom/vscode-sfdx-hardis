@@ -184,9 +184,9 @@
                                 </template>
                                 <!-- What the diagram shows next to the major branches (nothing more, the feature branches, or the dev orgs), the Versions toggle, the legend and the zoom -->
                                 <div class="pipeline-diagram-toolbar">
-                                    <span class="hardis-segmented pipeline-view-switch" role="group" aria-label={i18n.pipelineViewTitle} title={i18n.pipelineViewTitle}>
+                                    <span class="hardis-segmented pipeline-view-switch" role="group" aria-label={pipelineViewTitle} title={pipelineViewTitle}>
                                         <button type="button" class={majorBranchesViewClass} aria-pressed={majorBranchesViewPressed} onclick={handleShowMajorBranchesView}>{i18n.pipelineViewMajorBranches}<template if:true={majorBranchesCount}><span class="hardis-seg-count">{majorBranchesCount}</span></template></button>
-                                        <button type="button" class={featureBranchesViewClass} aria-pressed={featureBranchesViewPressed} onclick={handleShowFeatureBranchesView}>{i18n.pipelineViewFeatureBranches}<template if:true={featureBranchesCount}><span class="hardis-seg-count">{featureBranchesCount}</span></template></button>
+                                        <button type="button" class={featureBranchesViewClass} aria-pressed={featureBranchesViewPressed} onclick={handleShowFeatureBranchesView}>{pullRequestsLabel}<template if:true={featureBranchesCount}><span class="hardis-seg-count">{featureBranchesCount}</span></template></button>
                                         <template if:true={devOrgsEnabled}>
                                             <button type="button" class={devOrgsViewClass} aria-pressed={devOrgsViewPressed} onclick={handleShowDevOrgsView}>{i18n.pipelineViewDevOrgs}<template if:true={devOrgsCount}><span class="hardis-seg-count">{devOrgsCount}</span></template></button>
                                         </template>

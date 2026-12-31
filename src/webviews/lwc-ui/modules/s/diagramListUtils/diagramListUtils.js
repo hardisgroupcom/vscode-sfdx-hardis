@@ -63,9 +63,10 @@ export function getActiveJobUrl(pr) {
  * Draws the feature branches of a list.
  * @param {Element} node g.node of the diagram
  * @param {object} group FeatureBranchGroup
- * @param {object} options currentPrNumber, and t(key, params) for the labels
+ * @param {object} options currentPrNumber, prLabel (Pull Requests, or Merge Requests on GitLab),
+ *   and t(key, params) for the labels
  */
-export function drawFeatureList(node, group, { currentPrNumber, t }) {
+export function drawFeatureList(node, group, { currentPrNumber, prLabel, t }) {
   const list = createList(node);
   if (!list) {
     return;
@@ -75,6 +76,7 @@ export function drawFeatureList(node, group, { currentPrNumber, t }) {
   const head = element("div", "hardis-dlist-head");
   const title = action("others", group.nodeName, "hardis-dlist-main");
   title.title = t("diagramListPullRequests", {
+    prLabel,
     count: total,
     branch: group.targetBranch,
   });

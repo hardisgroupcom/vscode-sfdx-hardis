@@ -136,6 +136,7 @@ function buildPipelineData(loaded: any): any {
 suite("DevOps Pipeline diagram UI tests", function () {
   let panelManager: any;
   let pipelinePanel: any;
+  let loadedData: any;
 
   /** Runs a script in the page of the pipeline only: another panel answers null */
   const inPipeline = (script: string) =>
@@ -231,6 +232,7 @@ suite("DevOps Pipeline diagram UI tests", function () {
     await vscode.commands.executeCommand("vscode-sfdx-hardis.showPipeline");
     const { panel, data } = await waitForLoadedPipeline(panelManager);
     pipelinePanel = panel;
+    loadedData = data;
     // Nothing leaves the page from now on, automatic refreshes included. The workspace of the tests
     // has no major branch, so there is no diagram yet.
     await waitFor(
@@ -271,6 +273,7 @@ suite("DevOps Pipeline diagram UI tests", function () {
       buttons.slice(0, 3).map((button: any) => button.text.match(/\d+$/)?.[0]),
       ["5", "35", "3"],
     );
+    assert.match(buttons[1].text, /^Pull Requests/);
     assert.deepStrictEqual(
       buttons.slice(0, 3).map((button: any) => button.pressed),
       ["false", "true", "false"],
@@ -498,6 +501,26 @@ suite("DevOps Pipeline diagram UI tests", function () {
           name.scrollWidth > name.clientWidth + 1).map((name) => name.textContent) };`);
     assert.ok(sizes.name >= sizes.branch, JSON.stringify(sizes));
     assert.deepStrictEqual(sizes.cut, []);
+  });
+
+  test("the Pull Requests view is named as the git provider names them", async function () {
+    const rename = async (pullRequestLabel: string) => {
+      pipelinePanel.sendInitializationData({
+        ...loadedData,
+        prButtonInfo: { pullRequestLabel },
+        pipelineData: buildPipelineData(loadedData.pipelineData),
+      });
+      await waitFor(
+        async () =>
+          (await toolbarButtons())?.[1].text.startsWith(
+            `${pullRequestLabel}s`,
+          ) || null,
+        10000,
+        `the button to say ${pullRequestLabel}s`,
+      );
+    };
+    await rename("Merge Request");
+    await rename("Pull Request");
   });
 
   test("Versions is a toggle that saves its value", async function () {
