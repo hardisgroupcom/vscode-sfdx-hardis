@@ -318,6 +318,7 @@ GUIDE_SHOTS = {
     "welcome.png": ("welcome", True),
     "welcome-language-menu.png": ("welcome-language-menu", True),
     "devops-pipeline.png": ("devops-pipeline", True),
+    "pipeline-legend.png": ("pipeline-legend", True),
     "pipeline-settings-menu.png": ("pipeline-settings-menu", True),
     "pipeline-packages-menu.png": ("pipeline-packages-menu", True),
     # The No Overwrite entry of that menu: package-no-overwrite.xml in the package viewer, for the

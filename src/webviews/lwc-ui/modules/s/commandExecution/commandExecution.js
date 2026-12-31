@@ -86,6 +86,10 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
   @track logSections = [];
   @track currentSection = null;
   @track isCompleted = false;
+  // How the run ended, shown by the card under the timeline: { kind: "success" | "failed" |
+  // "aborted", detail: first line of the error, confetti }. Null while it runs.
+  @track completion = null;
+  successConfettiEnabled = true;
   @track isStarting = false; // Panel opened but the CLI has not connected yet
   @track hasError = false;
   @track startTime = null;
@@ -523,6 +527,12 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
     if (newDetailsMode !== this.detailsMode) {
       this.detailsMode = newDetailsMode;
     }
+    this.applyConfettiSetting(vsCodeSfdxHardisConfiguration);
+  }
+
+  applyConfettiSetting(vsCodeSfdxHardisConfiguration) {
+    this.successConfettiEnabled =
+      vsCodeSfdxHardisConfiguration?.["showCommandSuccessConfetti"] !== false;
   }
 
   // Handler for lightning-input toggle
@@ -829,6 +839,7 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
       this.detailsMode = vscodeConfig?.["showCommandsDetails"]
         ? "advanced"
         : "simple";
+      this.applyConfettiSetting(vscodeConfig);
       // Load autoclose configuration
       this.autocloseCommands = vscodeConfig?.["autocloseCommands"] || [];
       this.updateAutocloseStatus();
@@ -862,6 +873,7 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
     this.currentSection = null;
     this.currentProgressSection = null; // Reset progress section
     this.isCompleted = false;
+    this.completion = null;
     this.hasError = false;
     this.isWaitingForAnswer = false;
     this.startTime = keepStartTime ? this.startTime : new Date();
@@ -1676,7 +1688,7 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
   completeCommand(data) {
     // Handle new format - object with success and status
     const success = data.success !== undefined ? data.success : true;
-    const status = data.status || null;
+    const aborted = !success && data.status === "aborted";
 
     this.isCompleted = true;
     this.endTime = new Date();
@@ -1685,7 +1697,7 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
     if (this.currentSection) {
       this.currentSection.endTime = this.endTime;
       this.currentSection.isActive = false;
-      if (!success) {
+      if (!success && !aborted) {
         this.currentSection.hasError = true;
       }
     }
@@ -1706,30 +1718,117 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
       this.embeddedPromptData = null;
     }
 
-    const duration = this.calculateDuration(this.startTime, this.endTime);
-    const logType = success ? "success" : "error";
-
-    // Create completion message based on status
-    let completionMessage = success
-      ? this.i18n.commandCompletedSuccessfully
-      : this.i18n.commandFailed;
-    if (status) {
-      completionMessage = this.t("commandStatus", { status });
+    const errorText = this.completionErrorText(data.error);
+    if (errorText) {
+      this.addLogLine({
+        logType: "error",
+        message: errorText,
+        timestamp: this.endTime,
+      });
     }
-    completionMessage += ` (${duration})`;
-    if (data.error) {
-      completionMessage += `\n${data.error.message || JSON.stringify(data.error, null, 2)}`;
-    }
-
-    this.addLogLine({
-      logType: logType,
-      message: completionMessage,
-      timestamp: this.endTime,
-    });
+    this.completion = {
+      kind: success ? "success" : aborted ? "aborted" : "failed",
+      detail: errorText.split("\n")[0],
+      confetti: success && this.successConfettiEnabled,
+    };
+    this.scrollToBottom();
 
     if (!success) {
       this.hasError = true;
     }
+  }
+
+  completionErrorText(error) {
+    if (!error) {
+      return "";
+    }
+    return typeof error === "string"
+      ? error
+      : error.message || JSON.stringify(error, null, 2);
+  }
+
+  // ---- Finish card, at the end of the timeline ----
+
+  get isCompletionSuccess() {
+    return this.completion?.kind === "success";
+  }
+
+  get isCompletionFailed() {
+    return this.completion?.kind === "failed";
+  }
+
+  get isCompletionAborted() {
+    return this.completion?.kind === "aborted";
+  }
+
+  get showConfetti() {
+    return this.completion?.confetti === true;
+  }
+
+  get finishCardClass() {
+    return `hardis-finish-card ${this.completion?.kind || ""}`;
+  }
+
+  get finishTitle() {
+    const duration = this.calculateDuration(this.startTime, this.endTime);
+    if (this.isCompletionSuccess) {
+      return this.t("commandFinishedSuccess", { duration });
+    }
+    return this.isCompletionAborted
+      ? this.t("commandFinishedAborted", { duration })
+      : this.t("commandFinishedFailed", { duration });
+  }
+
+  get finishDetail() {
+    if (this.isCompletionSuccess) {
+      return this.hasReportFiles
+        ? this.i18n.commandFinishedFilesDetail
+        : this.t("commandFinishedSuccessDetail", { command: this.commandName });
+    }
+    if (this.isCompletionAborted) {
+      return this.i18n.commandFinishedAbortedDetail;
+    }
+    return this.completion?.detail || this.i18n.commandFinishedFailedDetail;
+  }
+
+  get showGoToError() {
+    return this.isCompletionFailed && !!this.lastErrorSection;
+  }
+
+  // The section of the last error: the one a red line is in, else the one that was running
+  get lastErrorSection() {
+    const sections = [...this.logSections].reverse();
+    return (
+      sections.find((section) =>
+        (section.logs || []).some((logLine) => logLine.logType === "error"),
+      ) ||
+      sections.find((section) => section.hasError) ||
+      null
+    );
+  }
+
+  handleGoToError() {
+    const section = this.lastErrorSection;
+    if (!section) {
+      return;
+    }
+    this.userSectionExpandState = {
+      ...this.userSectionExpandState,
+      [section.id]: true,
+    };
+    this.logSections = [...this.logSections];
+    // Once the section is open: its last red line, else its title
+    requestAnimationFrame(() => {
+      const item = this.template.querySelector(
+        `.hardis-tl-item[data-timeline-id="${section.id}"]`,
+      );
+      if (!item) {
+        return;
+      }
+      const lines = item.querySelectorAll('[data-log-type="error"]');
+      const target = lines.length > 0 ? lines[lines.length - 1] : item;
+      target.scrollIntoView({ block: "center" });
+    });
   }
 
   // Header title: the command line, unless the command named itself through the
@@ -1759,12 +1858,15 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
   }
 
   // Status pill (hardis-pill kit): orange starting, blue running, green
-  // completed, red failed
+  // completed, red failed, grey stopped
   get statusPillClass() {
     if (!this.isCompleted) {
       return this.isStarting
         ? "hardis-pill hardis-status-pending"
         : "hardis-pill hardis-status-running";
+    }
+    if (this.isCompletionAborted) {
+      return "hardis-pill hardis-status-unknown";
     }
     return this.hasError
       ? "hardis-pill hardis-status-failed"
@@ -1776,6 +1878,9 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
       return this.isStarting
         ? this.i18n.statusStartingLabel
         : this.i18n.statusRunningLabel;
+    }
+    if (this.isCompletionAborted) {
+      return this.i18n.statusAbortedLabel;
     }
     return this.hasError
       ? this.i18n.statusFailedLabel

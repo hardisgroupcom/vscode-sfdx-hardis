@@ -182,82 +182,85 @@
                                         <p>{devOrgsReadError}</p>
                                     </div>
                                 </template>
-                                <div style="position: relative;">
-                                    <!-- What the diagram shows next to the major branches (nothing more, the feature branches, or the dev orgs) and the Versions toggle, inside the diagram over its top left corner -->
-                                    <div class="pipeline-diagram-toolbar">
-                                        <span class="hardis-segmented pipeline-view-switch" role="group" aria-label={i18n.pipelineViewTitle} title={i18n.pipelineViewTitle}>
-                                            <button type="button" class={majorBranchesViewClass} aria-pressed={majorBranchesViewPressed} onclick={handleShowMajorBranchesView}>{i18n.pipelineViewMajorBranches}</button>
-                                            <button type="button" class={featureBranchesViewClass} aria-pressed={featureBranchesViewPressed} onclick={handleShowFeatureBranchesView}>{i18n.pipelineViewFeatureBranches}</button>
-                                            <template if:true={devOrgsEnabled}>
-                                                <button type="button" class={devOrgsViewClass} aria-pressed={devOrgsViewPressed} onclick={handleShowDevOrgsView}>{i18n.pipelineViewDevOrgs}</button>
-                                            </template>
-                                        </span>
-                                        <!-- Release versions on the diagram: off by default, listed by the CLI when turned on -->
-                                        <template if:true={releaseVersioningDeclared}>
-                                            <span class="hardis-segmented pipeline-versions-switch" role="group" aria-label={i18n.pipelineViewVersionsTitle} title={i18n.pipelineViewVersionsTitle}>
-                                                <button type="button" class={versionsToggleClass} aria-pressed={versionsTogglePressed} aria-busy={versionsToggleBusy} onclick={handleToggleVersions}><template if:true={isLoadingReleaseVersions}><span class="hardis-button-spinner" aria-hidden="true"></span></template>{i18n.pipelineViewVersions}</button>
-                                            </span>
+                                <!-- What the diagram shows next to the major branches (nothing more, the feature branches, or the dev orgs), the Versions toggle, the legend and the zoom -->
+                                <div class="pipeline-diagram-toolbar">
+                                    <span class="hardis-segmented pipeline-view-switch" role="group" aria-label={i18n.pipelineViewTitle} title={i18n.pipelineViewTitle}>
+                                        <button type="button" class={majorBranchesViewClass} aria-pressed={majorBranchesViewPressed} onclick={handleShowMajorBranchesView}>{i18n.pipelineViewMajorBranches}<template if:true={majorBranchesCount}><span class="hardis-seg-count">{majorBranchesCount}</span></template></button>
+                                        <button type="button" class={featureBranchesViewClass} aria-pressed={featureBranchesViewPressed} onclick={handleShowFeatureBranchesView}>{i18n.pipelineViewFeatureBranches}<template if:true={featureBranchesCount}><span class="hardis-seg-count">{featureBranchesCount}</span></template></button>
+                                        <template if:true={devOrgsEnabled}>
+                                            <button type="button" class={devOrgsViewClass} aria-pressed={devOrgsViewPressed} onclick={handleShowDevOrgsView}>{i18n.pipelineViewDevOrgs}<template if:true={devOrgsCount}><span class="hardis-seg-count">{devOrgsCount}</span></template></button>
                                         </template>
-                                    </div>
+                                    </span>
+                                    <!-- Release versions on the diagram: off by default, listed by the CLI when turned on -->
+                                    <template if:true={releaseVersioningDeclared}>
+                                        <span class="hardis-segmented pipeline-versions-switch" role="group" aria-label={i18n.pipelineViewVersionsTitle} title={i18n.pipelineViewVersionsTitle}>
+                                            <button type="button" class={versionsToggleClass} aria-pressed={versionsTogglePressed} aria-busy={versionsToggleBusy} onclick={handleToggleVersions}><template if:true={isLoadingReleaseVersions}><span class="hardis-button-spinner" aria-hidden="true"></span></template>{i18n.pipelineViewVersions}</button>
+                                        </span>
+                                    </template>
+                                    <template if:true={showVersionsFailedLegend}>
+                                        <span class="pipeline-versions-status" role="status"><span class="hardis-pill-dot legend-dot hardis-status-failed"></span>{i18n.releaseVersionsLoadFailed}</span>
+                                    </template>
+                                    <span class="pipeline-toolbar-fill"></span>
+                                    <span class="hardis-segmented pipeline-legend-switch" title={i18n.pipelineLegendTitle}>
+                                        <button type="button" class={legendButtonClass} aria-expanded={legendButtonPressed} onclick={handleToggleLegend}>{i18n.pipelineLegend}</button>
+                                    </span>
+                                    <lightning-button-group class="pipeline-diagram-controls">
+                                        <lightning-button-icon
+                                            icon-name="utility:zoomin"
+                                            variant="border-filled"
+                                            alternative-text={i18n.zoomDiagram}
+                                            title={i18n.zoomDiagram}
+                                            onclick={handleMermaidZoomIn}
+                                        ></lightning-button-icon>
+                                        <lightning-button-icon
+                                            icon-name="utility:zoomout"
+                                            variant="border-filled"
+                                            alternative-text={i18n.unzoomDiagram}
+                                            title={i18n.unzoomDiagram}
+                                            onclick={handleMermaidZoomOut}
+                                            disabled={isMermaidUnzoomed}
+                                        ></lightning-button-icon>
+                                    </lightning-button-group>
+                                </div>
+                                <div style="position: relative;">
+                                    <!-- Diagram legend: edge kinds + CI job statuses, over the top right corner of the diagram -->
+                                    <template if:true={showLegend}>
+                                        <div class="pipeline-legend">
+                                            <span class="legend-item"><span class="legend-line legend-line-promotion"></span>{i18n.legendPromotion}</span>
+                                            <span class="legend-item"><span class="legend-line legend-line-feature"></span>{i18n.legendFeaturePr}</span>
+                                            <span class="legend-item"><span class="legend-line legend-line-deploy"></span>{i18n.deployment}</span>
+                                            <span class="legend-separator"></span>
+                                            <span class="legend-item"><span class="hardis-pill-dot legend-dot hardis-status-success"></span>{i18n.jobStatusSuccess}</span>
+                                            <span class="legend-item"><span class="hardis-pill-dot legend-dot hardis-status-running"></span>{i18n.jobStatusRunning}</span>
+                                            <span class="legend-item"><span class="hardis-pill-dot legend-dot hardis-status-pending"></span>{i18n.jobStatusPending}</span>
+                                            <span class="legend-item"><span class="hardis-pill-dot legend-dot hardis-status-failed"></span>{i18n.jobStatusFailed}</span>
+                                            <span class="legend-separator"></span>
+                                            <span class="legend-item"><span class="hardis-conflict-glyph">&#9888;</span>{i18n.legendMergeConflicts}</span>
+                                            <template if:true={majorBranchCheckEnabled}>
+                                                <span class="legend-separator"></span>
+                                                <span class="legend-item"><span class="legend-node-check"></span>{i18n.legendMajorBranchCheck}</span>
+                                            </template>
+                                            <template if:true={showReleaseVersionsLegend}>
+                                                <span class="legend-separator"></span>
+                                                <span class="legend-item"><span class="hardis-pill hardis-version-chip hardis-version-rc legend-version-chip">v1.2.0-rc.1</span>{i18n.legendReleaseCandidate}</span>
+                                                <span class="legend-item"><span class="hardis-pill hardis-version-chip hardis-version-released legend-version-chip">v1.1.0</span>{i18n.legendReleasedVersion}</span>
+                                                <span class="legend-item"><span class="hardis-pill hardis-version-chip hardis-version-next legend-version-chip">v1.2.0-rc.2</span>{i18n.legendNextVersion}</span>
+                                            </template>
+                                            <template if:true={showDevOrgsLegend}>
+                                                <span class="legend-separator"></span>
+                                                <span class="legend-item"><span class="legend-line legend-line-dev-org"></span>{i18n.legendDevOrg}</span>
+                                                <span class="legend-item"><span class="legend-node-dev-org-stale"></span>{i18n.legendDevOrgStale}</span>
+                                            </template>
+                                        </div>
+                                    </template>
                                     <!-- Manual refresh: keep the diagram visible with a spinner overlaid on top -->
                                     <template if:true={isMermaidRefreshing}>
                                         <div class="pipeline-loading-overlay"></div>
                                         <lightning-spinner alternative-text={i18n.loadingPipelineData} size="medium"></lightning-spinner>
                                     </template>
-                                    <div class="pipeline-diagram-controls">
-                                        <lightning-button-group>
-                                            <lightning-button-icon
-                                                icon-name="utility:zoomin"
-                                                variant="border-filled"
-                                                alternative-text={i18n.zoomDiagram}
-                                                title={i18n.zoomDiagram}
-                                                onclick={handleMermaidZoomIn}
-                                            ></lightning-button-icon>
-                                            <lightning-button-icon
-                                                icon-name="utility:zoomout"
-                                                variant="border-filled"
-                                                alternative-text={i18n.unzoomDiagram}
-                                                title={i18n.unzoomDiagram}
-                                                onclick={handleMermaidZoomOut}
-                                                disabled={isMermaidUnzoomed}
-                                            ></lightning-button-icon>
-                                        </lightning-button-group>
-                                    </div>
                                     <div class={mermaidViewportClass} onmousedown={handleMermaidMouseDown} onwheel={handleMermaidWheel}>
                                         <div class="mermaid"></div>
                                     </div>
-                                </div>
-                                <!-- Diagram legend: edge kinds + CI job statuses -->
-                                <div class="pipeline-legend">
-                                        <span class="legend-item"><span class="legend-line legend-line-promotion"></span>{i18n.legendPromotion}</span>
-                                        <span class="legend-item"><span class="legend-line legend-line-feature"></span>{i18n.legendFeaturePr}</span>
-                                        <span class="legend-item"><span class="legend-line legend-line-deploy"></span>{i18n.deployment}</span>
-                                        <span class="legend-separator"></span>
-                                        <span class="legend-item"><span class="hardis-pill-dot legend-dot hardis-status-success"></span>{i18n.jobStatusSuccess}</span>
-                                        <span class="legend-item"><span class="hardis-pill-dot legend-dot hardis-status-running"></span>{i18n.jobStatusRunning}</span>
-                                        <span class="legend-item"><span class="hardis-pill-dot legend-dot hardis-status-pending"></span>{i18n.jobStatusPending}</span>
-                                        <span class="legend-item"><span class="hardis-pill-dot legend-dot hardis-status-failed"></span>{i18n.jobStatusFailed}</span>
-                                        <span class="legend-separator"></span>
-                                        <span class="legend-item"><span class="hardis-conflict-glyph">&#9888;</span>{i18n.legendMergeConflicts}</span>
-                                        <template if:true={majorBranchCheckEnabled}>
-                                            <span class="legend-separator"></span>
-                                            <span class="legend-item"><span class="legend-node-check"></span>{i18n.legendMajorBranchCheck}</span>
-                                        </template>
-                                        <template if:true={showReleaseVersionsLegend}>
-                                            <span class="legend-separator"></span>
-                                            <span class="legend-item"><span class="hardis-pill hardis-version-chip hardis-version-rc legend-version-chip">v1.2.0-rc.1</span>{i18n.legendReleaseCandidate}</span>
-                                            <span class="legend-item"><span class="hardis-pill hardis-version-chip hardis-version-released legend-version-chip">v1.1.0</span>{i18n.legendReleasedVersion}</span>
-                                            <span class="legend-item"><span class="hardis-pill hardis-version-chip hardis-version-next legend-version-chip">v1.2.0-rc.2</span>{i18n.legendNextVersion}</span>
-                                        </template>
-                                        <template if:true={showVersionsFailedLegend}>
-                                            <span class="legend-separator"></span>
-                                            <span class="legend-item pipeline-versions-status" role="status"><span class="hardis-pill-dot legend-dot hardis-status-failed"></span>{i18n.releaseVersionsLoadFailed}</span>
-                                        </template>
-                                        <template if:true={showDevOrgsLegend}>
-                                            <span class="legend-separator"></span>
-                                            <span class="legend-item"><span class="legend-line legend-line-dev-org"></span>{i18n.legendDevOrg}</span>
-                                            <span class="legend-item"><span class="legend-node-dev-org-stale"></span>{i18n.legendDevOrgStale}</span>
-                                        </template>
                                 </div>
                                 <template if:true={error}>
                                     <pre class="mermaid-debug" style="color:#888;font-size:10px;max-height:100px;overflow:auto;"></pre>

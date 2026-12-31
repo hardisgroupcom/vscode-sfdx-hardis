@@ -1,13 +1,11 @@
 import * as assert from "assert";
 import { PullRequest } from "../../utils/gitProviders/types";
 import {
-  anyMergeConflict,
   hasMergeConflicts,
   mapAzureMergeStatus,
   mapGitHubMergeable,
   mapGitLabMergeStatus,
 } from "../../utils/gitProviders/utils/mergeStatus";
-import { BranchStrategyMermaidBuilder } from "../../utils/pipeline/branchStrategyMermaidBuilder";
 import { extractMember, readModuleFile } from "./lwcSourceUtils";
 
 function pr(overrides: Partial<PullRequest> & { number: number }): PullRequest {
@@ -24,27 +22,6 @@ function pr(overrides: Partial<PullRequest> & { number: number }): PullRequest {
     createdAt: "2026-09-01T10:00:00Z",
     ...overrides,
   };
-}
-
-const BRANCHES_AND_ORGS = [
-  {
-    branchName: "integration",
-    level: 1,
-    mergeTargets: [],
-    instanceUrl: "",
-  },
-];
-
-function buildDiagram(pullRequests: PullRequest[], threshold = 3): string {
-  const builder = new BranchStrategyMermaidBuilder(
-    BRANCHES_AND_ORGS,
-    true,
-    pullRequests,
-    null,
-    "light",
-    threshold,
-  );
-  return builder.build({ format: "string", withMermaidTag: false }) as string;
 }
 
 suite("Merge conflicts on the DevOps Pipeline diagram", () => {
@@ -123,14 +100,6 @@ suite("Merge conflicts on the DevOps Pipeline diagram", () => {
         true,
       );
       assert.strictEqual(hasMergeConflicts(null), false);
-      assert.strictEqual(
-        anyMergeConflict([
-          pr({ number: 1 }),
-          pr({ number: 2, mergeStatus: "conflicts" }),
-        ]),
-        true,
-      );
-      assert.strictEqual(anyMergeConflict([pr({ number: 1 })]), false);
     });
   });
 
@@ -195,88 +164,6 @@ suite("Merge conflicts on the DevOps Pipeline diagram", () => {
       assert.ok(body.includes('pr.mergeStatus === "conflicts"'));
       assert.ok(body.includes('this.t("legendMergeConflicts")'));
       assert.ok(body.includes('this.t("mergeConflictsTooltip")'));
-    });
-  });
-
-  suite("diagram rendering", () => {
-    test("a conflicting Pull Request chip is marked, a clean one is not", () => {
-      const diagram = buildDiagram([
-        pr({ number: 11, mergeStatus: "conflicts" }),
-        pr({ number: 12, mergeStatus: "mergeable" }),
-      ]);
-      const conflictChip = diagram
-        .split("\n")
-        .find((line) => line.includes("#11"));
-      const cleanChip = diagram
-        .split("\n")
-        .find((line) => line.includes("#12"));
-      assert.ok(
-        conflictChip,
-        "the conflicting Pull Request must be on the diagram",
-      );
-      assert.ok(cleanChip, "the clean Pull Request must be on the diagram");
-      assert.ok(
-        conflictChip!.includes("hardis-chip-conflict"),
-        `conflict chip should be marked: ${conflictChip}`,
-      );
-      assert.ok(
-        conflictChip!.includes("hardis-conflict-glyph"),
-        `conflict chip should carry the warning glyph: ${conflictChip}`,
-      );
-      assert.ok(
-        !cleanChip!.includes("hardis-chip-conflict"),
-        `clean chip should stay untouched: ${cleanChip}`,
-      );
-      // mermaid decodes `#NNN;` in a node label itself, so the HTML form `&#9888;` left a stray
-      // ampersand in front of the glyph on the diagram: "&⚠ #3544"
-      assert.ok(
-        conflictChip!.includes(">#9888;<"),
-        `the glyph must use the mermaid entity form: ${conflictChip}`,
-      );
-      assert.ok(
-        !conflictChip!.includes("&#9888;"),
-        `the HTML entity form prints a stray ampersand on the diagram: ${conflictChip}`,
-      );
-    });
-
-    test("the job status of a conflicting Pull Request is kept", () => {
-      const diagram = buildDiagram([
-        pr({ number: 21, mergeStatus: "conflicts", jobsStatus: "failed" }),
-      ]);
-      const chip = diagram.split("\n").find((line) => line.includes("#21"));
-      assert.ok(chip!.includes("hardis-status-failed"), chip);
-      assert.ok(chip!.includes("hardis-chip-conflict"), chip);
-    });
-
-    test("nothing is marked when no provider verdict is available", () => {
-      const diagram = buildDiagram([pr({ number: 31 }), pr({ number: 32 })]);
-      assert.ok(!diagram.includes("hardis-chip-conflict"), diagram);
-    });
-
-    test("a folded feature group is marked when one of its Pull Requests conflicts", () => {
-      const diagram = buildDiagram(
-        [
-          pr({ number: 41, createdAt: "2026-08-01T10:00:00Z" }),
-          pr({
-            number: 42,
-            createdAt: "2026-08-02T10:00:00Z",
-            mergeStatus: "conflicts",
-          }),
-          pr({ number: 43, createdAt: "2026-08-03T10:00:00Z" }),
-        ],
-        1,
-      );
-      const groupLine = diagram
-        .split("\n")
-        .find(
-          (line) =>
-            line.includes("FeaturesGroup") && line.includes("hardis-chip"),
-        );
-      assert.ok(groupLine, "the folded group link must be on the diagram");
-      assert.ok(
-        groupLine!.includes("hardis-chip-conflict"),
-        `the folded group should carry the conflict marker: ${groupLine}`,
-      );
     });
   });
 });

@@ -3,14 +3,10 @@ import {
   userStoryPullRequests,
   visiblePullRequests,
 } from "./promotionBranchUtils";
-import { sortArray } from "../sortUtils";
 import { prettifyFieldName } from "../stringUtils";
-import { isMajorBranch, isPreprod, isProduction } from "../orgConfigUtils";
+import { isMajorBranch, isProduction } from "../orgConfigUtils";
 import { PullRequest, JobStatus } from "../gitProviders/types";
-import {
-  anyMergeConflict,
-  hasMergeConflicts,
-} from "../gitProviders/utils/mergeStatus";
+import { hasMergeConflicts } from "../gitProviders/utils/mergeStatus";
 import { GitProvider } from "../gitProviders/gitProvider";
 import {
   isBackpromoteBranchName,
@@ -28,31 +24,50 @@ import {
   toGitBranchName,
 } from "./releaseVersionUtils";
 import { DevOrgView } from "./devOrgsUtils";
+import { computeDiagramLayout, DiagramLayout } from "./diagramLayoutUtils";
 
 /**
- * Describes a "+N more" node that folds the older feature branches targeting a
- * given major branch when they exceed the configured threshold. Exposed to the
- * pipeline webview so a click on the group node or its link can open a modal
- * listing the related pull requests.
+ * The feature branches that target one branch, drawn as one list left of the diagram: a single node
+ * whose size is reserved by the diagram and whose rows are drawn by the webview (_drawDiagramLists
+ * in pipeline.js).
  */
 export interface FeatureBranchGroup {
   nodeName: string;
   targetBranch: string;
-  foldedCount: number;
+  // Rows of the list, the other Pull Requests being in the window its last row opens
+  visibleCount: number;
   hasPendingJob: boolean;
-  // All pull requests targeting this major branch (folded + still visible)
+  // All the open Pull Requests targeting this branch, newest first
   pullRequests: PullRequest[];
-  // Index of the aggregated link among the rendered edges (declaration order),
-  // used by the webview to bind a click handler on the corresponding SVG path.
-  edgeIndex: number;
 }
 
-// Default number of feature branches per target branch above which the older
-// ones are folded into a single "+N more" group node.
-export const DEFAULT_FEATURE_BRANCH_GROUP_THRESHOLD = 3;
+/** The development orgs that target one branch, drawn as one list the same way */
+export interface DevOrgGroup {
+  nodeName: string;
+  targetBranch: string;
+  // DevOrgView.nodeName of each org, in the order of the rows
+  devOrgNodeNames: string[];
+}
 
-// Tags of a development org drawn on its node
-const DEV_ORG_MAX_TAG_CHIPS = 3;
+// A list of the left column: its node, the branch it is linked to and the size of its box
+interface DiagramListNode {
+  nodeName: string;
+  targetNodeName: string;
+  rows: number;
+  linkType: "gitFeatureMerge" | "sfPushPull";
+  jobsStatus?: JobStatus;
+}
+
+// Default number of feature branches listed per target branch: the other ones are behind the last
+// row of the list
+export const DEFAULT_FEATURE_BRANCH_GROUP_THRESHOLD = 5;
+
+// Size of a list, in diagram units: the webview gives its rows an equal share of the box, whose
+// border and colors are in resources/global-theme.css
+const LIST_WIDTH = 280;
+const LIST_ROW_HEIGHT = 28;
+// What mermaid adds around the label of a node, on both sides
+const NODE_PADDING = 30;
 
 // Inline SVG icons used inside mermaid HTML labels. Attributes are
 // single-quoted because labels are emitted inside double-quoted mermaid
@@ -70,14 +85,11 @@ export class BranchStrategyMermaidBuilder {
   private openPullRequests: PullRequest[] = [];
   private gitBranches: any[] = [];
   private salesforceOrgs: any[] = [];
-  // One subgraph per target branch of the development orgs drawn: its id and its branch
-  private salesforceDevOrgsGroup: Array<{ id: string; branch: string }> = [];
-  private devOrgNodes: any[] = [];
-  // "+" node of a target branch that no development org targets: its node and its branch
-  private devOrgAddNodes: Array<{ nodeName: string; branch: string }> = [];
+  // Lists drawn left of the branches: feature branches or development orgs, one per target branch
+  private listNodes: DiagramListNode[] = [];
+  private devOrgGroups: DevOrgGroup[] = [];
   private gitLinks: any[] = [];
   private deployLinks: any[] = [];
-  private sbDevLinks: any[] = [];
   private retrofitLinks: any[] = [];
   private mermaidLines: string[] = [];
   private colorTheme: string = "light";
@@ -132,25 +144,25 @@ export class BranchStrategyMermaidBuilder {
   }
 
   /**
-   * Returns the feature-branch groups computed during the last build() call.
-   * Only meaningful for the full diagram (feature branches shown).
+   * The lists of feature branches of the last build. Only meaningful for the full diagram (feature
+   * branches shown).
    */
   public getFeatureBranchGroups(): FeatureBranchGroup[] {
     return this.featureBranchGroups;
   }
 
-  /** The "+" nodes of the last build, to register a development org on their branch */
-  public getDevOrgAddNodes(): Array<{ nodeName: string; branch: string }> {
-    return this.devOrgAddNodes;
+  /** The lists of development orgs of the last build */
+  public getDevOrgGroups(): DevOrgGroup[] {
+    return this.devOrgGroups;
   }
 
   /**
    * Build the mermaid diagram.
    * @param options.format 'list' or 'string'
    * @param options.withMermaidTag wrap in code block
-   * @param options.onlyMajorBranches if true, only major branches (prod, preprod, uat, uatrun, integration) and their links are included (no dev/feature/hotfix branches or dev orgs)
+   * @param options.onlyMajorBranches if true, only major branches (prod, preprod, uat, uatrun, integration) and their links are included, no feature branch
    * @param options.devOrgs true draws every development org next to the branch it targets (with onlyMajorBranches, the "Dev orgs" view of the pipeline)
-   * @param options.devOrgAddBranches with devOrgs, the target branches that get a "+" node when no development org targets them
+   * @param options.devOrgAddBranches with devOrgs, the target branches that get a list even when no development org targets them, to register one
    */
   public build(options: {
     format: "list" | "string";
@@ -162,48 +174,21 @@ export class BranchStrategyMermaidBuilder {
     // Reset all arrays for each build
     this.gitBranches = [];
     this.salesforceOrgs = [];
-    this.salesforceDevOrgsGroup = [];
-    this.devOrgNodes = [];
-    this.devOrgAddNodes = [];
+    this.listNodes = [];
+    this.devOrgGroups = [];
     this.gitLinks = [];
     this.deployLinks = [];
-    this.sbDevLinks = [];
     this.retrofitLinks = [];
     this.mermaidLines = [];
     this.featureBranchGroups = [];
 
     this.listGitBranchesAndLinks();
+    if (!options.onlyMajorBranches) {
+      this.listFeatureBranches();
+    }
     this.listSalesforceOrgsAndLinks();
     if (options.devOrgs) {
-      this.listDevOrgsAndLinks(options.devOrgAddBranches || []);
-    }
-
-    if (options.onlyMajorBranches) {
-      // Filter out feature/hotfix/dev branches (a major branch node can carry the class of its
-      // deployment check instead of gitMain / gitMajor)
-      this.gitBranches = this.gitBranches.filter((b) => b.isMajorNode === true);
-      this.gitLinks = this.gitLinks.filter((l) => {
-        // Only keep links between major branches
-        const src = this.gitBranches.find((b) => b.nodeName === l.source);
-        const tgt = this.gitBranches.find((b) => b.nodeName === l.target);
-        return src && tgt;
-      });
-      // Keep only major orgs (prod and major), remove dev orgs
-      this.salesforceOrgs = this.salesforceOrgs.filter((org) =>
-        ["salesforceProd", "salesforceMajor"].includes(org.class),
-      );
-      // Keep only deploy links to major orgs
-      const majorOrgNodeNames = this.salesforceOrgs.map((org) => org.nodeName);
-      this.deployLinks = this.deployLinks.filter((link) =>
-        majorOrgNodeNames.includes(link.target),
-      );
-      // Development orgs stay only when asked for
-      if (!options.devOrgs) {
-        this.salesforceDevOrgsGroup = [];
-        this.devOrgNodes = [];
-        this.devOrgAddNodes = [];
-        this.sbDevLinks = [];
-      }
+      this.listDevOrgs(options.devOrgAddBranches || []);
     }
 
     this.generateMermaidLines();
@@ -219,19 +204,10 @@ export class BranchStrategyMermaidBuilder {
   }
 
   private listGitBranchesAndLinks(): void {
-    const branchesWhoAreMergeTargets: string[] = [];
-    const branchesMergingInPreprod: string[] = [];
-
     this.gitBranches = this.branchesAndOrgs.map((branchAndOrg) => {
       const nodeName =
         this.sanitizeNodeName(branchAndOrg.branchName) + "Branch";
       for (const mergeTarget of branchAndOrg.mergeTargets || []) {
-        if (!branchesWhoAreMergeTargets.includes(mergeTarget)) {
-          branchesWhoAreMergeTargets.push(mergeTarget);
-        }
-        if (isPreprod(mergeTarget)) {
-          branchesMergingInPreprod.push(branchAndOrg.branchName);
-        }
         // Find PRs that match BOTH source and target branches. A promotion Pull Request is the
         // promotion of this very step, so it belongs on this edge rather than on a feature node of
         // its own: sfdx-hardis keeps a single one open between two branches.
@@ -351,39 +327,13 @@ export class BranchStrategyMermaidBuilder {
         instanceUrl: branchAndOrg.instanceUrl,
       };
     });
+  }
 
-    // Create feature branches for branches that are not merge targets
-    const noMergeTargetBranchAndOrg = this.branchesAndOrgs.filter(
-      (branchAndOrg) =>
-        !branchesWhoAreMergeTargets.includes(branchAndOrg.branchName),
-    );
-
-    if (
-      branchesMergingInPreprod.length < 2 &&
-      !noMergeTargetBranchAndOrg.find((branchAndOrg) =>
-        isPreprod(branchAndOrg.branchName),
-      )
-    ) {
-      // We must check if a 'preprod' branch exists before adding it to the array.
-      // The .find() method returns undefined if no matching element is found.
-      // Without this check, an 'undefined' value could be pushed to the array,
-      // causing a null pointer exception later when the code tries to access the 'branchName' property.
-      const preprodBranch = this.branchesAndOrgs.find((branchAndOrg) =>
-        isPreprod(branchAndOrg.branchName),
-      );
-      if (preprodBranch) {
-        noMergeTargetBranchAndOrg.push(preprodBranch);
-      }
-    }
-
-    // Feature branches are the open PRs whose source branch is not a major
-    // branch. Use the same level as the lowest leaf branch so they are grouped
-    // with (and, thanks to branchTypeOrder, displayed before) any major "leaf"
-    // branch sitting at the same level (e.g. UatPermSet).
-    const featureBranchLevel =
-      noMergeTargetBranchAndOrg.length > 0
-        ? Math.min(...noMergeTargetBranchAndOrg.map((b) => b.level))
-        : 50;
+  /**
+   * One list of feature branches per target branch: the open Pull Requests whose source branch is
+   * not a major branch.
+   */
+  private listFeatureBranches(): void {
     const featurePullRequests = this.openPullRequests.filter(
       (pullRequest) =>
         !this.branchesAndOrgs.find(
@@ -395,127 +345,55 @@ export class BranchStrategyMermaidBuilder {
         // A backpromote branch never carries work of its own: nothing to draw
         !isBackpromoteBranchName(pullRequest.sourceBranch),
     );
-    // Group feature PRs by their target (major) branch. When a target has more
-    // than the threshold, only the newest ones stay as individual nodes and the
-    // older ones are folded into a single "+N more" group node + aggregated link.
     const featurePrsByTarget = new Map<string, PullRequest[]>();
     for (const pullRequest of featurePullRequests) {
-      const target = pullRequest.targetBranch || "";
+      const target = pullRequest.targetBranch;
+      if (!target) {
+        continue;
+      }
       if (!featurePrsByTarget.has(target)) {
         featurePrsByTarget.set(target, []);
       }
       featurePrsByTarget.get(target)!.push(pullRequest);
     }
     for (const [targetBranch, prs] of featurePrsByTarget) {
-      // Oldest first (ascending PR creation date; missing dates sort first)
-      const prsOldestFirst = [...prs].sort((a, b) =>
-        (a.createdAt || "").localeCompare(b.createdAt || ""),
+      const pullRequests = [...prs].sort((a, b) =>
+        (b.createdAt || "").localeCompare(a.createdAt || ""),
       );
+      // A single Pull Request too many takes the place of the row that would open the others
       const threshold = this.featureBranchGroupThreshold;
-      const mustGroup = prsOldestFirst.length > threshold;
-      // Keep the newest `threshold` PRs visible; fold the older remainder.
-      const foldedPrs = mustGroup
-        ? prsOldestFirst.slice(0, prsOldestFirst.length - threshold)
-        : [];
-      const visiblePrs = mustGroup
-        ? prsOldestFirst.slice(prsOldestFirst.length - threshold)
-        : prsOldestFirst;
-      for (const pullRequest of visiblePrs) {
-        this.addFeatureBranchAndLink(pullRequest, featureBranchLevel);
-      }
-      if (foldedPrs.length > 0) {
-        this.addFeatureBranchGroup(
-          targetBranch,
-          foldedPrs,
-          prsOldestFirst,
-          featureBranchLevel,
-        );
-      }
-      // A Pull Request into a branch the pipeline configuration of this checkout does not declare
-      // (a stale local branch, a typo in a target): without a node of its own, mermaid draws the
-      // raw node id ("preprodBranch") outside of the Git Branches box
+      const visibleCount =
+        pullRequests.length <= threshold + 1 ? pullRequests.length : threshold;
+      const jobsStatus = this.activeJobsStatus(pullRequests);
+      const nodeName = this.sanitizeNodeName(targetBranch) + "PrList";
       const targetNodeName = this.sanitizeNodeName(targetBranch) + "Branch";
-      // Not when the target is itself the branch of an open Pull Request (stacked Pull
-      // Requests): it gets its feature node from its own group, whatever the order of the groups
-      if (
-        targetBranch &&
-        !this.gitBranches.find((b) => b.nodeName === targetNodeName) &&
-        !featurePullRequests.find((pr) => pr.sourceBranch === targetBranch)
-      ) {
+      this.listNodes.push({
+        nodeName,
+        targetNodeName,
+        rows: visibleCount + (visibleCount < pullRequests.length ? 1 : 0),
+        linkType: "gitFeatureMerge",
+        jobsStatus,
+      });
+      this.featureBranchGroups.push({
+        nodeName,
+        targetBranch,
+        visibleCount,
+        hasPendingJob: jobsStatus !== "unknown",
+        pullRequests,
+      });
+      // A Pull Request into a branch the pipeline configuration of this checkout does not declare
+      // (a stale local branch, a typo in a target, the branch of another Pull Request): without a
+      // node of its own, mermaid draws the raw node id ("preprodBranch") outside of the Git
+      // Branches box
+      if (!this.gitBranches.find((b) => b.nodeName === targetNodeName)) {
         this.gitBranches.push({
           name: targetBranch,
           nodeName: targetNodeName,
           label: BRANCH_ICON_SVG + " " + this.escapeHtmlLabel(targetBranch),
           class: "gitFeature",
-          level: featureBranchLevel + 1,
+          level: 0,
         });
       }
-    }
-
-    // Add retrofit link only if it does not mess with the diagram display :/
-    // if (branchesMergingInPreprod.length < 2) {
-    //   const mainBranch = this.branchesAndOrgs.find((branchAndOrg) =>
-    //     isProduction(branchAndOrg.branchName),
-    //   );
-    //   const preprodBranch = this.branchesAndOrgs.find((branchAndOrg) =>
-    //     isPreprod(branchAndOrg.branchName),
-    //   );
-    //   const integrationBranch = this.branchesAndOrgs.find((branchAndOrg) =>
-    //     isIntegration(branchAndOrg.branchName),
-    //   );
-
-    // if (mainBranch && preprodBranch && integrationBranch) {
-    //   this.retrofitLinks.push({
-    //     source: mainBranch.branchName + "Branch",
-    //     target: integrationBranch.branchName + "Branch",
-    //     type: "gitMerge",
-    //     label: "Retrofit from RUN to BUILD",
-    //   });
-    // }
-    // }
-
-    // Sort branches & links
-    // Within the same level, display feature branches before major/main branches.
-    // Feature branches are then ordered by PR creation date (ascending); other
-    // branches fall through to an alphabetical order by name.
-    // Feature branches and "+N more" group nodes are both feature-type: they
-    // sort before major branches within a level. Individual feature branches are
-    // ordered by PR creation date; "+N more" group nodes always come last (after
-    // the individual feature branches), thanks to featureGroupOrder.
-    const isFeatureClass = (cls: string) =>
-      cls === "gitFeature" || cls === "gitFeatureGroup";
-    this.gitBranches = sortArray(this.gitBranches, {
-      by: [
-        "level",
-        "branchTypeOrder",
-        "featureGroupOrder",
-        "featureCreatedAt",
-        "name",
-      ],
-      order: ["asc", "asc", "asc", "asc", "asc"],
-      computed: {
-        branchTypeOrder: (branch: any) =>
-          isFeatureClass(branch.class) ? 0 : 1,
-        // Individual feature branches (0) before "+N more" group nodes (1)
-        featureGroupOrder: (branch: any) =>
-          branch.class === "gitFeatureGroup" ? 1 : 0,
-        featureCreatedAt: (branch: any) =>
-          isFeatureClass(branch.class) ? branch.createdAt || "" : "",
-      },
-    });
-    this.gitLinks = sortArray(this.gitLinks, {
-      by: ["level", "source"],
-      order: ["asc", "asc"],
-    });
-
-    // Record each group's aggregated-link index among the rendered edges. Edges
-    // are emitted in gitLinks order first (see generateMermaidLines), so the
-    // index within the sorted gitLinks equals the global edge index used by the
-    // webview to bind a click handler on the SVG path.
-    for (const group of this.featureBranchGroups) {
-      group.edgeIndex = this.gitLinks.findIndex(
-        (link) => link.isFeatureGroup && link.groupNodeName === group.nodeName,
-      );
     }
   }
 
@@ -561,119 +439,15 @@ export class BranchStrategyMermaidBuilder {
   }
 
   /**
-   * Create an individual feature branch node and its merge link to the target
-   * major branch (one open pull request = one feature branch).
+   * The most active job status of a set of Pull Requests: running, then pending. Unknown when no job
+   * is in progress, whatever the results are: the list tells them, not its link.
    */
-  private addFeatureBranchAndLink(
-    pullRequest: PullRequest,
-    level: number,
-  ): void {
-    const nodeName = this.sanitizeNodeName(pullRequest.sourceBranch) + "Branch";
-    // Long feature branch names dictate the diagram layout: shorten them for
-    // display (the click tooltip still carries the full branch name) and show
-    // the PR job status as a small colored dot instead of an emoji.
-    const status = this.normalizeJobStatus(pullRequest.jobsStatus);
-    const featureLabel =
-      `<span class='hardis-pill-dot hardis-node-dot hardis-status-${status}'></span> ` +
-      this.escapeHtmlLabel(this.shortenBranchName(pullRequest.sourceBranch));
-    this.gitBranches.push({
-      name: pullRequest.sourceBranch,
-      nodeName: nodeName,
-      label: featureLabel,
-      class: "gitFeature",
-      level: level,
-      group: pullRequest.sourceBranch,
-      createdAt: pullRequest.createdAt,
-    });
-    const prLinkLabel =
-      pullRequest.number || pullRequest.id
-        ? this.buildPrChip(pullRequest)
-        : this.isAuthenticated
-          ? t("noPr")
-          : t("mergeLabel");
-    this.gitLinks.push({
-      source: nodeName,
-      target: this.sanitizeNodeName(pullRequest.targetBranch) + "Branch",
-      type: "gitFeatureMerge",
-      label: prLinkLabel,
-      activePR: pullRequest,
-    });
-  }
-
-  /**
-   * Create a single "+N more" group node folding the older feature branches of
-   * a target, plus a single aggregated link. The link turns red with animated
-   * dashes when any folded pull request has a running/pending job.
-   */
-  private addFeatureBranchGroup(
-    targetBranch: string,
-    foldedPrs: PullRequest[],
-    allTargetPrs: PullRequest[],
-    level: number,
-  ): void {
-    const groupNodeName = this.sanitizeNodeName(targetBranch) + "FeaturesGroup";
-    const aggregateStatus = this.aggregateJobsStatus(foldedPrs);
-    const hasPendingJob =
-      aggregateStatus === "running" || aggregateStatus === "pending";
-    // Sort key: oldest folded PR date so the group node sorts above the newer
-    // individual feature branches kept for this target.
-    const oldestCreatedAt =
-      foldedPrs
-        .map((pr) => pr.createdAt || "")
-        .sort((a, b) => a.localeCompare(b))[0] || "";
-    this.gitBranches.push({
-      name: groupNodeName,
-      nodeName: groupNodeName,
-      label: t("featureBranchesGroupNode", { count: foldedPrs.length }),
-      class: "gitFeatureGroup",
-      level: level,
-      createdAt: oldestCreatedAt,
-      isFeatureGroup: true,
-    });
-    this.gitLinks.push({
-      // Base type so addLinks() renders the edge; jobsStatus drives the
-      // semantic (colored/animated) variant when a folded PR has an active job.
-      source: groupNodeName,
-      target: this.sanitizeNodeName(targetBranch) + "Branch",
-      type: "gitFeatureMerge",
-      label: this.buildStatusChip(
-        aggregateStatus,
-        null,
-        "",
-        anyMergeConflict(foldedPrs),
-      ),
-      isFeatureGroup: true,
-      jobsStatus: aggregateStatus,
-      groupNodeName: groupNodeName,
-    });
-    this.featureBranchGroups.push({
-      nodeName: groupNodeName,
-      targetBranch: targetBranch,
-      foldedCount: foldedPrs.length,
-      hasPendingJob: hasPendingJob,
-      pullRequests: allTargetPrs,
-      edgeIndex: -1,
-    });
-  }
-
-  /**
-   * Aggregate the job status of a set of pull requests, worst-first: a single
-   * running/pending/failed job dominates; success only when all succeeded.
-   */
-  private aggregateJobsStatus(prs: PullRequest[]): JobStatus {
-    if (prs.some((pr) => pr.jobsStatus === "running")) {
-      return "running";
-    }
-    if (prs.some((pr) => pr.jobsStatus === "pending")) {
-      return "pending";
-    }
-    if (prs.some((pr) => pr.jobsStatus === "failed")) {
-      return "failed";
-    }
-    if (prs.length > 0 && prs.every((pr) => pr.jobsStatus === "success")) {
-      return "success";
-    }
-    return "unknown";
+  private activeJobsStatus(prs: PullRequest[]): JobStatus {
+    return (
+      (["running", "pending"] as JobStatus[]).find((status) =>
+        prs.some((pr) => pr.jobsStatus === status),
+      ) || "unknown"
+    );
   }
 
   private listSalesforceOrgsAndLinks(): any {
@@ -749,184 +523,95 @@ export class BranchStrategyMermaidBuilder {
         });
       }
     }
-
-    // Sort orgs & links
-    this.salesforceOrgs = sortArray(this.salesforceOrgs, {
-      by: ["level", "name"],
-      order: ["desc", "asc"],
-    });
-    this.deployLinks = sortArray(this.deployLinks, {
-      by: ["level", "source"],
-      order: ["desc", "asc"],
-    });
-    this.sbDevLinks = sortArray(this.sbDevLinks, {
-      by: ["level", "source"],
-      order: ["asc", "asc"],
-    });
   }
 
   /**
-   * One node per development org drawn, in a subgraph of its target branch, linked to the node of
-   * that branch. An org whose target branch is not a branch of the diagram is not drawn. The
-   * number of Pull Requests it misses is a hidden count marker, drawn as a bubble by the webview.
+   * One list of development orgs per target branch: mine first, then the default one, the inactive
+   * ones last. An org whose target branch is not a branch of the diagram is not drawn. The branches
+   * of addBranches get a list even without org: its header registers one.
    */
-  private listDevOrgsAndLinks(addBranches: string[]): void {
-    for (const devOrg of this.devOrgs) {
-      const branchNodeName =
-        this.sanitizeNodeName(devOrg.targetBranch) + "Branch";
+  private listDevOrgs(addBranches: string[]): void {
+    const rank = (devOrg: DevOrgView) =>
+      devOrg.stale ? 3 : devOrg.isMine ? 0 : devOrg.isDefault ? 1 : 2;
+    const targetBranches = new Set([
+      ...this.devOrgs.map((devOrg) => devOrg.targetBranch),
+      ...addBranches,
+    ]);
+    for (const targetBranch of targetBranches) {
+      const targetNodeName = this.sanitizeNodeName(targetBranch) + "Branch";
       if (
-        !devOrg.targetBranch ||
-        !this.gitBranches.some((branch) => branch.nodeName === branchNodeName)
+        !targetBranch ||
+        !this.gitBranches.some((branch) => branch.nodeName === targetNodeName)
       ) {
         continue;
       }
-      const groupId = this.sanitizeNodeName(devOrg.targetBranch);
-      if (!this.salesforceDevOrgsGroup.some((group) => group.id === groupId)) {
-        this.salesforceDevOrgsGroup.push({
-          id: groupId,
-          branch: devOrg.targetBranch,
-        });
-      }
-      this.devOrgNodes.push({
-        name: devOrg.name,
-        nodeName: devOrg.nodeName,
-        label: this.devOrgLabel(devOrg),
-        class: this.devOrgClass(devOrg),
-        group: groupId,
-      });
-      // A plain dotted line, no arrowhead: an org never deploys to a branch, and the org as the
-      // source of the line puts it in the column left of its branch. The Pull Requests to
-      // backpromote are a chip on that line.
-      this.sbDevLinks.push({
-        source: devOrg.nodeName,
-        target: branchNodeName,
-        type: "sfPushPull",
-        label: this.devOrgBehindChip(devOrg),
-        group: groupId,
-        name: devOrg.name,
-      });
-    }
-    // A target branch no org targets yet: a "+" node that registers one
-    for (const branch of addBranches) {
-      const branchNodeName = this.sanitizeNodeName(branch) + "Branch";
-      if (
-        !this.gitBranches.some(
-          (gitBranch) => gitBranch.nodeName === branchNodeName,
-        ) ||
-        this.devOrgNodes.some(
-          (node) => node.group === this.sanitizeNodeName(branch),
-        )
-      ) {
-        continue;
-      }
-      const groupId = this.sanitizeNodeName(branch);
-      this.salesforceDevOrgsGroup.push({ id: groupId, branch });
-      const nodeName = `${groupId}DevOrgAdd`;
-      const title = String(t("devOrgAddNodeTitle", { branch })).replace(
-        /['"]/g,
-        "",
-      );
-      this.devOrgNodes.push({
-        name: "",
+      const devOrgs = this.devOrgs
+        .filter((devOrg) => devOrg.targetBranch === targetBranch)
+        .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+      const nodeName = this.sanitizeNodeName(targetBranch) + "DevOrgList";
+      this.listNodes.push({
         nodeName,
-        label: `<span class='hardis-dev-org-add' title='${title}'>+</span>`,
-        class: "salesforceDevAdd",
-        group: groupId,
+        targetNodeName,
+        rows: devOrgs.length,
+        linkType: "sfPushPull",
       });
-      this.devOrgAddNodes.push({ nodeName, branch });
-      this.sbDevLinks.push({
-        source: nodeName,
-        target: branchNodeName,
-        type: "sfPushPull",
-        label: "",
-        group: groupId,
-        name: "",
+      this.devOrgGroups.push({
+        nodeName,
+        targetBranch,
+        devOrgNodeNames: devOrgs.map((devOrg) => devOrg.nodeName),
       });
     }
-    this.devOrgNodes = sortArray(this.devOrgNodes, {
-      by: ["group", "name"],
-      order: ["asc", "asc"],
-    });
-    this.sbDevLinks = sortArray(this.sbDevLinks, {
-      by: ["group", "name"],
-      order: ["asc", "asc"],
-    });
   }
 
-  // Name of the org, with a star when it is the default one of its target branch, and its tags
-  // under it. The owner and the users are in the details window and on the dashboard; what it
-  // misses is on the arrow that reaches it.
-  private devOrgLabel(devOrg: DevOrgView): string {
-    return (
-      `${CLOUD_ICON_SVG} ${this.escapeHtmlLabel(devOrg.name)}` +
-      this.devOrgStar(devOrg) +
-      this.devOrgTagChips(devOrg.tags || [])
+  /**
+   * Orders the branches, their links, their orgs and the lists the way the diagram shows them, top
+   * to bottom.
+   */
+  private applyLayout(): DiagramLayout {
+    // As many branches behind them: the closest to production first, then by name
+    this.gitBranches.sort(
+      (a, b) =>
+        (b.level ?? 0) - (a.level ?? 0) ||
+        String(a.name).localeCompare(String(b.name)),
     );
-  }
-
-  private devOrgStar(devOrg: DevOrgView): string {
-    if (!devOrg.isDefault) {
-      return "";
-    }
-    const title = String(
-      t("devOrgDefaultTitle", { branch: devOrg.targetBranch }),
-    ).replace(/['"]/g, "");
-    return ` <span title='${title}'>★</span>`;
-  }
-
-  // The first tags on one line, then the number of the other ones: the tooltip has them all
-  private devOrgTagChips(tags: string[]): string {
-    if (tags.length === 0) {
-      return "";
-    }
-    const chip = (text: string) =>
-      `<span class='hardis-chip hardis-dev-org-tag'>${this.escapeHtmlLabel(text)}</span>`;
-    const chips = tags
-      .slice(0, DEV_ORG_MAX_TAG_CHIPS)
-      .map((tag) => chip(tag.length > 16 ? tag.slice(0, 15) + "…" : tag));
-    if (tags.length > DEV_ORG_MAX_TAG_CHIPS) {
-      chips.push(chip(`+${tags.length - DEV_ORG_MAX_TAG_CHIPS}`));
-    }
-    return `<br/><span class='hardis-dev-org-tags' title='${this.escapeTitle(tags.join(", "))}'>${chips.join(" ")}</span>`;
-  }
-
-  // Orange chip "↓ 3 PRs" of the Pull Requests to backpromote, nothing when the org has them all
-  // or when they are not known yet. Not the bubble of a branch node, which counts the Pull
-  // Requests waiting to be promoted: a different meaning, so a different shape and place.
-  private devOrgBehindChip(devOrg: DevOrgView): string {
-    const behindCount = devOrg.behind?.count || 0;
-    if (behindCount === 0) {
-      return "";
-    }
-    const countText = `${behindCount}${devOrg.behind?.cutOff ? "+" : ""}`;
-    const text =
-      countText === "1"
-        ? t("devOrgBehindChipOne")
-        : t("devOrgBehindChip", { count: countText });
-    const title = String(
-      t("devOrgBehindChipTitle", {
-        count: countText,
-        branch: devOrg.targetBranch,
-      }),
-    ).replace(/['"]/g, "");
-    return `<span class='hardis-pill hardis-chip hardis-status-pending hardis-chip-backpromote' data-behind='${countText}' data-dev-org='${devOrg.nodeName}' style='cursor:pointer;' title='${title}'>${this.escapeHtmlLabel(String(text))}</span>`;
-  }
-
-  // A stale org stands out first; an org whose missing Pull Requests are not known yet is muted
-  private devOrgClass(devOrg: DevOrgView): string {
-    if (devOrg.stale) {
-      return "salesforceDevStale";
-    }
-    if (devOrg.behind === null) {
-      return "salesforceDevUnknown";
-    }
-    return "salesforceDev";
+    const layout = computeDiagramLayout(
+      this.gitBranches.map((branch) => branch.nodeName),
+      this.gitLinks,
+    );
+    const position = (nodeName: string) => layout.order.indexOf(nodeName);
+    this.gitBranches.sort(
+      (a, b) => position(a.nodeName) - position(b.nodeName),
+    );
+    this.gitLinks.sort((a, b) => position(a.source) - position(b.source));
+    this.deployLinks.sort((a, b) => position(a.source) - position(b.source));
+    const orgPosition = (org: any) =>
+      position(this.sanitizeNodeName(org.name) + "Branch");
+    this.salesforceOrgs.sort((a, b) => orgPosition(a) - orgPosition(b));
+    this.listNodes.sort(
+      (a, b) => position(a.targetNodeName) - position(b.targetNodeName),
+    );
+    return layout;
   }
 
   private generateMermaidLines() {
+    const layout = this.applyLayout();
+    // A first branch without a list gets an invisible one, or the diagram would draw the branches
+    // upside down
+    const placeholders =
+      this.listNodes.length > 0
+        ? layout.starts.filter(
+            (branch) =>
+              !this.listNodes.some((list) => list.targetNodeName === branch),
+          )
+        : [];
     /* jscpd:ignore-start */
     this.mermaidLines.push("%%{init: {");
     this.mermaidLines.push('  "flowchart": {');
+    // Mermaid cuts a label at this width (200 by default), unless its measure is exactly that width,
+    // which depends on the zoom level: the lists would be narrower at some zoom levels
+    this.mermaidLines.push(
+      `    "wrappingWidth": ${LIST_WIDTH - NODE_PADDING},`,
+    );
     this.mermaidLines.push('    "curve": "monotoneX"');
     this.mermaidLines.push("  }");
     this.mermaidLines.push("}}%%");
@@ -942,30 +627,14 @@ export class BranchStrategyMermaidBuilder {
     // right like the parent "flowchart LR". Declaring "direction TB" turned the chain
     // vertical from mermaid 11.16 on, which started honoring it (11.15 ignored it).
     for (const gitBranch of this.gitBranches) {
-      if (gitBranch.class === "gitFeatureGroup") {
-        // "+N more" group nodes use the stacked-rectangle shape (mermaid
-        // >= 11.3) so they read as an aggregate of several folded branches.
-        // The @{} node syntax has no ::: shorthand, so the class is assigned
-        // with a separate "class" statement.
-        this.mermaidLines.push(
-          this.indent(
-            `${gitBranch.nodeName}@{ shape: st-rect, label: "${gitBranch.label}" }`,
-            2,
-          ),
-        );
-        this.mermaidLines.push(
-          this.indent(`class ${gitBranch.nodeName} gitFeatureGroup`, 2),
-        );
-      } else {
-        // Rounded rectangle: SVG rects ignore border-radius from classDef, so
-        // rounding must come from the node shape itself.
-        this.mermaidLines.push(
-          this.indent(
-            `${gitBranch.nodeName}("${gitBranch.label}"):::${gitBranch.class}`,
-            2,
-          ),
-        );
-      }
+      // Rounded rectangle: SVG rects ignore border-radius from classDef, so
+      // rounding must come from the node shape itself.
+      this.mermaidLines.push(
+        this.indent(
+          `${gitBranch.nodeName}("${gitBranch.label}"):::${gitBranch.class}`,
+          2,
+        ),
+      );
     }
     this.mermaidLines.push(this.indent("end", 1));
     this.mermaidLines.push("");
@@ -989,42 +658,53 @@ export class BranchStrategyMermaidBuilder {
       this.mermaidLines.push("");
     }
 
-    // Development orgs: one subgraph per target branch, each org linked to that branch
-    // (none unless the build asked for them)
-    for (const devOrgsGroup of this.salesforceDevOrgsGroup) {
-      const devOrgNodes = this.devOrgNodes.filter(
-        (devOrgNode) => devOrgNode.group === devOrgsGroup.id,
+    // Lists: each one alone in a subgraph without frame, which keeps it level with its branch
+    for (const list of this.listNodes) {
+      this.addBoxedNode(
+        list.nodeName,
+        `<span style='display:block;width:${LIST_WIDTH - NODE_PADDING}px;height:${Math.max((list.rows + 1) * LIST_ROW_HEIGHT - NODE_PADDING, 0)}px;'></span>`,
+        "diagramList",
       );
-      if (devOrgNodes.length === 0) {
-        continue;
-      }
-      // A quoted subgraph title: only a double quote or a bracket could end it
-      const groupLabel = String(
-        t("devOrgsGroupLabel", { branch: devOrgsGroup.branch }),
-      ).replace(/["[\]]/g, "");
+    }
+    for (const branch of placeholders) {
+      this.addBoxedNode(`${branch}Space`, " ", "diagramSpace");
+    }
+
+    // Links. The ones of the lists come first: the order of the branches depends on it. Their
+    // length puts every list in the first column, however far its branch is.
+    const listLinks = this.listNodes.map((list) => ({
+      source: list.nodeName,
+      target: list.targetNodeName,
+      type: list.linkType,
+      renderType: this.statusRenderType(
+        list.linkType,
+        list.jobsStatus || "unknown",
+      ),
+      columns: layout.columns.get(list.targetNodeName) || 0,
+    }));
+    for (const link of listLinks) {
+      const line = `-${".".repeat(link.columns + 1)}-`;
+      this.mermaidLines.push(
+        this.indent(`${link.source} ${line} ${link.target}`, 1),
+      );
+    }
+    const placeholderLinks = placeholders.map((branch) => ({
+      source: `${branch}Space`,
+      target: branch,
+      type: "space",
+      renderType: "space",
+      columns: layout.columns.get(branch) || 0,
+    }));
+    for (const link of placeholderLinks) {
       this.mermaidLines.push(
         this.indent(
-          `subgraph SalesforceDevOrgs${devOrgsGroup.id} ["${groupLabel}"]`,
+          `${link.source} ${"~".repeat(link.columns + 3)} ${link.target}`,
           1,
         ),
       );
-      this.mermaidLines.push(this.indent("direction TB", 2));
-      for (const devOrgNode of devOrgNodes) {
-        this.mermaidLines.push(
-          this.indent(
-            `${devOrgNode.nodeName}(["${devOrgNode.label}"]):::${devOrgNode.class}`,
-            2,
-          ),
-        );
-      }
-      this.mermaidLines.push(this.indent("end", 1));
-      this.mermaidLines.push("");
     }
-
-    // Links
     this.addLinks(this.gitLinks);
     this.addLinks(this.deployLinks);
-    this.addLinks(this.sbDevLinks);
     this.addLinks(this.retrofitLinks);
 
     // Classes and styles (only include those that are actually used)
@@ -1036,14 +716,6 @@ export class BranchStrategyMermaidBuilder {
       if (classMatch) {
         usedClasses.add(classMatch[1]);
       }
-      // Find class-statement usage: class NodeName className
-      // (used for @{}-shaped nodes, which have no ::: shorthand)
-      const classStmtMatch = line.match(
-        /^\s*class\s+[a-zA-Z0-9_-]+\s+([a-zA-Z0-9_-]+)\s*$/,
-      );
-      if (classStmtMatch) {
-        usedClasses.add(classStmtMatch[1]);
-      }
       // Find style usage: style SubgraphName ...
       const styleMatch = line.match(/^\s*style\s+([a-zA-Z0-9_-]+)/);
       if (styleMatch) {
@@ -1051,17 +723,11 @@ export class BranchStrategyMermaidBuilder {
       }
     }
 
-    // Development org subgraphs: the hairline frame of the other subgraphs, dashed
-    const isDark = this.colorTheme === "dark";
-    for (const salesforceDevOrgsGroup of this.salesforceDevOrgsGroup) {
-      const groupName = `SalesforceDevOrgs${salesforceDevOrgsGroup.id}`;
-      if (this.mermaidLines.some((l) => l.includes(`subgraph ${groupName} `))) {
-        const devOrgStyle = isDark
-          ? `style ${groupName} fill:#161d25,color:#7a8b9c,stroke:#2b3642,stroke-width:1px,stroke-dasharray:4 3;`
-          : `style ${groupName} fill:#f8fbfd,color:#5b6c7e,stroke:#dce5ee,stroke-width:1px,stroke-dasharray:4 3;`;
-        this.mermaidLines.push(devOrgStyle);
-        usedStyles.add(groupName);
-      }
+    for (const nodeName of [
+      ...this.listNodes.map((list) => list.nodeName),
+      ...placeholders.map((branch) => `${branch}Space`),
+    ]) {
+      this.mermaidLines.push(`style ${nodeName}Box fill:none,stroke:none;`);
     }
 
     // Filter classDef/style lines to only those that are used
@@ -1078,10 +744,11 @@ export class BranchStrategyMermaidBuilder {
     }
     /* jscpd:ignore-end */
 
-    const allLinks = [
+    const allLinks: any[] = [
+      ...listLinks,
+      ...placeholderLinks,
       ...this.gitLinks,
       ...this.deployLinks,
-      ...this.sbDevLinks,
       ...this.retrofitLinks,
     ];
     let pos = 0;
@@ -1120,6 +787,16 @@ export class BranchStrategyMermaidBuilder {
         `click ${gitBranch.nodeName} call handleMermaidClick() "${tooltip}"`,
       );
     }
+  }
+
+  // A node alone in a subgraph that is not drawn
+  private addBoxedNode(nodeName: string, label: string, className: string) {
+    this.mermaidLines.push(
+      this.indent(`subgraph ${nodeName}Box [" "]`, 1),
+      this.indent(`${nodeName}("${label}"):::${className}`, 2),
+      this.indent("end", 1),
+      "",
+    );
   }
 
   /**
@@ -1199,12 +876,6 @@ export class BranchStrategyMermaidBuilder {
         }
         this.mermaidLines.push(
           this.indent(`${link.source} -.->|"${label}"| ${link.target}`, 1),
-        );
-      } else if (link.type === "sfPushPull") {
-        // Mermaid refuses an empty label: no label, no pipes
-        const arrow = link.label ? `-.-|"${link.label}"|` : "-.-";
-        this.mermaidLines.push(
-          this.indent(`${link.source} ${arrow} ${link.target}`, 1),
         );
       }
     }
@@ -1321,14 +992,13 @@ export class BranchStrategyMermaidBuilder {
   }
 
   /**
-   * Build a compact status chip (dot + glyph) for deploy links and aggregated
-   * "+N more" links, clickable when a job URL is available.
+   * Build a compact status chip (glyph) for the deploy links, clickable when a job URL is
+   * available.
    */
   private buildStatusChip(
     status: JobStatus,
     url: string | null = null,
     title: string = "",
-    conflict: boolean = false,
   ): string {
     const normalized = this.normalizeJobStatus(status);
     const glyphMap: Record<JobStatus, string> = {
@@ -1338,20 +1008,12 @@ export class BranchStrategyMermaidBuilder {
       failed: "✕",
       unknown: "?",
     };
-    const glyph = conflict
-      ? this.conflictGlyph() + glyphMap[normalized]
-      : glyphMap[normalized];
-    const conflictClass = conflict ? " hardis-chip-conflict" : "";
-    const chipTitle = conflict
-      ? [title, t("mergeConflictsTooltip")].filter((part) => part).join(" - ")
-      : title;
-    const titleAttr = chipTitle
-      ? ` title='${this.escapeHtmlLabel(chipTitle)}'`
-      : "";
+    const glyph = glyphMap[normalized];
+    const titleAttr = title ? ` title='${this.escapeHtmlLabel(title)}'` : "";
     if (url) {
-      return `<a href='${url}' target='_blank' class='hardis-pill hardis-chip hardis-status-${normalized}${conflictClass}'${titleAttr}>${glyph}</a>`;
+      return `<a href='${url}' target='_blank' class='hardis-pill hardis-chip hardis-status-${normalized}'${titleAttr}>${glyph}</a>`;
     }
-    return `<span class='hardis-pill hardis-chip hardis-status-${normalized}${conflictClass}'${titleAttr}>${glyph}</span>`;
+    return `<span class='hardis-pill hardis-chip hardis-status-${normalized}'${titleAttr}>${glyph}</span>`;
   }
 
   private normalizeJobStatus(status: any): JobStatus {
@@ -1370,19 +1032,6 @@ export class BranchStrategyMermaidBuilder {
       return baseType + status.charAt(0).toUpperCase() + status.slice(1);
     }
     return baseType;
-  }
-
-  /**
-   * Shorten long feature branch names for node labels: drop the common
-   * "feature/" prefix noise and middle-truncate. The full name stays available
-   * in the node click tooltip.
-   */
-  private shortenBranchName(branchName: string | undefined): string {
-    let short = (branchName || "").replace(/^feature\//, "");
-    if (short.length > 32) {
-      short = short.slice(0, 24) + "…" + short.slice(-6);
-    }
-    return short;
   }
 
   /** Minimal HTML escaping for text injected into mermaid HTML labels. */
@@ -1407,16 +1056,13 @@ export class BranchStrategyMermaidBuilder {
 
     const classesAndStyles = isDark
       ? `
-  classDef salesforceDev fill:#1b232d,stroke:#3c7cb8,stroke-width:1.5px,color:#a9cff7,font-weight:500;
-  classDef salesforceDevAdd fill:#161d25,stroke:#3c7cb8,stroke-width:1.25px,stroke-dasharray:4 3,color:#a9cff7,font-weight:700,font-size:16px,cursor:pointer;
-  classDef salesforceDevStale fill:#2a2116,stroke:#e2a336,stroke-width:1.5px,stroke-dasharray:4 3,color:#f9c97a,font-weight:500;
-  classDef salesforceDevUnknown fill:#1b232d,stroke:#5c6e80,stroke-width:1.25px,stroke-dasharray:2 3,color:#c4d2de,font-weight:400;
   classDef salesforceMajor fill:#152b3f,stroke:#3c7cb8,stroke-width:1.5px,color:#a9cff7,font-weight:500;
   classDef salesforceProd fill:#12301d,stroke:#3e9b58,stroke-width:2px,color:#a5e2b6,font-weight:600;
+  classDef diagramList fill:none,stroke:none;
+  classDef diagramSpace fill:none,stroke:none;
   classDef gitMajor fill:#0b5cab,stroke:#3489db,stroke-width:1.5px,color:#eaf3ff,font-weight:600;
   classDef gitMain fill:#1b96ff,stroke:#57a3fd,stroke-width:1.5px,color:#032d60,font-weight:700;
   classDef gitFeature fill:#1b232d,stroke:#33414e,stroke-width:1.25px,color:#c4d2de,font-weight:400;
-  classDef gitFeatureGroup fill:#152b3f,stroke:#3489db,stroke-width:1.5px,stroke-dasharray:3 3,color:#a9cff7,font-weight:600;
   classDef gitBranchCheckSuccess fill:#3e9b58,stroke:#a5e2b6,stroke-width:1.5px,color:#071f0f,font-weight:600;
   classDef gitBranchCheckFailed fill:#f27065,stroke:#fcc0b9,stroke-width:1.5px,color:#3e0105,font-weight:600;
   classDef gitBranchCheckRunning fill:#0b5cab,stroke:#3489db,stroke-width:1.5px,color:#eaf3ff,font-weight:600;
@@ -1424,19 +1070,15 @@ export class BranchStrategyMermaidBuilder {
   classDef gitBranchCheckFailedStale fill:#3e1215,stroke:#f27065,stroke-width:1.5px,stroke-dasharray:4 3,color:#fcc0b9,font-weight:600;
   style GitBranches fill:#161d25,color:#7a8b9c,stroke:#2b3642,stroke-width:1px;
   style SalesforceOrgs fill:#161d25,color:#7a8b9c,stroke:#2b3642,stroke-width:1px;
-  style SalesforceDevOrgs fill:#161d25,color:#7a8b9c,stroke:#2b3642,stroke-width:1px;
   `
       : `
-  classDef salesforceDev fill:#f4f8fb,stroke:#67afe4,stroke-width:1.5px,color:#014486,font-weight:500;
-  classDef salesforceDevAdd fill:#ffffff,stroke:#67afe4,stroke-width:1.25px,stroke-dasharray:4 3,color:#0176d3,font-weight:700,font-size:16px,cursor:pointer;
-  classDef salesforceDevStale fill:#fef6e8,stroke:#dd7a01,stroke-width:1.5px,stroke-dasharray:4 3,color:#8c4b02,font-weight:500;
-  classDef salesforceDevUnknown fill:#ffffff,stroke:#aebfce,stroke-width:1.25px,stroke-dasharray:2 3,color:#5b6c7e,font-weight:400;
   classDef salesforceMajor fill:#eaf5fe,stroke:#67afe4,stroke-width:1.5px,color:#014486,font-weight:500;
   classDef salesforceProd fill:#ebf7ee,stroke:#2e844a,stroke-width:2px,color:#1e5e37,font-weight:600;
+  classDef diagramList fill:none,stroke:none;
+  classDef diagramSpace fill:none,stroke:none;
   classDef gitMajor fill:#0176d3,stroke:#0b5cab,stroke-width:1.5px,color:#ffffff,font-weight:600;
   classDef gitMain fill:#032d60,stroke:#032d60,stroke-width:1.5px,color:#ffffff,font-weight:700;
   classDef gitFeature fill:#ffffff,stroke:#d5dfe9,stroke-width:1.25px,color:#24435f,font-weight:400;
-  classDef gitFeatureGroup fill:#eaf5fe,stroke:#0176d3,stroke-width:1.5px,stroke-dasharray:3 3,color:#014486,font-weight:600;
   classDef gitBranchCheckSuccess fill:#2e844a,stroke:#1e5e37,stroke-width:1.5px,color:#ffffff,font-weight:600;
   classDef gitBranchCheckFailed fill:#ba0517,stroke:#8e030f,stroke-width:1.5px,color:#ffffff,font-weight:600;
   classDef gitBranchCheckRunning fill:#0176d3,stroke:#0b5cab,stroke-width:1.5px,color:#ffffff,font-weight:600;
@@ -1444,7 +1086,6 @@ export class BranchStrategyMermaidBuilder {
   classDef gitBranchCheckFailedStale fill:#fef1ee,stroke:#ba0517,stroke-width:1.5px,stroke-dasharray:4 3,color:#8e030f,font-weight:600;
   style GitBranches fill:#f8fbfd,color:#5b6c7e,stroke:#dce5ee,stroke-width:1px;
   style SalesforceOrgs fill:#f8fbfd,color:#5b6c7e,stroke:#dce5ee,stroke-width:1px;
-  style SalesforceDevOrgs fill:#f8fbfd,color:#5b6c7e,stroke:#dce5ee,stroke-width:1px;
   `;
     return classesAndStyles.split("\n");
   }

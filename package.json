@@ -226,9 +226,9 @@
         },
         "vsCodeSfdxHardis.pipelineFeatureBranchGroupThreshold": {
           "type": "integer",
-          "default": 3,
+          "default": 5,
           "minimum": 0,
-          "description": "In the DevOps Pipeline diagram, when more than this number of feature branches target the same major branch, the older ones are folded into a single \"+N more\" node. Set to a very high value to disable grouping."
+          "description": "Number of feature branches listed per target branch in the DevOps Pipeline diagram. The other ones open from the last row of the list. Set to a very high value to list them all."
         },
         "vsCodeSfdxHardis.pipelineShowReleaseVersions": {
           "type": "boolean",
@@ -240,6 +240,11 @@
           "type": "boolean",
           "default": false,
           "description": "Show advanced command execution details in the Command Execution panel. If disabled, only simple details are shown unless a prompt is active or the command is completed."
+        },
+        "vsCodeSfdxHardis.showCommandSuccessConfetti": {
+          "type": "boolean",
+          "default": true,
+          "description": "Throw confetti when a command succeeds. Never shown when your system asks for reduced motion."
         },
         "vsCodeSfdxHardis.mcp.autoStartSalesforceCliMcp": {
           "type": "boolean",

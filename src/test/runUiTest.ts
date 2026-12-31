@@ -514,7 +514,7 @@ async function main() {
     fs.writeFileSync(
       devOrgsFixtureFile,
       JSON.stringify(
-        // SFDX_HARDIS_DOC_SCREENSHOTS_DEV_ORGS_EMPTY: no org registered yet, the "+" nodes
+        // SFDX_HARDIS_DOC_SCREENSHOTS_DEV_ORGS_EMPTY: no org registered yet, the empty lists
         process.env.SFDX_HARDIS_DOC_SCREENSHOTS_DEV_ORGS_EMPTY === "true"
           ? { ...devOrgsFixture(Date.now()), orgs: [] }
           : devOrgsFixture(Date.now()),

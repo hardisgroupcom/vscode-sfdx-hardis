@@ -39,15 +39,6 @@
     pointer-events: none;
 }
 
-.pipeline-diagram-controls {
-    position: absolute;
-    bottom: 0.75rem;
-    left: 0.75rem;
-    z-index: 20;
-    border-radius: 0.25rem;
-    box-shadow: var(--hardis-shadow-sm);
-}
-
 .mermaid-viewport {
     border-radius: 6px;
     overflow: hidden;
@@ -253,7 +244,7 @@
     display: none;
 }
 
-/* Job status dot on feature branch nodes */
+/* Status dot of a node */
 .mermaid .hardis-node-dot {
     width: 8px;
     height: 8px;
@@ -281,14 +272,24 @@
     font-weight: 700;
 }
 
-/* Diagram legend under the mermaid viewport */
+/* Diagram legend, opened by its button over the top right corner of the diagram */
 .pipeline-legend {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 20;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.9rem;
-    padding: 0.4rem 0.5rem 0;
-    font-size: 0.72rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 0.7rem 0.9rem;
+    border: 1px solid var(--slds-g-color-neutral-base-80);
+    border-radius: 8px;
+    background: var(--slds-g-color-neutral-base-100);
+    box-shadow: var(--hardis-shadow-sm);
+    font-size: 0.75rem;
     color: var(--slds-g-color-neutral-base-30);
 }
 
@@ -319,8 +320,8 @@
 }
 
 .legend-separator {
-    width: 1px;
-    height: 14px;
+    width: 100%;
+    height: 1px;
     background: var(--slds-g-color-neutral-base-80);
 }
 
@@ -375,22 +376,25 @@
     border: 1.5px dashed var(--slds-g-color-palette-orange-60);
 }
 
-/* Major branches / Feature branches / Dev orgs switch and Versions toggle, inside the diagram over
-   its top left corner, like the zoom buttons at the bottom: they take no room from the diagram.
-   Their buttons paint their own surface, so the diagram under them never shows through. */
+/* Row above the diagram: what it shows, the Versions toggle, the legend and the zoom */
 .pipeline-diagram-toolbar {
-    position: absolute;
-    top: 0.75rem;
-    left: 0.75rem;
-    z-index: 20;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.5rem 0.75rem;
+    padding-bottom: 0.6rem;
 }
 
-.pipeline-diagram-toolbar .hardis-segmented {
-    background: var(--slds-g-color-neutral-base-100);
-    box-shadow: var(--hardis-shadow-sm);
+.pipeline-toolbar-fill {
+    flex: 1 1 auto;
+}
+
+.pipeline-versions-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.75rem;
+    color: var(--slds-g-color-neutral-base-30);
 }
 
 /* Versions toggle, next to the view switch: a spinner before its label while the versions load */

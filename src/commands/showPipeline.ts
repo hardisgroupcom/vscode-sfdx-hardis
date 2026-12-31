@@ -1665,7 +1665,7 @@ export function registerShowPipeline(commands: Commands) {
       }
       const featureBranchGroupThreshold = config.get<number>(
         "pipelineFeatureBranchGroupThreshold",
-        3,
+        5,
       );
       const devOrgs = await devOrgsPromise;
       perfStep("devOrgs");
