@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [8.27.0] 2026-12-31
+
 - DevOps Pipeline:
   - The feature branches are listed per target branch, with the Pull Requests that need you first. A click on a row opens the Pull Request, a click on its status opens the job, and the status pulses while the job runs
   - The development orgs are listed per target branch, with their owner, tags and Pull Requests to backpromote, and a + to register one
