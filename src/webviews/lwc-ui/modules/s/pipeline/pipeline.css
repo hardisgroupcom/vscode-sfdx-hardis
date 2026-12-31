@@ -367,13 +367,17 @@
     border-top: 1.5px dotted var(--slds-g-color-palette-blue-50);
 }
 
-/* A development org with no activity for a while: dashed orange node */
-.legend-node-dev-org-stale {
-    display: inline-block;
-    width: 18px;
-    height: 10px;
-    border-radius: 5px;
-    border: 1.5px dashed var(--slds-g-color-palette-orange-60);
+/* Clouds of the development orgs, in the colors of their list */
+.legend-cloud {
+    color: var(--slds-g-color-palette-blue-40);
+}
+
+.legend-cloud.scratch {
+    color: var(--slds-g-color-palette-teal-40);
+}
+
+.legend-cloud.hardis-glyph-cloud-off {
+    color: var(--slds-g-color-neutral-base-50);
 }
 
 /* Row above the diagram: what it shows, the Versions toggle, the legend and the zoom */

@@ -15,6 +15,8 @@ import {
   pickJobTiming,
 } from "../pipeline/jobKindUtils";
 import { mapAzureMergeStatus } from "./utils/mergeStatus";
+import { azurePictureUrl } from "./utils/azureIdentity";
+import { isSameServer } from "../userPictures";
 import * as azdev from "azure-devops-node-api";
 import { GitApi } from "azure-devops-node-api/GitApi";
 import {
@@ -377,6 +379,15 @@ export class GitProviderAzure extends GitProvider {
       );
       return { session: null, failed: true };
     }
+  }
+
+  // The pictures of Azure DevOps are only given to somebody who is connected
+  async getPictureHeaders(url: string): Promise<Record<string, string>> {
+    const options: { headers: Record<string, string> } = { headers: {} };
+    if (this.connection && isSameServer(url, this.connection.serverUrl)) {
+      this.connection.authHandler.prepareRequest(options as any);
+    }
+    return options.headers;
   }
 
   private buildOrganizationUrl(): string | null {
@@ -1841,6 +1852,7 @@ export class GitProviderAzure extends GitProvider {
       state: this.mapAzureStatusToState(pr),
       authorLabel:
         pr.createdBy?.displayName || pr.createdBy?.uniqueName || "unknown",
+      authorPictureUrl: azurePictureUrl(pr.createdBy),
       webUrl: this.buildPullRequestWebUrl(pr),
       sourceBranch: pr.sourceRefName
         ? pr.sourceRefName.replace(/^refs\/heads\//, "")

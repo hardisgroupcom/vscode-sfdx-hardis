@@ -120,7 +120,7 @@
                             <div class="hardis-list-meta">
                                 <template if:true={row.hasAuthor}>
                                     <span class="hardis-cell-flex">
-                                        <span class={row.authorAvatarClass}>{row.authorInitials}</span>
+                                        <span class={row.authorAvatarClass} data-initials={row.authorInitials} aria-hidden="true"></span>
                                         <span class="hardis-avatar-name">{row.authorLabel}</span>
                                     </span>
                                 </template>

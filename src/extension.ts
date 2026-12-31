@@ -18,6 +18,7 @@ import {
 } from "./utils";
 import { HardisColors } from "./hardis-colors";
 import { CacheManager } from "./utils/cache-manager";
+import { initUserPictures } from "./utils/userPictures";
 import { runSalesforceCliMcpServer } from "./utils/mcpUtils";
 import { SecretsManager } from "./utils/secretsManager";
 import { watchEnvFile } from "./utils/envFileCredentials";
@@ -56,6 +57,7 @@ export function activate(context: vscode.ExtensionContext) {
   // Large cached values are offloaded to files under globalStorage: globalState
   // itself is serialized synchronously on every update, so it must stay small
   CacheManager.init(context.globalState, context.globalStorageUri.fsPath);
+  initUserPictures(context.globalStorageUri.fsPath);
   // Org groups of the Orgs Manager follow the user across machines through
   // Settings Sync (auth stays machine-local: a synced assignment can name an
   // org absent here, which the group state tolerates by design)

@@ -109,6 +109,35 @@ export async function getText(
 }
 
 /**
+ * Fetches a small image. Throws an HttpError on non-2xx responses, and an Error as soon as the
+ * body goes over `maxBytes`: the rest is not downloaded.
+ */
+export async function getImage(
+  url: string,
+  options: HttpRequestOptions & { maxBytes: number },
+): Promise<{ type: string; bytes: Buffer }> {
+  const response = await request(url, options);
+  const type = (response.headers.get("content-type") || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  const chunks: Buffer[] = [];
+  let size = 0;
+  if (response.body) {
+    for await (const chunk of response.body as any) {
+      size += chunk.length;
+      if (size > options.maxBytes) {
+        throw new Error(
+          `Image of ${new URL(url).host} over ${options.maxBytes} bytes`,
+        );
+      }
+      chunks.push(Buffer.from(chunk));
+    }
+  }
+  return { type, bytes: Buffer.concat(chunks) };
+}
+
+/**
  * Fetches a URL, only checking that the response is reachable and returns a 2xx status.
  * Throws an HttpError (with a `status` property) on non-2xx responses.
  */
