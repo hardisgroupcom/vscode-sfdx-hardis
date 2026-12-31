@@ -13,6 +13,7 @@ import {
   activateExtension,
   waitFor,
   waitForLoadedPipeline,
+  waitForTabsToSettle,
 } from "./uiTestUtils";
 
 /**
@@ -193,7 +194,7 @@ suite("DevOps Pipeline diagram UI tests", function () {
     await inPipeline(
       `toolbar.querySelectorAll(".pipeline-view-switch button")[${index}].click(); return true;`,
     );
-    await waitFor(
+    await waitForDrawing(
       () =>
         inPipeline(
           listAction
@@ -264,11 +265,27 @@ suite("DevOps Pipeline diagram UI tests", function () {
     );
   };
 
+  /** waitFor, whose failure also tells what the page shows */
+  const waitForDrawing = async (
+    drawn: () => Promise<any>,
+    timeoutMs: number,
+    label: string,
+  ) => {
+    try {
+      return await waitFor(drawn, timeoutMs, label);
+    } catch (error: any) {
+      throw new Error(`${error.message}. Page: ${await pageState()}`, {
+        cause: error,
+      });
+    }
+  };
+
   suiteSetup(async function () {
     this.timeout(120000);
     const api = await activateExtension();
     panelManager = api.getLwcPanelManager();
     panelManager.disposePanel(LWC_ID);
+    await waitForTabsToSettle();
     await vscode.commands.executeCommand("vscode-sfdx-hardis.showPipeline");
     const { panel, data } = await waitForLoadedPipeline(panelManager);
     pipelinePanel = panel;
@@ -311,17 +328,11 @@ suite("DevOps Pipeline diagram UI tests", function () {
       ...data,
       pipelineData: buildPipelineData(data.pipelineData),
     });
-    try {
-      await waitFor(
-        () => inPipeline(`return !!branch("uat_runBranch") || null;`),
-        30000,
-        "the made-up pipeline to be drawn",
-      );
-    } catch (error: any) {
-      throw new Error(`${error.message}. Page: ${await pageState()}`, {
-        cause: error,
-      });
-    }
+    await waitForDrawing(
+      () => inPipeline(`return !!branch("uat_runBranch") || null;`),
+      30000,
+      "the made-up pipeline to be drawn",
+    );
     await showView(1, "pullRequest");
   });
 

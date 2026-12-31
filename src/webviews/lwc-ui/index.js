@@ -2,6 +2,7 @@
 // LWC: ignore parsing errors for import/export, handled by LWC compiler
 import "@lwc/synthetic-shadow";
 import { createElement } from "lwc";
+import { importWithRetry } from "./importWithRetry.js";
 
 console.log("LWC UI initializing...");
 
@@ -12,6 +13,9 @@ const pendingMessages = [];
 // the stale embedded data-init-data placeholder when content loads faster than
 // the webview mounts (otherwise a fast-loading panel stays stuck on its spinner).
 let componentInitialized = false;
+
+// True while the script of the component is on its way
+let componentLoading = false;
 
 function routeMessageToComponent(message) {
   const component = window.lwcComponentInstance;
@@ -162,6 +166,13 @@ window.addEventListener("message", (event) => {
 // panel would simply stay empty with the failure visible only in the developer console. Paint a
 // plain-DOM message instead, so the panel always says something went wrong.
 window.addEventListener("error", (event) => {
+  // A script of the panel that arrives cut short is loaded again: nothing is lost yet
+  if (!componentLoading) {
+    showPanelError((event && event.message) || "");
+  }
+});
+
+function showPanelError(detail) {
   const appContainer = document.getElementById("app");
   if (!appContainer || appContainer.childElementCount > 0) {
     return;
@@ -170,13 +181,12 @@ window.addEventListener("error", (event) => {
   const message =
     translations.panelCouldNotBeDisplayed ||
     "This panel could not be displayed.";
-  const detail = (event && event.message) || "";
   const box = document.createElement("div");
   box.className = "hardis-note error";
   box.setAttribute("role", "alert");
   box.textContent = detail ? `${message} ${detail}` : message;
   appContainer.appendChild(box);
-});
+}
 
 // Wait for DOM to be ready
 document.addEventListener("DOMContentLoaded", async () => {
@@ -233,7 +243,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
 
       // Dynamically import the LWC class using the static import map
-      const lwcClass = (await lwcImportFn()).default;
+      componentLoading = true;
+      const lwcClass = (await importWithRetry(lwcImportFn)).default;
+      componentLoading = false;
 
       // Create the LWC element
       const element = createElement(lwcId, { is: lwcClass });
@@ -282,5 +294,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   } catch (error) {
     console.error("❌ Error creating LWC component:", error);
+    componentLoading = false;
+    showPanelError(error?.message || "");
   }
 });
