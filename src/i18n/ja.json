@@ -3102,6 +3102,8 @@
   "selectedLabel": "選択済み",
   "selectedOrgLabel": "選択中の組織",
   "serviceNowAuthInfo": "ServiceNow はインスタンスの URL と、Table API でレコードを参照できるユーザーのユーザー名およびパスワードが必要です。",
+  "serviceNowInstanceUnreachable": "インスタンスが想定どおりに応答しませんでした。URL を確認してから、もう一度お試しください。",
+  "serviceNowUrlFromEnvironment": "この URL は、環境または .env ファイルの変数 SERVICENOW_URL から取得されています。",
   "serviceNowUrlPlaceholder": "mycompany.service-now.com",
   "sessionTokenExpiresSoon": "Azure DevOps に接続している Microsoft セッションは {{minutes}} 分後に期限切れになり、VS Code は期限の数分前にしか更新しません。その時点で実行中のコマンドは Azure DevOps にアクセスできなくなります。長時間のコマンドを実行するには Personal Access Token を保存してください。",
   "setAsDefaultDevHub": "デフォルト Dev Hub に設定",

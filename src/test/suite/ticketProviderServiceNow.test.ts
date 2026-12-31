@@ -1,10 +1,20 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
+import * as vscode from "vscode";
 import { REPO_ROOT, readModuleFile } from "./lwcSourceUtils";
 import { ServiceNowProvider } from "../../utils/ticketProviders/ticketProviderServiceNow";
 import { TicketProvider } from "../../utils/ticketProviders/ticketProvider";
 import { SfdxHardisConfigHelper } from "../../utils/pipeline/sfdxHardisConfigHelper";
+import * as sfdxHardisConfig from "../../utils/pipeline/sfdxHardisConfig";
+import * as envFileCredentials from "../../utils/envFileCredentials";
+import { SecretsManager } from "../../utils/secretsManager";
+import { GitProvider } from "../../utils/gitProviders/gitProvider";
+import {
+  collectProviderCredentialEnvVars,
+  invalidateProviderCredentialEnvCache,
+} from "../../utils/providerCredentials";
+import { t } from "../../i18n/i18n";
 
 const LOCALES = ["en", "fr", "es", "de", "it", "nl", "ja", "pl", "pt-BR"];
 
@@ -285,7 +295,7 @@ suite("ServiceNow records collected from a string", () => {
     (provider as any).instanceUrl = instanceUrl;
     (provider as any).readInstanceUrl = async () => ({
       url: instanceUrl,
-      fromConfig: false,
+      source: instanceUrl ? "storage" : null,
     });
     provider.isExplicitlyDisconnected = async () => false;
     return provider;
@@ -413,6 +423,314 @@ suite("ServiceNow records collected from a string", () => {
     assert.deepStrictEqual(
       await provider.getTicketsFromString("fix INC0012345"),
       [],
+    );
+  });
+});
+
+/**
+ * The login opened by the ServiceNow icon of the DevOps Pipeline. The secret storage,
+ * the project configuration, the input boxes and the network are replaced: what is
+ * checked is what the user is asked, what is stored, and the way out of a wrong URL.
+ */
+suite("ServiceNow login", () => {
+  const CONFIG_URL = "https://mycompany.service-now.com";
+  const STORED_URL = "https://old.service-now.com";
+  const ENV_URL = "https://env.service-now.com";
+  const OLD_LOGIN = { SERVICENOW_USERNAME: "old", SERVICENOW_PASSWORD: "old" };
+
+  const originals = {
+    secretsInstance: SecretsManager.instance,
+    getConfig: sfdxHardisConfig.getConfig,
+    getEnvFileCredential: envFileCredentials.getEnvFileCredential,
+    showInputBox: vscode.window.showInputBox,
+    showErrorMessage: vscode.window.showErrorMessage,
+    showInformationMessage: vscode.window.showInformationMessage,
+    executeCommand: vscode.commands.executeCommand,
+    fetch: globalThis.fetch,
+    envUrl: process.env.SERVICENOW_URL,
+    getTicketProvider: TicketProvider.getInstance,
+    getGitProvider: GitProvider.getInstance,
+    detectRepoInfo: GitProvider.detectRepoInfo,
+  };
+
+  let secrets: Record<string, string>;
+  let config: any;
+  let envFile: Record<string, string>;
+  // The answers typed by the user, one per input box, undefined for Escape
+  let answers: (string | undefined)[];
+  let boxes: vscode.InputBoxOptions[];
+  let messages: { text: string; buttons: string[] }[];
+  // The button clicked on the next message
+  let clickedButton: string | undefined;
+  let commands: any[][];
+  // HTTP status of each instance, 0 when it does not answer
+  let statuses: Record<string, number>;
+  let requestedHosts: string[];
+
+  setup(() => {
+    secrets = {};
+    config = {};
+    envFile = {};
+    answers = [];
+    boxes = [];
+    messages = [];
+    clickedButton = undefined;
+    commands = [];
+    statuses = {};
+    requestedHosts = [];
+    delete process.env.SERVICENOW_URL;
+    (SecretsManager as any).instance = {
+      context: {
+        secrets: {
+          get: async (key: string) => secrets[key],
+          store: async (key: string, value: string) => {
+            secrets[key] = value;
+          },
+          delete: async (key: string) => {
+            delete secrets[key];
+          },
+        },
+      },
+    };
+    (sfdxHardisConfig as any).getConfig = async () => config;
+    (envFileCredentials as any).getEnvFileCredential = (name: string) =>
+      envFile[name];
+    (vscode.window as any).showInputBox = async (
+      options: vscode.InputBoxOptions,
+    ) => {
+      boxes.push(options);
+      return answers.shift();
+    };
+    const showMessage = async (text: string, ...buttons: string[]) => {
+      messages.push({ text, buttons });
+      return clickedButton;
+    };
+    (vscode.window as any).showErrorMessage = showMessage;
+    (vscode.window as any).showInformationMessage = showMessage;
+    (vscode.commands as any).executeCommand = async (...args: any[]) => {
+      commands.push(args);
+    };
+    globalThis.fetch = (async (input: any) => {
+      const origin = new URL(String(input)).origin;
+      requestedHosts.push(origin);
+      const status = statuses[origin] ?? 200;
+      if (status === 0) {
+        throw new Error("getaddrinfo ENOTFOUND");
+      }
+      return new Response(JSON.stringify({ result: [] }), {
+        status,
+        headers: { "content-type": "application/json" },
+      });
+    }) as any;
+  });
+
+  teardown(() => {
+    (SecretsManager as any).instance = originals.secretsInstance;
+    (SecretsManager as any).environmentSuppressedKeys.clear();
+    (sfdxHardisConfig as any).getConfig = originals.getConfig;
+    (envFileCredentials as any).getEnvFileCredential =
+      originals.getEnvFileCredential;
+    (vscode.window as any).showInputBox = originals.showInputBox;
+    (vscode.window as any).showErrorMessage = originals.showErrorMessage;
+    (vscode.window as any).showInformationMessage =
+      originals.showInformationMessage;
+    (vscode.commands as any).executeCommand = originals.executeCommand;
+    globalThis.fetch = originals.fetch;
+    if (originals.envUrl === undefined) {
+      delete process.env.SERVICENOW_URL;
+    } else {
+      process.env.SERVICENOW_URL = originals.envUrl;
+    }
+    (TicketProvider as any).getInstance = originals.getTicketProvider;
+    (GitProvider as any).getInstance = originals.getGitProvider;
+    (GitProvider as any).detectRepoInfo = originals.detectRepoInfo;
+    invalidateProviderCredentialEnvCache();
+  });
+
+  const prompts = () => boxes.map((box) => box.prompt);
+  const LOGIN_PROMPTS = () => [
+    t("enterServiceNowUsername"),
+    t("enterServiceNowPassword"),
+  ];
+
+  test("a URL of the project configuration is shown, not asked, and not stored", async () => {
+    config = { serviceNowUrl: "mycompany.service-now.com" };
+    answers = ["me", "pass"];
+    const provider = new ServiceNowProvider();
+    assert.strictEqual(await provider.authenticate(), true);
+    assert.deepStrictEqual(prompts(), LOGIN_PROMPTS());
+    for (const box of boxes) {
+      assert.strictEqual(box.title, "ServiceNow - mycompany.service-now.com");
+    }
+    assert.deepStrictEqual(secrets, {
+      SERVICENOW_USERNAME: "me",
+      SERVICENOW_PASSWORD: "pass",
+    });
+    // Still follows an edit of the configuration after the login
+    config = { serviceNowUrl: "new.service-now.com" };
+    assert.strictEqual(
+      await provider.getTicketingWebUrl(),
+      "https://new.service-now.com",
+    );
+  });
+
+  test("an unknown URL is asked, then stored", async () => {
+    answers = ["mycompany.service-now.com/", "me", "pass"];
+    const provider = new ServiceNowProvider();
+    assert.strictEqual(await provider.authenticate(), true);
+    assert.deepStrictEqual(prompts(), [
+      t("enterServiceNowUrl"),
+      ...LOGIN_PROMPTS(),
+    ]);
+    assert.strictEqual(secrets.SERVICENOW_URL, CONFIG_URL);
+    // Known from now on
+    boxes = [];
+    answers = ["me", "pass"];
+    assert.strictEqual(await new ServiceNowProvider().authenticate(), true);
+    assert.deepStrictEqual(prompts(), LOGIN_PROMPTS());
+    assert.strictEqual(secrets.SERVICENOW_URL, CONFIG_URL);
+  });
+
+  test("the project configuration wins over a stored copy, removed by the login", async () => {
+    config = { serviceNowUrl: CONFIG_URL };
+    secrets = { SERVICENOW_URL: STORED_URL };
+    answers = ["me", "pass"];
+    const provider = new ServiceNowProvider();
+    // No password stored: the connection tried first by a click on the icon
+    assert.strictEqual(await provider.initializeConnection(), false);
+    assert.strictEqual(await provider.authenticate(), true);
+    assert.deepStrictEqual(requestedHosts, [CONFIG_URL]);
+    assert.ok(!("SERVICENOW_URL" in secrets), "the stale copy is still there");
+  });
+
+  test("SERVICENOW_URL wins over the project configuration", async () => {
+    config = { serviceNowUrl: CONFIG_URL };
+    secrets = { SERVICENOW_URL: STORED_URL };
+    process.env.SERVICENOW_URL = ENV_URL;
+    answers = ["me", "pass"];
+    const provider = new ServiceNowProvider();
+    assert.strictEqual(await provider.authenticate(), true);
+    assert.deepStrictEqual(prompts(), LOGIN_PROMPTS());
+    assert.deepStrictEqual(requestedHosts, [ENV_URL]);
+    assert.notStrictEqual(secrets.SERVICENOW_URL, ENV_URL);
+  });
+
+  test("SERVICENOW_URL of the .env file still wins after a Disconnect", async () => {
+    config = { serviceNowUrl: CONFIG_URL };
+    envFile = { SERVICENOW_URL: ENV_URL };
+    await new ServiceNowProvider().disconnect();
+    answers = ["me", "pass"];
+    assert.strictEqual(await new ServiceNowProvider().authenticate(), true);
+    assert.deepStrictEqual(requestedHosts, [ENV_URL]);
+  });
+
+  for (const status of [401, 0]) {
+    test(`a failed login on the URL of the configuration opens Pipeline Settings (HTTP ${status})`, async () => {
+      config = { serviceNowUrl: CONFIG_URL };
+      secrets = { SERVICENOW_URL: STORED_URL, ...OLD_LOGIN };
+      const before = { ...secrets };
+      statuses = { [CONFIG_URL]: status };
+      answers = ["me", "wrong"];
+      clickedButton = t("pipelineConfig");
+      const provider = new ServiceNowProvider();
+      assert.strictEqual(await provider.authenticate(), false);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.deepStrictEqual(secrets, before);
+      assert.strictEqual((provider as any).password, "");
+      assert.strictEqual((provider as any).instanceUrl, "");
+      assert.strictEqual(messages.length, 1);
+      assert.deepStrictEqual(messages[0].buttons, [t("pipelineConfig")]);
+      assert.strictEqual(provider.loginFailureShown, true);
+      assert.deepStrictEqual(commands, [
+        ["vscode-sfdx-hardis.showPipelineConfig", null, "Ticketing"],
+      ]);
+    });
+  }
+
+  test("a failed login on a stored URL asks for the URL again", async () => {
+    secrets = { SERVICENOW_URL: STORED_URL };
+    statuses = { [STORED_URL]: 0 };
+    answers = ["me", "pass", "mycompany.service-now.com", "me", "pass"];
+    assert.strictEqual(await new ServiceNowProvider().authenticate(), true);
+    assert.strictEqual(boxes.length, 5);
+    assert.strictEqual(boxes[2].value, STORED_URL);
+    assert.ok(boxes[2].prompt?.includes(t("enterServiceNowUrl")));
+    // The user name just typed is not asked twice from scratch
+    assert.strictEqual(boxes[3].value, "me");
+    assert.strictEqual(
+      boxes[3].title,
+      "ServiceNow - mycompany.service-now.com",
+    );
+    assert.strictEqual(secrets.SERVICENOW_URL, CONFIG_URL);
+    assert.deepStrictEqual(messages, []);
+  });
+
+  test("a second failure stores nothing and shows one message", async () => {
+    secrets = { SERVICENOW_URL: STORED_URL };
+    statuses = { [STORED_URL]: 401, [CONFIG_URL]: 401 };
+    answers = ["me", "pass", CONFIG_URL, "me", "pass"];
+    assert.strictEqual(await new ServiceNowProvider().authenticate(), false);
+    assert.deepStrictEqual(secrets, { SERVICENOW_URL: STORED_URL });
+    assert.strictEqual(messages.length, 1);
+  });
+
+  test("a failed login on SERVICENOW_URL names the variable to correct", async () => {
+    process.env.SERVICENOW_URL = ENV_URL;
+    statuses = { [ENV_URL]: 401 };
+    answers = ["me", "wrong"];
+    assert.strictEqual(await new ServiceNowProvider().authenticate(), false);
+    assert.strictEqual(messages.length, 1);
+    assert.ok(messages[0].text.includes(t("serviceNowUrlFromEnvironment")));
+    assert.deepStrictEqual(secrets, {});
+  });
+
+  test("cancelling any prompt changes nothing", async () => {
+    statuses = { [STORED_URL]: 401 };
+    const cases: { stored: boolean; typed: (string | undefined)[] }[] = [
+      { stored: false, typed: [undefined] },
+      { stored: false, typed: [CONFIG_URL, undefined] },
+      { stored: false, typed: [CONFIG_URL, "me", undefined] },
+      { stored: true, typed: [undefined] },
+      { stored: true, typed: ["me", undefined] },
+      // The URL asked again after a failure
+      { stored: true, typed: ["me", "pass", undefined] },
+    ];
+    for (const { stored, typed } of cases) {
+      secrets = stored ? { SERVICENOW_URL: STORED_URL, ...OLD_LOGIN } : {};
+      const before = { ...secrets };
+      answers = [...typed];
+      const provider = new ServiceNowProvider();
+      assert.strictEqual(await provider.authenticate(), null);
+      assert.deepStrictEqual(secrets, before);
+      assert.strictEqual((provider as any).instanceUrl, "");
+      assert.deepStrictEqual(messages, []);
+    }
+  });
+
+  test("the commands receive the URL the provider uses", async () => {
+    config = { serviceNowUrl: "mycompany.service-now.com" };
+    answers = ["me", "pass"];
+    const provider = new ServiceNowProvider();
+    assert.strictEqual(await provider.authenticate(), true);
+    (TicketProvider as any).getInstance = async () => provider;
+    (GitProvider as any).getInstance = async () => null;
+    (GitProvider as any).detectRepoInfo = async () => null;
+    invalidateProviderCredentialEnvCache();
+    const env = await collectProviderCredentialEnvVars();
+    assert.strictEqual(env.SERVICENOW_URL, CONFIG_URL);
+    assert.strictEqual(env.SERVICENOW_USERNAME, "me");
+    assert.strictEqual(env.SERVICENOW_PASSWORD, "pass");
+  });
+
+  test("the DevOps Pipeline adds no message to the one of the provider", () => {
+    const source = fs.readFileSync(
+      path.join(REPO_ROOT, "src", "commands", "showPipeline.ts"),
+      "utf8",
+    );
+    const handler = source.slice(source.indexOf('"connectToTicketing"'));
+    const guard = handler.indexOf("if (ticketProvider.loginFailureShown)");
+    assert.ok(
+      guard > 0 && guard < handler.indexOf('t("failedConnectToProvider"'),
     );
   });
 });
@@ -695,11 +1013,8 @@ suite("ServiceNow integration contract", () => {
       path.join(REPO_ROOT, "src", "utils", "providerCredentials.ts"),
       "utf8",
     );
-    for (const variable of [
-      "SERVICENOW_URL",
-      "SERVICENOW_USERNAME",
-      "SERVICENOW_PASSWORD",
-    ]) {
+    // SERVICENOW_URL is covered by the "ServiceNow login" suite
+    for (const variable of ["SERVICENOW_USERNAME", "SERVICENOW_PASSWORD"]) {
       assert.ok(
         source.includes(`"${variable}"`),
         `${variable} is not forwarded to the sfdx-hardis CLI`,
@@ -721,6 +1036,8 @@ suite("ServiceNow integration contract", () => {
       "enterServiceNowPassword",
       "serviceNowUrlPlaceholder",
       "serviceNowAuthInfo",
+      "serviceNowInstanceUnreachable",
+      "serviceNowUrlFromEnvironment",
     ];
     for (const locale of LOCALES) {
       const translations = JSON.parse(

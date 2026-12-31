@@ -677,13 +677,15 @@ async function collectProviderCredentialEnvVarsNow(): Promise<CollectedCredentia
       ticketProvider?.isAuthenticated &&
       ticketProvider.providerName === "SERVICENOW"
     ) {
+      // The URL the provider uses, wherever it comes from: sfdx-hardis versions that
+      // do not know serviceNowUrl only read it from the variable
+      const instanceUrl = await ticketProvider.getTicketingWebUrl();
+      if (instanceUrl) {
+        env.SERVICENOW_URL = instanceUrl;
+      }
       // Stored under the names of the CI/CD variables the CLI connector reads,
       // so they can be forwarded as they are
-      for (const key of [
-        "SERVICENOW_URL",
-        "SERVICENOW_USERNAME",
-        "SERVICENOW_PASSWORD",
-      ]) {
+      for (const key of ["SERVICENOW_USERNAME", "SERVICENOW_PASSWORD"]) {
         const value = await SecretsManager.getSecret(key);
         if (value) {
           env[key] = value;
