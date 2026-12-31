@@ -2652,8 +2652,8 @@ suite("Documentation screenshots", function () {
     const opened = await inWebview(`
       const row = deepAll(
         panelDocument,
-        '[data-list-action="devOrg"][data-list-key="org00D5f0000012XycEAEDevOrg"]',
-      )[0];
+        '[data-list-action="devOrg"]',
+      ).find((element) => element.dataset.listKey === "org00D5f0000012XycEAEDevOrg");
       if (!row) {
         return null;
       }

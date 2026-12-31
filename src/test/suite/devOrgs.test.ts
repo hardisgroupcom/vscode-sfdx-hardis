@@ -28,6 +28,7 @@ import {
   readModuleFile,
   REPO_ROOT,
 } from "./lwcSourceUtils";
+import { buildMajorBranches } from "./pipelineFixtures";
 
 /**
  * Development orgs of the DevOps Pipeline: developer sandboxes and scratch orgs registered by
@@ -938,16 +939,11 @@ suite("Development orgs", () => {
   });
 
   suite("nodes in the diagram", () => {
-    const branches = [
-      { branchName: "integration", level: 50, mergeTargets: ["uat"] },
-      { branchName: "uat", level: 70, mergeTargets: ["main"] },
-      { branchName: "main", level: 100, mergeTargets: [] },
-    ].map((branch) => ({
-      ...branch,
-      instanceUrl: "",
-      jobs: [],
-      jobsStatus: "unknown",
-    }));
+    const branches = buildMajorBranches([
+      ["integration", 50, ["uat"]],
+      ["uat", 70, ["main"]],
+      ["main", 100, []],
+    ]);
 
     function build(
       orgs: DevOrgView[],

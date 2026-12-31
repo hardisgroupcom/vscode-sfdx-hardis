@@ -10,6 +10,7 @@ import {
   readModuleFile,
   REPO_ROOT,
 } from "./lwcSourceUtils";
+import { buildMajorBranches, buildPullRequest as pr } from "./pipelineFixtures";
 
 /**
  * Lists of the DevOps Pipeline diagram: the feature branches or the development orgs of a target
@@ -17,34 +18,13 @@ import {
  * webview draws the rows (s/diagramListUtils, run here on a small stand-in for the DOM).
  */
 
-function pr(overrides: Partial<PullRequest> & { number: number }): PullRequest {
-  return {
-    id: overrides.number,
-    title: `PR ${overrides.number}`,
-    description: "",
-    sourceBranch: `feature/story-${overrides.number}`,
-    targetBranch: "integration",
-    authorLabel: "Jane Doe",
-    state: "open",
-    webUrl: `https://git.example.com/pr/${overrides.number}`,
-    jobsStatus: "success",
-    createdAt: `2026-09-${String(overrides.number).padStart(2, "0")}T10:00:00Z`,
-    ...overrides,
-  } as PullRequest;
-}
-
-const BRANCHES = [
-  { branchName: "integration", level: 50, mergeTargets: ["uat_project"] },
-  { branchName: "uat_project", level: 70, mergeTargets: ["preprod"] },
-  { branchName: "uat_run", level: 80, mergeTargets: ["preprod"] },
-  { branchName: "preprod", level: 90, mergeTargets: ["main"] },
-  { branchName: "main", level: 100, mergeTargets: [] },
-].map((branch) => ({
-  ...branch,
-  instanceUrl: "",
-  jobs: [],
-  jobsStatus: "unknown",
-}));
+const BRANCHES = buildMajorBranches([
+  ["integration", 50, ["uat_project"]],
+  ["uat_project", 70, ["preprod"]],
+  ["uat_run", 80, ["preprod"]],
+  ["preprod", 90, ["main"]],
+  ["main", 100, []],
+]);
 
 function build(pullRequests: PullRequest[], onlyMajorBranches = false) {
   const builder = new BranchStrategyMermaidBuilder(
@@ -379,6 +359,19 @@ suite("DevOps Pipeline diagram lists", () => {
       const more = drawn.withClass("hardis-dlist-more")[0];
       assert.strictEqual(more.textContent, "diagramListSeeOthers 4");
       assert.strictEqual(more.attributes["data-list-key"], "integrationPrList");
+    });
+
+    test("the moving links are found by the id of their label, never by position", () => {
+      const js = readModuleFile("pipeline", "pipeline.js");
+      const start = js.indexOf("  applyLinkAnimations() {");
+      const body = js.slice(start, js.indexOf("handleMessage(", start));
+      // An invisible link has a label and no path: pairing by position shifts every link after it
+      assert.match(body, /g\.edgeLabels g\.label\[data-id\]/);
+      assert.match(
+        body,
+        /path\[id\$="\$\{label\.getAttribute\("data-id"\)\}"\]/,
+      );
+      assert.doesNotMatch(body, /edgePaths\[/);
     });
 
     test("the pill pulses while its job is active, never when motion is reduced", () => {

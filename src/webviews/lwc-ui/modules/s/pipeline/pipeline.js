@@ -1774,86 +1774,46 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       });
   }
 
+  // Links with a running or pending job move. Labels and paths are in two separate groups: the
+  // label carries the id of its link, which ends the id of its path. Never pair them by position,
+  // since an invisible link has a label and no path.
   applyLinkAnimations() {
-    // Apply CSS animations to any Mermaid link containing running/pending emojis
-    // The key insight: edge labels and edge paths are in SEPARATE sibling groups
-    // We need to match them by index position
     const mermaidSvg = this.template.querySelector(".mermaid svg");
     if (!mermaidSvg) {
       console.warn("Mermaid SVG not found for animation");
       return;
     }
-
-    // Find the edgeLabels group (contains all edge label text)
-    const edgeLabelsGroup = mermaidSvg.querySelector("g.edgeLabels");
-    if (!edgeLabelsGroup) {
-      console.warn("No edgeLabels group found");
-      return;
-    }
-
-    // Find the edgePaths group (contains all edge path elements)
-    const edgePathsGroup = mermaidSvg.querySelector("g.edgePaths");
-    if (!edgePathsGroup) {
-      console.warn("No edgePaths group found");
-      return;
-    }
-
-    // Get all individual edge labels and paths
-    const edgeLabels = edgeLabelsGroup.querySelectorAll("g.edgeLabel");
-    const edgePaths = edgePathsGroup.querySelectorAll("path.flowchart-link");
-
-    if (edgeLabels.length === 0 || edgePaths.length === 0) {
-      console.warn("No edge labels or paths found");
-      return;
-    }
-
-    if (edgeLabels.length !== edgePaths.length) {
-      console.warn(
-        `Mismatch: ${edgeLabels.length} labels but ${edgePaths.length} paths`,
-      );
-    }
-
-    // The link of a list of feature branches has no label: it moves with the jobs of its Pull
-    // Requests
-    for (const group of this.featureBranchGroupsMap.values()) {
-      const path = mermaidSvg.querySelector(
-        `g.edgePaths path[id*="L_${group.nodeName}_"]`,
-      );
-      const statuses = (group.pullRequests || []).map((pr) => pr.jobsStatus);
-      if (path && statuses.includes("running")) {
+    const animate = (path, isRunning, isPending) => {
+      if (path && isRunning) {
         path.classList.add("edge-animation-fast");
-      } else if (path && statuses.includes("pending")) {
+      } else if (path && isPending) {
         path.classList.add("edge-animation-slow");
       }
+    };
+
+    // The link of a list of feature branches has no text: it moves with the jobs of its Pull
+    // Requests
+    for (const group of this.featureBranchGroupsMap.values()) {
+      const statuses = (group.pullRequests || []).map((pr) => pr.jobsStatus);
+      animate(
+        mermaidSvg.querySelector(
+          `g.edgePaths path[id*="L_${group.nodeName}_"]`,
+        ),
+        statuses.includes("running"),
+        statuses.includes("pending"),
+      );
     }
 
-    // Match labels to paths by index
-    const maxIndex = Math.min(edgeLabels.length, edgePaths.length);
-
-    for (let i = 0; i < maxIndex; i++) {
-      const label = edgeLabels[i];
-      const path = edgePaths[i];
-
-      // Status is carried by the chip CSS classes emitted by the mermaid
-      // builder (hardis-status-*); keep the legacy emoji check as fallback.
-      const labelText = label.textContent || "";
-      const hasRunning =
-        !!label.querySelector(".hardis-status-running") ||
-        labelText.includes("⚙️");
-      const hasPending =
-        !!label.querySelector(".hardis-status-pending") ||
-        labelText.includes("⏳");
-
-      if (hasRunning || hasPending) {
-        // Apply the same animation class based on job status (running vs pending)
-        // Both git PR jobs and deployment jobs use identical animations
-        const animationClass = hasRunning
-          ? "edge-animation-fast"
-          : "edge-animation-slow";
-        path.classList.add(animationClass);
-        // Force browser to recognize the class change
-        void path.offsetWidth;
-      }
+    for (const label of mermaidSvg.querySelectorAll(
+      "g.edgeLabels g.label[data-id]",
+    )) {
+      animate(
+        mermaidSvg.querySelector(
+          `g.edgePaths path[id$="${label.getAttribute("data-id")}"]`,
+        ),
+        !!label.querySelector(".hardis-status-running"),
+        !!label.querySelector(".hardis-status-pending"),
+      );
     }
   }
 

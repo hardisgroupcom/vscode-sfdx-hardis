@@ -1,5 +1,4 @@
 import * as assert from "assert";
-import { PullRequest } from "../../utils/gitProviders/types";
 import {
   hasMergeConflicts,
   mapAzureMergeStatus,
@@ -7,22 +6,7 @@ import {
   mapGitLabMergeStatus,
 } from "../../utils/gitProviders/utils/mergeStatus";
 import { extractMember, readModuleFile } from "./lwcSourceUtils";
-
-function pr(overrides: Partial<PullRequest> & { number: number }): PullRequest {
-  return {
-    id: overrides.number,
-    title: `PR ${overrides.number}`,
-    description: "",
-    sourceBranch: `feature/story-${overrides.number}`,
-    targetBranch: "integration",
-    authorLabel: "someone",
-    state: "open",
-    webUrl: `https://git.example.com/pr/${overrides.number}`,
-    jobsStatus: "success",
-    createdAt: "2026-09-01T10:00:00Z",
-    ...overrides,
-  };
-}
+import { buildPullRequest as pr } from "./pipelineFixtures";
 
 suite("Merge conflicts on the DevOps Pipeline diagram", () => {
   suite("provider payload mapping", () => {
