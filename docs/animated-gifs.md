@@ -22,6 +22,7 @@ All of them live in the sibling repository, under
 | `metadata-retriever.gif`         | `metadata-retriever`      | Metadata Retriever: search, selection of several items                                                                           |
 | `monitoring-config-2026.gif`     | `monitoring-config`       | Monitoring Config Workbench: browsing the categories, frequency picker                                                           |
 | `project-documentation.gif`      | `documentation-workbench` | Documentation Workbench: generation options and deployment cards                                                                 |
+| `command-runner.gif`             | `command-runner`          | Command execution panel: questions answered, a progress bar, then the card that says how the command ended                       |
 | `new-user-story-2026.gif`        | `work-new`                | `New User Story`: the questions of `hardis:work:new` answered in the command panel, up to the created branch                     |
 | `save-publish-pr-2026.gif`       | `work-save`               | `Save / Publish User Story` (`hardis:work:save`): delta package.xml, cleanings, push, with the actions bar at the end of the run |
 | `animation-install-packages.gif` | `install-packages`        | Manage Packages from the DevOps Pipeline, Install new package (`hardis:package:install`), then the new package in the workbench  |
@@ -42,7 +43,7 @@ yarn screenshots rec-pipeline
 python scripts/build-doc-images.py --gif sfdx-hardis-pipeline-view.gif
 ```
 
-The running links of the diagram need 10 frames per second. A busy machine takes them late, and the run then prints `TOO SLOW`: take it again. The click points of the scenario are pixels of a capture, so after a change of the Pull Request view, look at the frames around each click before trusting a green run.
+A busy machine takes its frames late: each one carries the time it was taken at, and the GIF is timed from it. Above 330 ms between two frames, the running links of the diagram would flow backward and the run prints `TOO SLOW`: take it again. What mermaid places in the diagram is found by its name (`panelBox`, `pointAt`). The other click points are pixels of a capture, so after a change of the Pull Request view, look at the frames around each click before trusting a green run.
 
 It lasts about a minute and a half, each caption staying three seconds or more: the 30 seconds advised below are for the GIFs of one panel.
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pull Request window: the manual actions of the sfdx-hardis comments are shown in bold, without stars around their name
+
 ## [8.27.0] 2026-12-31
 
 - DevOps Pipeline:
