@@ -228,7 +228,7 @@
           "type": "integer",
           "default": 5,
           "minimum": 0,
-          "description": "Number of feature branches listed per target branch in the DevOps Pipeline diagram. The other ones open from the last row of the list. Set to a very high value to list them all."
+          "description": "Number of Pull Requests listed per target branch in the DevOps Pipeline diagram. The other ones open from the last row of the list. Set to a very high value to list them all."
         },
         "vsCodeSfdxHardis.pipelineShowReleaseVersions": {
           "type": "boolean",
