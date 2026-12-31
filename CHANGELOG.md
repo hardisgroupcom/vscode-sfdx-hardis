@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- ServiceNow: a new ServiceNow URL setting in Pipeline Settings links the tickets of the DevOps Pipeline, even before you connect to ServiceNow
+
 ## [8.26.1] 2026-12-30
 
 - Pipeline Settings: a Git provider setting, Autodetect by default, declares the provider of a repository whose host does not name it
