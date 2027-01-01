@@ -42,6 +42,27 @@ suite("DevOps Pipeline first display UI tests", function () {
     return { open, opened };
   };
 
+  /** A ticketing tool that connects when the test says so. teardown puts the real one back */
+  const holdTicketingTool = () => {
+    const { open, opened } = gate();
+    const slow: any = {
+      isAuthenticated: false,
+      getProviderLabel: () => "ServiceNow",
+      getProviderIconKey: () => "servicenow",
+      getTicketsFromString: async () => [],
+    };
+    TicketProvider.instance = slow;
+    let asked = 0;
+    (TicketProvider as any).getInstance = async () => {
+      // Like the real one: only the first caller waits for the connection
+      if (asked++ === 0) {
+        await opened;
+      }
+      return slow;
+    };
+    return { slow, open };
+  };
+
   /** Opens the panel again, and records everything it receives */
   async function openPipeline(): Promise<{
     panel: any;
@@ -147,8 +168,14 @@ suite("DevOps Pipeline first display UI tests", function () {
     await forgetLastKnownPipeline(root);
   });
 
+  let ticketProviderBefore: typeof TicketProvider.instance;
+  setup(() => {
+    ticketProviderBefore = TicketProvider.instance;
+  });
+
   teardown(() => {
     (TicketProvider as any).getInstance = originalGetTicketProvider;
+    TicketProvider.instance = ticketProviderBefore;
   });
 
   suiteTeardown(async function () {
@@ -324,23 +351,7 @@ suite("DevOps Pipeline first display UI tests", function () {
   });
 
   test("a ticketing tool that does not answer does not hold the pipeline", async function () {
-    const { open, opened } = gate();
-    const slow: any = {
-      isAuthenticated: false,
-      getProviderLabel: () => "ServiceNow",
-      getProviderIconKey: () => "servicenow",
-      getTicketsFromString: async () => [],
-    };
-    const instanceBefore = TicketProvider.instance;
-    TicketProvider.instance = slow;
-    let asked = 0;
-    (TicketProvider as any).getInstance = async () => {
-      // Like the real one: only the first caller waits for the connection
-      if (asked++ === 0) {
-        await opened;
-      }
-      return slow;
-    };
+    const { slow, open } = holdTicketingTool();
     try {
       const { payloads, messages } = await openPipeline();
       const full = await loaded(payloads);
@@ -363,29 +374,13 @@ suite("DevOps Pipeline first display UI tests", function () {
       });
     } finally {
       open();
-      TicketProvider.instance = instanceBefore;
     }
   });
 
   test("a ticketing tool that connects during a refresh turns its button on", async function () {
     const { panel, payloads, messages } = await openPipeline();
     await loaded(payloads);
-    const { open, opened } = gate();
-    const slow: any = {
-      isAuthenticated: false,
-      getProviderLabel: () => "ServiceNow",
-      getProviderIconKey: () => "servicenow",
-      getTicketsFromString: async () => [],
-    };
-    const instanceBefore = TicketProvider.instance;
-    TicketProvider.instance = slow;
-    let asked = 0;
-    (TicketProvider as any).getInstance = async () => {
-      if (asked++ === 0) {
-        await opened;
-      }
-      return slow;
-    };
+    const { slow, open } = holdTicketingTool();
     const before = payloads.length;
     try {
       panel.simulateWebviewMessage({
@@ -419,7 +414,6 @@ suite("DevOps Pipeline first display UI tests", function () {
       );
     } finally {
       open();
-      TicketProvider.instance = instanceBefore;
     }
   });
 
