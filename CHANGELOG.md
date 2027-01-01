@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Pull Request window: the manual actions of the sfdx-hardis comments are shown in bold, without stars around their name
+- A panel whose script did not load completely loads it again instead of staying empty
 
 ## [8.27.0] 2026-12-31
 
