@@ -40,6 +40,23 @@ import {
   promptForToken,
   showAuthFailureGuidance,
 } from "../providerCredentials";
+import { httpStatusOf } from "../concurrency";
+import {
+  acceptsAzureCliTokens,
+  AZURE_CLI,
+  readAzureOrganizationTenant,
+} from "./utils/azureCli";
+import { ProviderCliTarget } from "./utils/providerCliCommands";
+import {
+  forgetProviderCliToken,
+  getProviderCliToken,
+} from "./utils/providerCliToken";
+import {
+  ensureProviderCliLogin,
+  getProviderCliTokenOrWarn,
+  providerCliChoiceLabel,
+  warnNoValidProviderCliLogin,
+} from "./utils/providerCliSetup";
 
 /**
  * Azure DevOps Git Provider
@@ -56,11 +73,13 @@ import {
  *
  * Solution:
  * The initialize() method will:
- * 1. First check for a stored PAT in VS Code secrets
- * 2. If found, use PAT authentication
- * 3. Otherwise, fall back to OAuth
+ * 1. Use the login of the Azure CLI (az) when the user chose it: it is made in the tenant of the
+ *    organization, which also works for guest users
+ * 2. Otherwise check for a stored PAT in VS Code secrets
+ * 3. If found, use PAT authentication
+ * 4. Otherwise, fall back to OAuth
  *
- * The authenticate() method offers users the choice between OAuth and PAT.
+ * The authenticate() method offers users the choice between OAuth, the Azure CLI and PAT.
  */
 export class GitProviderAzure extends GitProvider {
   private static readonly AZURE_DEVOPS_SCOPE =
@@ -80,6 +99,9 @@ export class GitProviderAzure extends GitProvider {
   private credentialsCheck: Promise<void> | null = null;
   private lastTriedOAuthSessionId: string | null = null;
   private usesPersonalAccessToken = false;
+  // Set when connected with the login of the Azure CLI (az). Its token is the same kind as the one
+  // of the Microsoft session, and is renewed the same way.
+  private cliTarget: ProviderCliTarget | null = null;
 
   describeGitProvider(): ProviderDescription {
     return {
@@ -108,6 +130,13 @@ export class GitProviderAzure extends GitProvider {
     // so remember the explicit disconnect to prevent initialize() from silently
     // re-connecting from the still-present session.
     await SecretsManager.setSecret(this.hostKey + "_DISCONNECTED", "true");
+    await SecretsManager.deleteSecret(this.hostKey + "_AZURE_CLI_AUTH").catch(
+      () => {},
+    );
+    if (this.cliTarget) {
+      forgetProviderCliToken(AZURE_CLI, this.cliTarget);
+    }
+    this.cliTarget = null;
     this.oauthHandler = null;
     this.connection = null;
     this.gitApi = null;
@@ -138,10 +167,22 @@ export class GitProviderAzure extends GitProvider {
   async authenticate(): Promise<boolean | null> {
     const oauthLabel = t("azureDevOpsAuthOAuth");
     const patLabel = t("azureDevOpsAuthPAT");
+    // The Azure CLI logs in to the tenant of the organization, and only if it has one
+    const organizationUrl = this.buildOrganizationUrl();
+    const tenant = organizationUrl
+      ? await readAzureOrganizationTenant(organizationUrl)
+      : null;
+    const cliLabel = acceptsAzureCliTokens(tenant)
+      ? await providerCliChoiceLabel(AZURE_CLI)
+      : null;
     const choice = await vscode.window.showInformationMessage(
-      t("azureDevOpsAuthMethod"),
-      { modal: true },
+      t("gitAuthMethod", { provider: "Azure DevOps" }),
+      {
+        modal: true,
+        detail: cliLabel ? undefined : t("azureCliRefusedByOrganization"),
+      },
       oauthLabel,
+      ...(cliLabel ? [cliLabel] : []),
       patLabel,
     );
 
@@ -151,6 +192,13 @@ export class GitProviderAzure extends GitProvider {
 
     if (choice === patLabel) {
       return await this.authenticateWithPAT();
+    }
+
+    if (choice === cliLabel) {
+      const target = this.buildCliTarget(tenant);
+      return (await ensureProviderCliLogin(AZURE_CLI, target))
+        ? await this.authenticateWithCli(target)
+        : null;
     }
 
     return await this.authenticateWithOAuth();
@@ -167,12 +215,60 @@ export class GitProviderAzure extends GitProvider {
       return null;
     }
 
+    // An organization that refuses the Azure CLI leaves that choice to the others of the host
+    const replacesCli = (await this.readCliTarget()) !== null;
     await SecretsManager.setSecret(this.hostKey + "_TOKEN", token);
-    await SecretsManager.deleteSecret(this.hostKey + "_DISCONNECTED").catch(
-      () => {},
+    await this.forgetSecrets(
+      "_DISCONNECTED",
+      ...(replacesCli ? ["_AZURE_CLI_AUTH"] : []),
     );
     await this.initialize();
     return this.isActive;
+  }
+
+  private async authenticateWithCli(
+    target: ProviderCliTarget,
+  ): Promise<boolean> {
+    // The choice and the tenant are stored, never the token. It is used before a stored PAT, which
+    // is kept: another organization of the host may only accept that one
+    await SecretsManager.setSecret(
+      this.hostKey + "_AZURE_CLI_AUTH",
+      target.tenant || "true",
+    );
+    await this.forgetSecrets("_DISCONNECTED");
+    await this.initialize();
+    return this.isActive;
+  }
+
+  private buildCliTarget(tenant: string | null): ProviderCliTarget {
+    const host = this.repoInfo?.host || "dev.azure.com";
+    return tenant ? { host, tenant } : { host };
+  }
+
+  private async forgetSecrets(...suffixes: string[]): Promise<void> {
+    for (const suffix of suffixes) {
+      await SecretsManager.deleteSecret(this.hostKey + suffix).catch(() => {});
+    }
+  }
+
+  /**
+   * The login of the Azure CLI to use when the user chose it, else null. The choice is kept for the
+   * host, which every organization of dev.azure.com shares, while each has its own tenant: it is
+   * asked again, and the stored one is only used when the server does not tell it.
+   */
+  private async readCliTarget(): Promise<ProviderCliTarget | null> {
+    const cliAuth = await SecretsManager.getSecret(
+      this.hostKey + "_AZURE_CLI_AUTH",
+    );
+    if (!cliAuth) {
+      return null;
+    }
+    const organizationUrl = this.buildOrganizationUrl();
+    const tenant =
+      (organizationUrl &&
+        (await readAzureOrganizationTenant(organizationUrl))) ||
+      (cliAuth === "true" ? null : cliAuth);
+    return acceptsAzureCliTokens(tenant) ? this.buildCliTarget(tenant) : null;
   }
 
   private async authenticateWithOAuth(): Promise<boolean> {
@@ -186,18 +282,24 @@ export class GitProviderAzure extends GitProvider {
       return false;
     }
 
-    await SecretsManager.deleteSecret(this.hostKey + "_DISCONNECTED").catch(
-      () => {},
+    // The PAT kept behind the Azure CLI choice would be used before the session
+    const replacesCli = (await this.readCliTarget()) !== null;
+    await this.forgetSecrets(
+      "_DISCONNECTED",
+      ...(replacesCli ? ["_AZURE_CLI_AUTH", "_TOKEN"] : []),
     );
     await this.initialize();
     return this.isActive;
   }
 
   async initialize() {
-    const resolvedPat = await SecretsManager.resolveSecret(
-      this.hostKey + "_TOKEN",
-      PROVIDER_ENV_VAR_NAMES.azureToken,
-    );
+    this.cliTarget = await this.readCliTarget();
+    const resolvedPat = this.cliTarget
+      ? undefined
+      : await SecretsManager.resolveSecret(
+          this.hostKey + "_TOKEN",
+          PROVIDER_ENV_VAR_NAMES.azureToken,
+        );
     const pat = resolvedPat?.value;
     const credentialSource: SecretSource | undefined = resolvedPat?.source;
     let authHandler: any;
@@ -205,6 +307,13 @@ export class GitProviderAzure extends GitProvider {
     this.usesPersonalAccessToken = !!pat;
     if (pat) {
       authHandler = azdev.getPersonalAccessTokenHandler(pat);
+    } else if (this.cliTarget) {
+      const target = this.cliTarget;
+      const token = await getProviderCliTokenOrWarn(AZURE_CLI, target, () =>
+        this.authenticateWithCli(target),
+      );
+      authHandler = token ? new BearerCredentialHandler(token) : null;
+      this.oauthHandler = authHandler;
     } else {
       // The native VS Code (OAuth) session cannot be removed programmatically, so
       // honor an explicit disconnect to avoid silently re-connecting from it.
@@ -256,6 +365,14 @@ export class GitProviderAzure extends GitProvider {
       );
       this.gitApi = null;
       this.isActive = false;
+      if (this.cliTarget && [401, 403].includes(httpStatusOf(e) || 0)) {
+        // The account az is logged in with has no access to the organization
+        const target = this.cliTarget;
+        void warnNoValidProviderCliLogin(AZURE_CLI, target, () =>
+          this.authenticateWithCli(target),
+        );
+        return;
+      }
       await showAuthFailureGuidance({
         providerName: "Azure DevOps",
         guidance: t("azureDevOpsAuthInfo"),
@@ -269,10 +386,10 @@ export class GitProviderAzure extends GitProvider {
   }
 
   /**
-   * The Microsoft session token, when the provider is connected with it rather than with a
-   * Personal Access Token. Read from VS Code at each call, which renews it silently: the caller
-   * must not keep it, it expires after about an hour. The CLI sends it as a Bearer token
-   * (azdev.getHandlerFromToken).
+   * The Microsoft session token, or the one of the Azure CLI, when the provider is connected with
+   * it rather than with a Personal Access Token. Read from VS Code or az at each call, which renew
+   * it silently: the caller must not keep it, it expires after about an hour. The CLI sends it as
+   * a Bearer token (azdev.getHandlerFromToken).
    *
    * A command reads it once, when it starts: one that runs longer than the token still lives is
    * rejected by Azure DevOps on the way. A stored Personal Access Token has no such limit.
@@ -339,8 +456,9 @@ export class GitProviderAzure extends GitProvider {
       }
       return;
     }
-    // A PAT does not expire under the window, and a rejected one waits for the user
-    if (this.isActive || this.usesPersonalAccessToken) {
+    // A PAT does not expire under the window, and a rejected one waits for the user, like a login
+    // of the Azure CLI
+    if (this.isActive || this.usesPersonalAccessToken || this.cliTarget) {
       return;
     }
     const disconnected = await SecretsManager.getSecret(
@@ -359,10 +477,23 @@ export class GitProviderAzure extends GitProvider {
 
   // failed: the session could not be read, which does not mean it is gone.
   // silent: no sign-in request is added to the Accounts menu when there is no session.
+  // The login of the Azure CLI answers like a session when the provider is connected with it.
   private async getOAuthSession(options: { silent?: boolean } = {}): Promise<{
-    session: vscode.AuthenticationSession | null;
+    session: Pick<vscode.AuthenticationSession, "id" | "accessToken"> | null;
     failed: boolean;
   }> {
+    if (this.cliTarget) {
+      const { token, reason } = await getProviderCliToken(
+        AZURE_CLI,
+        this.cliTarget,
+      );
+      return {
+        session: token
+          ? { id: AZURE_CLI.executable, accessToken: token }
+          : null,
+        failed: reason === "failed",
+      };
+    }
     try {
       const session = await vscode.authentication.getSession(
         "microsoft",

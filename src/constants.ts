@@ -11,7 +11,8 @@ export const NODE_JS_MINIMUM_VERSION = 24.0;
 // 8.28.0: the release that reads the aiLlm* settings written by the Documentation Workbench, and
 // that sends a Microsoft session token as a Bearer token for Azure Boards attachments too
 // 8.32.0: the default org and the tags of the development orgs (hardis:project:dev-org:register)
-export const RECOMMENDED_MINIMAL_SFDX_HARDIS_VERSION: string = "8.32.0";
+// 8.34.0: accepts the token of a browser login of the GitLab CLI
+export const RECOMMENDED_MINIMAL_SFDX_HARDIS_VERSION: string = "8.34.0";
 export const BANNER_IMAGE_URL = showBanner
   ? "https://raw.githubusercontent.com/hardisgroupcom/sfdx-hardis/refs/heads/main/docs/assets/images/cloudity-banner.png"
   : false;

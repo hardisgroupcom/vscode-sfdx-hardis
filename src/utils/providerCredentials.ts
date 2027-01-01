@@ -468,7 +468,7 @@ export async function storePoolEncryptionKey(value: string): Promise<void> {
   await SecretsManager.setSecret(await getPoolEncryptionKeySecretName(), value);
 }
 
-// A token of a native VS Code session that expires on its own (Microsoft: about an hour), unlike
+// A token of a native VS Code session or of a CLI login (glab, az) that expires on its own, unlike
 // a stored token: the provider it is read from, and the env vars that hold it
 interface SessionTokenSource {
   provider: GitProvider;
@@ -587,25 +587,45 @@ async function collectProviderCredentialEnvVarsNow(): Promise<CollectedCredentia
           break;
         }
         case "gitlab": {
-          const token = await SecretsManager.getSecret(
-            hostKey + "_TOKEN",
-            PROVIDER_ENV_VAR_NAMES.gitlabToken,
-          );
+          // The GitLab CLI login when the provider is connected with it, else the stored token
+          const cliToken = await gitProvider.getNativeSessionToken();
+          const token =
+            cliToken ||
+            (await SecretsManager.getSecret(
+              hostKey + "_TOKEN",
+              PROVIDER_ENV_VAR_NAMES.gitlabToken,
+            ));
           if (token) {
             env.CI_SFDX_HARDIS_GITLAB_TOKEN = token;
+          }
+          if (cliToken) {
+            sessionToken = {
+              provider: gitProvider,
+              envKeys: ["CI_SFDX_HARDIS_GITLAB_TOKEN"],
+            };
           }
           break;
         }
         case "azure": {
-          // Prefer a stored personal access token; otherwise use the Microsoft session the
-          // extension is connected with
-          const storedToken = await SecretsManager.getSecret(
-            hostKey + "_TOKEN",
-            PROVIDER_ENV_VAR_NAMES.azureToken,
+          // Prefer a stored personal access token, unless the user chose the Azure CLI login;
+          // otherwise use the Microsoft session the extension is connected with
+          const cliAuth = await SecretsManager.getSecret(
+            hostKey + "_AZURE_CLI_AUTH",
           );
-          const nativeSessionToken = storedToken
+          // The choice is made for the host: an organization that refuses the Azure CLI gives no
+          // token here, and uses the stored one
+          const cliToken = cliAuth
+            ? await gitProvider.getNativeSessionToken()
+            : null;
+          const storedToken = cliToken
             ? null
-            : await gitProvider.getNativeSessionToken();
+            : await SecretsManager.getSecret(
+                hostKey + "_TOKEN",
+                PROVIDER_ENV_VAR_NAMES.azureToken,
+              );
+          const nativeSessionToken =
+            cliToken ||
+            (storedToken ? null : await gitProvider.getNativeSessionToken());
           const token = storedToken || nativeSessionToken;
           if (token) {
             env.CI_SFDX_HARDIS_AZURE_TOKEN = token;
