@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { spawnSync } from "child_process";
+import { spawn, spawnSync } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -29,6 +29,7 @@ function createFixture() {
          const file = path.join(this.options.root, "lib", "commands.json");
          const commands = JSON.parse(fs.readFileSync(file, "utf8"));
          if (commands.broken) { throw new Error("command that cannot be loaded"); }
+         if (process.env.SLOW) { await new Promise((resolve) => setTimeout(resolve, 1500)); }
          if (process.env.TOUCH) { fs.writeFileSync(file, '{"changed during the build":1}'); }
          this.manifest = { version: "1.0.0", commands };
        }
@@ -146,7 +147,52 @@ suite("linkedManifest Test Suite", function () {
       `{"broken":{}}`,
     );
     assert.notStrictEqual(build(fixture).status, 0);
-    assert.deepStrictEqual(storedManifests(fixture), []);
+    const [failure, ...others] = storedManifests(fixture);
+    assert.match(failure, /\.failed$/);
+    assert.deepStrictEqual(others, []);
+    assert.strictEqual(readWithPreload(fixture), "ENOENT");
+  });
+
+  test("a failed build is tried again once the files change or an hour later, not before", () => {
+    const commands = path.join(fixture.root, "lib", "commands.json");
+    fs.writeFileSync(commands, `{"broken":{}}`);
+    assert.notStrictEqual(build(fixture).status, 0);
+    assert.strictEqual(build(fixture).status, 0, "the second build is skipped");
+    const [failure] = storedManifests(fixture);
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    fs.utimesSync(
+      path.join(fixture.manifests, failure),
+      twoHoursAgo,
+      twoHoursAgo,
+    );
+    assert.notStrictEqual(build(fixture).status, 0, "tried again");
+    fs.writeFileSync(commands, `{"hardis:one":{}}`);
+    assert.strictEqual(build(fixture).status, 0);
+    assert.strictEqual(storedManifests(fixture).length, 1);
+    assert.notStrictEqual(readWithPreload(fixture), "ENOENT");
+  });
+
+  test("two windows building at the same time leave a manifest", async () => {
+    const slowBuild = spawn(
+      "node",
+      [
+        path.join(RESOURCES, "build-linked-manifest.mjs"),
+        fixture.root,
+        fixture.runJs,
+        fixture.manifests,
+      ],
+      { env: { ...process.env, SLOW: "true" }, stdio: "ignore" },
+    );
+    const slowExit = new Promise((resolve) => slowBuild.on("close", resolve));
+    // The slow build has started once its folder exists, and has not stored anything yet
+    while (!fs.existsSync(fixture.manifests)) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.strictEqual(build(fixture).status, 0);
+    assert.strictEqual(storedManifests(fixture).length, 1);
+    assert.strictEqual(await slowExit, 0);
+    assert.strictEqual(storedManifests(fixture).length, 1);
+    assert.notStrictEqual(readWithPreload(fixture), "ENOENT");
   });
 
   test("a corrupted manifest is ignored, and a manifest of the plugin itself comes first", () => {
