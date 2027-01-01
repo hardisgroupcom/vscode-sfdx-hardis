@@ -317,42 +317,37 @@ export default class PromptInput extends SharedMixin(LightningElement) {
 
   setInitialFocus() {
     if (this.isVisible && this.currentPrompt && !this._hasInitialFocus) {
-      setTimeout(() => this.focusInitialInput(25), 50);
+      setTimeout(() => {
+        if (this._hasInitialFocus) {
+          return;
+        }
+        let firstInput;
+        if (this.isSelectWithButtons) {
+          const option = this.selectOptions[this.focusedButtonIndex];
+          const proposedValue = option && option.value;
+          const buttons = this.template.querySelectorAll(
+            ".select-option-button",
+          );
+          let btnToFocus = null;
+          if (proposedValue) {
+            btnToFocus = Array.from(buttons).find(
+              (btn) => btn.dataset.value === proposedValue,
+            );
+          }
+          firstInput = btnToFocus || buttons[0];
+        } else {
+          firstInput = this.template.querySelector(
+            "lightning-input, lightning-combobox",
+          );
+        }
+        if (firstInput && typeof firstInput.focus === "function") {
+          if (!this._hasInitialFocus) {
+            firstInput.focus();
+          }
+          this._hasInitialFocus = true;
+        }
+      }, 50);
     }
-  }
-
-  focusInitialInput(attemptsLeft) {
-    if (this._hasInitialFocus || !this.isVisible || !this.currentPrompt) {
-      return;
-    }
-    const input = this.findInitialInput();
-    if (!input || typeof input.focus !== "function") {
-      return;
-    }
-    input.focus();
-    // A panel VS Code has not shown yet ignores the focus: ask again, unless the user is
-    // already somewhere else in the page
-    const active = document.activeElement;
-    const isTaken = active && active !== document.body;
-    if (isTaken || attemptsLeft <= 1) {
-      this._hasInitialFocus = true;
-      return;
-    }
-    setTimeout(() => this.focusInitialInput(attemptsLeft - 1), 200);
-  }
-
-  findInitialInput() {
-    if (!this.isSelectWithButtons) {
-      return this.template.querySelector("lightning-input, lightning-combobox");
-    }
-    const option = this.selectOptions[this.focusedButtonIndex];
-    const buttons = Array.from(
-      this.template.querySelectorAll(".select-option-button"),
-    );
-    return (
-      buttons.find((btn) => option && btn.dataset.value === option.value) ||
-      buttons[0]
-    );
   }
 
   // Helper for deep equality (handles primitives and objects)

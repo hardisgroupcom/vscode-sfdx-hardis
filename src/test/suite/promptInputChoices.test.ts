@@ -91,40 +91,6 @@ suite("promptInput choice rows contract", () => {
     }
   });
 
-  test("the focus is asked again while the panel ignores it, and stops once it is taken", () => {
-    const body = {};
-    const page: any = { body, activeElement: body };
-    const timers: Array<() => void> = [];
-    const focusInitialInput = new Function(
-      "document",
-      "setTimeout",
-      `return function ${extractMember(source, "focusInitialInput(attemptsLeft)")}`,
-    )(page, (callback: () => void) => timers.push(callback));
-    let asked = 0;
-    const input = {
-      focus() {
-        asked++;
-        // The panel is shown at the third request
-        if (asked === 3) {
-          page.activeElement = input;
-        }
-      },
-    };
-    const component: any = {
-      isVisible: true,
-      currentPrompt: {},
-      _hasInitialFocus: false,
-      findInitialInput: () => input,
-      focusInitialInput,
-    };
-    component.focusInitialInput(25);
-    while (timers.length > 0) {
-      timers.shift()!();
-    }
-    assert.strictEqual(asked, 3);
-    assert.strictEqual(component._hasInitialFocus, true);
-  });
-
   test("every iteration key is unique even on a list the CLI repeated itself", () => {
     // No dedupe here on purpose: the rows must be told apart by their own identity, so that an
     // extension paired with an older CLI still renders
