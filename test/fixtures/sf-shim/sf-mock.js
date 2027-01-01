@@ -2173,6 +2173,15 @@ async function runHardisCommand(commandId) {
         // Ignore unparseable messages
       }
     });
+    // The extension answers initClient once its panel can show a question, and the real CLI asks
+    // nothing before that
+    const panelReady = new Promise((r) => {
+      ws.on("message", (raw) => {
+        if (raw.toString().includes('"event":"userInput"')) {
+          r();
+        }
+      });
+    });
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const askPrompt = (prompt) => {
       const responsePromise = new Promise((r) => promptWaiters.push(r));
@@ -2221,6 +2230,7 @@ async function runHardisCommand(commandId) {
         return;
       }
       if (commandId.includes("mock-yes-no")) {
+        await panelReady;
         await runYesNoScenario(send, askPrompt);
         finish();
         return;
