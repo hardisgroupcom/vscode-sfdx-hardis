@@ -13,7 +13,7 @@ import {
 } from "../../utils/sfPerformanceUtils";
 
 suite("sfPerformanceUtils Test Suite", () => {
-  test("adds the three sf flags when enhancements are enabled", () => {
+  test("adds the flags when enhancements are enabled", () => {
     const env = applySfPerformanceEnv(
       { PATH: "x" },
       "sf org display --json",
@@ -22,6 +22,7 @@ suite("sfPerformanceUtils Test Suite", () => {
     assert.strictEqual(env.SF_DISABLE_LOG_FILE, "true");
     assert.strictEqual(env.SF_SKIP_NEW_VERSION_CHECK, "true");
     assert.strictEqual(env.SF_DISABLE_AUTOUPDATE, "true");
+    assert.strictEqual(env.NO_UPDATE_NOTIFIER, "true");
     assert.strictEqual(env.SF_DISABLE_TELEMETRY, undefined);
     assert.strictEqual(env.SFDX_HARDIS_ENHANCE_PERFORMANCE, undefined);
     assert.strictEqual(env.PATH, "x");
@@ -97,6 +98,7 @@ suite("sfPerformanceUtils Test Suite", () => {
         SF_DISABLE_LOG_FILE: "true",
         SF_SKIP_NEW_VERSION_CHECK: "true",
         SF_DISABLE_AUTOUPDATE: "true",
+        NO_UPDATE_NOTIFIER: "true",
       },
     );
     assert.deepStrictEqual(
@@ -108,6 +110,7 @@ suite("sfPerformanceUtils Test Suite", () => {
       {
         SF_SKIP_NEW_VERSION_CHECK: "true",
         SF_DISABLE_AUTOUPDATE: "true",
+        NO_UPDATE_NOTIFIER: "true",
       },
     );
     assert.deepStrictEqual(getSfPerformanceTerminalEnv({}, true, null), {

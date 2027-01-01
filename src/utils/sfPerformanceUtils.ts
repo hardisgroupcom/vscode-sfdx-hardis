@@ -14,7 +14,7 @@
  * Rules:
  * - A value already present in the environment (user-defined) is never overridden.
  * - When the "disablePerformanceEnhancementsForSfCommands" setting is on, no
- *   SF_* flag is added, and `sf hardis` commands receive
+ *   flag is added, and `sf hardis` commands receive
  *   SFDX_HARDIS_ENHANCE_PERFORMANCE=false so sfdx-hardis stops enhancing its
  *   own sub-commands too.
  */
@@ -28,6 +28,8 @@ export const SF_PERFORMANCE_ENV_FLAGS: Record<string, string> = {
   SF_DISABLE_LOG_FILE: "true",
   SF_SKIP_NEW_VERSION_CHECK: "true",
   SF_DISABLE_AUTOUPDATE: "true",
+  // Upgrade check of sfdx-hardis: the Dependencies view already compares the versions
+  NO_UPDATE_NOTIFIER: "true",
 };
 
 export const SFDX_HARDIS_ENHANCE_PERFORMANCE_VAR =

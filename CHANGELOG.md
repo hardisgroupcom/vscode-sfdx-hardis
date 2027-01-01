@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Contributors: commands of an sfdx-hardis installed with `sf plugins link` start several seconds faster
+- Commands no longer repeat the upgrade message of sfdx-hardis, already shown in the Dependencies view
 
 ## [8.28.0] 2027-01-01
 
