@@ -2,7 +2,6 @@
 // LWC: ignore parsing errors for import/export, handled by LWC compiler
 import "@lwc/synthetic-shadow";
 import { createElement } from "lwc";
-import { importWithRetry } from "./importWithRetry.js";
 
 console.log("LWC UI initializing...");
 
@@ -13,9 +12,6 @@ const pendingMessages = [];
 // the stale embedded data-init-data placeholder when content loads faster than
 // the webview mounts (otherwise a fast-loading panel stays stuck on its spinner).
 let componentInitialized = false;
-
-// True while the script of the component is on its way
-let componentLoading = false;
 
 function routeMessageToComponent(message) {
   const component = window.lwcComponentInstance;
@@ -96,16 +92,6 @@ function flushPendingMessages() {
   messagesToProcess.forEach((msg) => routeMessageToComponent(msg));
 }
 
-// VS Code keeps the scripts of a webview in a cache, by address: a script that arrived cut short
-// would come back cut short
-function askScriptsAtNewAddress() {
-  scriptsAddressSuffix = `?retry=${Date.now()}`;
-}
-let scriptsAddressSuffix = "";
-const getScriptFilename = __webpack_get_script_filename__;
-__webpack_get_script_filename__ = (chunkId) =>
-  getScriptFilename(chunkId) + scriptsAddressSuffix;
-
 // Static import map for all LWC modules (ensures Webpack bundles them)
 const lwcModules = {
   "s-welcome": () => import("s/welcome"),
@@ -176,13 +162,6 @@ window.addEventListener("message", (event) => {
 // panel would simply stay empty with the failure visible only in the developer console. Paint a
 // plain-DOM message instead, so the panel always says something went wrong.
 window.addEventListener("error", (event) => {
-  // A script of the panel that arrives cut short is loaded again: nothing is lost yet
-  if (!componentLoading) {
-    showPanelError((event && event.message) || "");
-  }
-});
-
-function showPanelError(detail) {
   const appContainer = document.getElementById("app");
   if (!appContainer || appContainer.childElementCount > 0) {
     return;
@@ -191,12 +170,13 @@ function showPanelError(detail) {
   const message =
     translations.panelCouldNotBeDisplayed ||
     "This panel could not be displayed.";
+  const detail = (event && event.message) || "";
   const box = document.createElement("div");
   box.className = "hardis-note error";
   box.setAttribute("role", "alert");
   box.textContent = detail ? `${message} ${detail}` : message;
   appContainer.appendChild(box);
-}
+});
 
 // Wait for DOM to be ready
 document.addEventListener("DOMContentLoaded", async () => {
@@ -253,11 +233,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
 
       // Dynamically import the LWC class using the static import map
-      componentLoading = true;
-      const lwcClass = (
-        await importWithRetry(lwcImportFn, askScriptsAtNewAddress)
-      ).default;
-      componentLoading = false;
+      const lwcClass = (await lwcImportFn()).default;
 
       // Create the LWC element
       const element = createElement(lwcId, { is: lwcClass });
@@ -306,7 +282,5 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   } catch (error) {
     console.error("❌ Error creating LWC component:", error);
-    componentLoading = false;
-    showPanelError(error?.message || "");
   }
 });
