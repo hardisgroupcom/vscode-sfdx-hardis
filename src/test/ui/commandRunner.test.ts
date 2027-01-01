@@ -214,8 +214,25 @@ suite("Command Runner UI tests", function () {
         }
         await sleep(200);
       }
+      const state = await inWebview(`
+        if (!deepAll(panelDocument, ".prompt-message-content").length) { return null; }
+        const chain = [];
+        let active = panelDocument.activeElement;
+        while (active) {
+          chain.push(active.localName + "." + active.className);
+          active = active.shadowRoot?.activeElement;
+        }
+        return { chain,
+          pageHasFocus: panelDocument.hasFocus(),
+          visibility: panelDocument.visibilityState,
+          frames: [...document.querySelectorAll("iframe")]
+            .map((element) => element.id + " " + element.style.visibility),
+          question: deepAll(panelDocument, ".prompt-message-content")
+            .map((element) => element.textContent),
+          buttons: deepAll(panelDocument, ".select-option-button").length };`);
       assert.fail(
-        `${question}: the focus is on "${focused}", expected "${label}"`,
+        `${question}: the focus is on "${focused}", expected "${label}": ` +
+          JSON.stringify(state),
       );
     };
     const waitForAnswer = async (question: string) => {
