@@ -1028,9 +1028,14 @@ export class GitProvider {
     return _pullRequests;
   }
 
+  /** The answers of shareRecentCall belong to one load of the pipeline: the next one asks again */
+  forgetRecentCalls(): void {
+    this.recentCalls = undefined;
+  }
+
   async completePullRequestsWithPrePostCommands(
     pullRequests: PullRequest[],
-    options: { fetch?: boolean } = {},
+    options: { fetch?: boolean; currentBranch?: string | null } = {},
   ): Promise<PullRequest[]> {
     return completePullRequestsWithActions(pullRequests, options);
   }

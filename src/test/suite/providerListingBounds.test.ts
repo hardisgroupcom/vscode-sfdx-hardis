@@ -60,6 +60,46 @@ suite("Pull Request listing bounds and fan-out", () => {
       assert.strictEqual(calls[0].direction, "desc");
     });
 
+    test("windows of one load share the list of a branch, the next load asks again", async () => {
+      let calls = 0;
+      const provider = buildProvider(async () => {
+        calls++;
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return {
+          data: [
+            {
+              number: 1,
+              merged_at: iso(1),
+              updated_at: iso(1),
+              merge_commit_sha: "sha-1",
+            },
+          ],
+        };
+      });
+      const read = () =>
+        provider.collectMergedPRsForCommits(
+          ["integration"],
+          new Set(["sha-1"]),
+          undefined,
+        );
+      const windows = await Promise.all([read(), read()]);
+      assert.deepStrictEqual(
+        windows.map((found: any[]) => found.length),
+        [1, 1],
+      );
+      assert.strictEqual(calls, 1);
+      // The time the answer is shared is over
+      for (const recent of provider.recentCalls.values()) {
+        recent.at -= 5001;
+      }
+      await read();
+      assert.strictEqual(calls, 2);
+      // A load that starts just after another one does not reuse its lists
+      provider.forgetRecentCalls();
+      await read();
+      assert.strictEqual(calls, 3);
+    });
+
     test("walks past the first page instead of stopping at 100", async () => {
       const pages: number[] = [];
       const pr = (n: number) => ({

@@ -581,11 +581,15 @@ async function listProjectApexClassNames(
   return found;
 }
 
-export async function listProjectApexTestClasses(): Promise<string[]> {
-  const cached = CacheManager.get<string[]>(
-    "project",
-    APEX_TEST_CLASSES_CACHE_KEY,
+/** The Apex test classes of the last reading, null when they must be read again */
+export function getCachedProjectApexTestClasses(): string[] | null {
+  return (
+    CacheManager.get<string[]>("project", APEX_TEST_CLASSES_CACHE_KEY) ?? null
   );
+}
+
+export async function listProjectApexTestClasses(): Promise<string[]> {
+  const cached = getCachedProjectApexTestClasses();
   if (cached) {
     return cached;
   }

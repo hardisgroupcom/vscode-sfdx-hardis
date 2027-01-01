@@ -55,6 +55,9 @@ export class GitProviderGitHub extends GitProvider {
   private static readonly PR_PAGE_SIZE = 100;
   // Stop rather than walk a huge closed history when no time bound applies
   private static readonly PR_MAX_PAGES = 10;
+  // Several windows of one pipeline load read the merged Pull Requests of the same branch. Each
+  // load starts with forgetRecentCalls, so it always asks again
+  private static readonly MERGED_PRS_SHARED_MS = 5000;
   // The runs of the major branch deployment check workflow are listed once for every branch of
   // the pipeline, and kept that long
   private static readonly CHECK_RUNS_MAX_AGE_MS = 30 * 1000;
@@ -1042,23 +1045,30 @@ export class GitProviderGitHub extends GitProvider {
       // cheaper than reading the whole closed history.
       const merged: any[] = [];
       for (let page = 1; page <= GitProviderGitHub.PR_MAX_PAGES; page++) {
-        const { data: prs } = await this.gitHubClient!.pulls.list({
-          owner,
-          repo,
-          state: "closed",
-          base: branchName,
-          per_page: GitProviderGitHub.PR_PAGE_SIZE,
-          sort: "updated",
-          direction: "desc",
-          page,
-        });
-        await this.logApiCall("pulls.list", {
-          caller,
-          action: "fetchMergedPRs",
-          targetBranch: branchName,
-          page,
-          received: prs.length,
-        });
+        const prs = await this.shareRecentCall(
+          `mergedPrs:${branchName}:${page}`,
+          async () => {
+            const { data } = await this.gitHubClient!.pulls.list({
+              owner,
+              repo,
+              state: "closed",
+              base: branchName,
+              per_page: GitProviderGitHub.PR_PAGE_SIZE,
+              sort: "updated",
+              direction: "desc",
+              page,
+            });
+            await this.logApiCall("pulls.list", {
+              caller,
+              action: "fetchMergedPRs",
+              targetBranch: branchName,
+              page,
+              received: data.length,
+            });
+            return data;
+          },
+          GitProviderGitHub.MERGED_PRS_SHARED_MS,
+        );
         let reachedBound = false;
         for (const pr of prs) {
           const updated = new Date(

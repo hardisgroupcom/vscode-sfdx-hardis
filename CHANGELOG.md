@@ -3,6 +3,7 @@
 ## Unreleased
 
 - DevOps Pipeline: the development orgs no longer look like the Pull Requests. They are in a blue list with a cloud per org, blue for a sandbox, teal for a scratch org, dashed when nobody used it for a while, and the owner is in the tooltip
+- DevOps Pipeline: opens much faster, above all on projects with many Apex classes, and shows its last known state at once, with its date, while it updates
 - DevOps Pipeline: the window of a development org starts with the Pull Requests to bring since its last backpromote, date after date, then shows its owner, its users and its activity
 - DevOps Pipeline: registering a development org opens a form, where you also choose its tags and whether it is the default org of its target branch
 - The **pictures of the users** of GitHub, GitLab, Azure DevOps, Bitbucket and Jira replace their initials in the DevOps Pipeline, the Pull Request window, the DORA metrics and the scratch org pool. The initials stay when there is no picture

@@ -119,6 +119,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   @track mermaidZoomLevel = 1;
   @track mermaidLoading = true;
   @track mermaidRefreshing = false;
+  // Date of the last known state, while it is shown and the git provider is asked again
+  lastKnownAt = null;
   @track prLoading = true;
   @track loadError = null;
   @track projectApexScripts = [];
@@ -559,6 +561,17 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     return this.mermaidRefreshing === true && !this.loadError;
   }
 
+  get lastKnownLabel() {
+    if (!this.lastKnownAt) {
+      return "";
+    }
+    const date = new Date(this.lastKnownAt).toLocaleString([], {
+      dateStyle: "short",
+      timeStyle: "short",
+    });
+    return this.t("pipelineLastKnownState", { date });
+  }
+
   get isPrLoading() {
     return this.prLoading === true;
   }
@@ -637,6 +650,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
 
     // Full data payload — update all content fields.
     this._isAutoRefresh = false;
+    const wasLastKnown = !!this.lastKnownAt;
+    this.lastKnownAt = data.lastKnownAt || null;
 
     if (Object.prototype.hasOwnProperty.call(data, "pipelineData")) {
       this.pipelineData = data.pipelineData;
@@ -725,8 +740,14 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     this.error = undefined;
     this.lastDiagram = "";
 
+    const wasGitAuthenticated = this.gitAuthenticated;
     if (Object.prototype.hasOwnProperty.call(data, "gitAuthenticated")) {
       this.gitAuthenticated = data.gitAuthenticated ?? false;
+    }
+    // A window opened on the last known state could not ask the git provider yet
+    if (this.showPRModal && this.gitAuthenticated && !wasGitAuthenticated) {
+      this._requestRunningJobs();
+      this._requestJobDurations();
     }
     this.connectedLabel = this.gitAuthenticated
       ? this.t("connectedTo", { platform: this.repoPlatformLabel })
@@ -735,25 +756,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       ? "utility:check"
       : "utility:link";
 
-    // Update ticketing authentication state
-    if (Object.prototype.hasOwnProperty.call(data, "ticketAuthenticated")) {
-      this.ticketAuthenticated = data.ticketAuthenticated ?? false;
-    }
-    if (Object.prototype.hasOwnProperty.call(data, "ticketProviderName")) {
-      this.ticketProviderName = data.ticketProviderName || "Ticketing";
-    }
-    if (Object.prototype.hasOwnProperty.call(data, "ticketProviderKey")) {
-      this.ticketProviderKey = data.ticketProviderKey || "";
-    }
-    this.ticketConnectedLabel = this.ticketAuthenticated
-      ? this.t("connectedTo", { platform: this.ticketProviderName })
-      : this.t("connectTo", { platform: this.ticketProviderName });
-    this.ticketConnectedIconName = this.ticketAuthenticated
-      ? "utility:check"
-      : "utility:link";
-    this.ticketConnectedVariant = this.ticketAuthenticated
-      ? "success"
-      : "neutral";
+    this._applyTicketProvider(data);
 
     if (Object.prototype.hasOwnProperty.call(data, "openPullRequests")) {
       this.openPullRequests = this._mapPrsWithIcons(
@@ -802,8 +805,63 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     if (!this.prLoading && this._releaseVersionsWanted) {
       this._requestReleaseVersions();
     }
+    if (wasLastKnown && !this.lastKnownAt) {
+      this._refreshListWindow();
+    }
     // Apply a pending deep link now that the pull requests are known
     this._maybeApplyPendingDeepLink();
+  }
+
+  // A branch window opened on the last known state lists old Pull Requests: it is filled again
+  // with the answer of the git provider, on the same tab
+  _refreshListWindow() {
+    if (!this.showPRModal || this.explorerMode || this.modalMode !== "branch") {
+      return;
+    }
+    const branchName = this.modalBranchName;
+    const tab = this.modalActiveTabValue;
+    if (!this.isFeaturePrModal) {
+      applyModalState(this, null);
+      this.handleShowBranchPRs(branchName);
+      this._showModalTab(tab);
+      return;
+    }
+    const group = [...this.featureBranchGroupsMap.values()].find(
+      (candidate) => candidate.targetBranch === branchName,
+    );
+    if (group) {
+      this.handleShowFeatureBranchGroup(group.nodeName);
+      this._showModalTab(tab);
+    } else {
+      this._populateModalFromPrs([]);
+    }
+  }
+
+  // Connection state of the ticketing tool, and the label of its button
+  _applyTicketProvider(data) {
+    const wasAuthenticated = this.ticketAuthenticated;
+    if (Object.prototype.hasOwnProperty.call(data, "ticketAuthenticated")) {
+      this.ticketAuthenticated = data.ticketAuthenticated ?? false;
+    }
+    if (Object.prototype.hasOwnProperty.call(data, "ticketProviderName")) {
+      this.ticketProviderName = data.ticketProviderName || "Ticketing";
+    }
+    if (Object.prototype.hasOwnProperty.call(data, "ticketProviderKey")) {
+      this.ticketProviderKey = data.ticketProviderKey || "";
+    }
+    this.ticketConnectedLabel = this.ticketAuthenticated
+      ? this.t("connectedTo", { platform: this.ticketProviderName })
+      : this.t("connectTo", { platform: this.ticketProviderName });
+    this.ticketConnectedIconName = this.ticketAuthenticated
+      ? "utility:check"
+      : "utility:link";
+    this.ticketConnectedVariant = this.ticketAuthenticated
+      ? "success"
+      : "neutral";
+    // A window opened before the connection shows its tickets without their details
+    if (this.showPRModal && this.ticketAuthenticated && !wasAuthenticated) {
+      this._requestTicketDetails(this._ticketSourcePrs);
+    }
   }
 
   /**
@@ -1886,6 +1944,13 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       case "customFunctionsLoaded":
         // The catalog of custom functions, read in the background after the pipeline
         this.customFunctions = Array.isArray(data) ? data : [];
+        break;
+      case "apexTestClassesLoaded":
+        this.availableApexTestClasses = Array.isArray(data) ? data : [];
+        break;
+      case "ticketProviderConnected":
+        // The ticketing tool answered after the pipeline was drawn
+        this._applyTicketProvider(data || {});
         break;
       case "releaseVersionsStatus":
         this.releaseVersionsStatus = data?.status || "notLoaded";

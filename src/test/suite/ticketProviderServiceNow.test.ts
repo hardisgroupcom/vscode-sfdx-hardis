@@ -1105,7 +1105,9 @@ suite("ServiceNow integration contract", () => {
       "servicenow.svg is not declared in the pipeline imagePaths",
     );
     assert.ok(
-      source.includes("ticketProviderKey: ticketProviderKey"),
+      source.includes(
+        "ticketProviderKey: ticketProvider?.getProviderIconKey()",
+      ),
       "the icon key is not sent to the pipeline webview",
     );
   });

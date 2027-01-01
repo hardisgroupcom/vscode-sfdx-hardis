@@ -15,6 +15,7 @@ import { Ticket } from "../utils/ticketProviders/types";
 import { mapWithConcurrencySettled } from "../utils/concurrency";
 import {
   deletePrePostCommand,
+  getCachedProjectApexTestClasses,
   listProjectApexScripts,
   listProjectDataWorkspaces,
   listProjectApexTestClasses,
@@ -63,7 +64,13 @@ import {
   buildOrgReconnectCommand,
   isSafeUsername,
 } from "../utils/orgConnectionUtils";
-import { getChildBranchNames } from "../utils/orgConfigUtils";
+import { getChildBranchNames, listMajorOrgs } from "../utils/orgConfigUtils";
+import {
+  forgetLastKnownPipeline,
+  readLastKnownPipeline,
+  saveLastKnownPipeline,
+  withLastKnownState,
+} from "../utils/pipeline/lastKnownPipeline";
 import { readSfdxHardisConfig } from "../utils/sfdx-hardis-config-utils";
 import {
   isMergedPullRequest,
@@ -146,6 +153,36 @@ async function getOriginBranchUpdateStatus(branchName: string): Promise<{
       hasNewRemoteCommit: false,
     };
   }
+}
+
+// One check at a time: the timer of the panel must not start a git fetch over a slow one
+let originBranchCheck: Promise<void> | null = null;
+
+/** Offers to pull the current branch when it has new commits. Runs behind the pipeline load. */
+function checkOriginBranchUpdate(
+  branchName: string,
+  pullRequestLabel: string,
+): Promise<void> {
+  originBranchCheck ??= getOriginBranchUpdateStatus(branchName)
+    .then(async (status) => {
+      // Another branch was checked out meanwhile: "git pull" would pull that one
+      if ((await getCurrentGitBranch()) !== branchName) {
+        return;
+      }
+      if (status.hasNewRemoteCommit && status.remoteHeadSha) {
+        void promptToPullOriginBranchUpdate(
+          branchName,
+          pullRequestLabel,
+          status.remoteHeadSha,
+        );
+      } else {
+        promptedRemoteUpdatesByBranch.delete(branchName);
+      }
+    })
+    .finally(() => {
+      originBranchCheck = null;
+    });
+  return originBranchCheck;
 }
 
 async function promptToPullOriginBranchUpdate(
@@ -298,6 +335,11 @@ export function registerShowPipeline(commands: Commands) {
           info.pipelineData,
           readLastDevOrgs(),
         );
+        // Listed while the rest was loading: this payload replaces the one they were added to
+        if (info.enableDeploymentApexTestClasses) {
+          info.availableApexTestClasses =
+            getCachedProjectApexTestClasses() ?? info.availableApexTestClasses;
+        }
         return info;
       };
       const requestReleaseVersions = async (force = false) => {
@@ -396,12 +438,13 @@ export function registerShowPipeline(commands: Commands) {
           Logger.logPerf(
             `[pipeline-perf] STEP 2 done (mermaid without PRs ready): ${Date.now() - stagedT0}ms`,
           );
-          // Step 2: render the diagram (no PR annotations yet) with a spinner
-          // overlaid on it while the git provider data loads for step 3.
+          // Step 2: render the diagram while the git provider data loads for
+          // step 3: as it was last known, with its date, else without PR
+          // annotations and with a spinner overlaid on it.
           sendPanelData({
             ...fast,
             mermaidLoading: false,
-            mermaidRefreshing: true,
+            mermaidRefreshing: !fast.lastKnownAt,
             prLoading: true,
             deepLink: pendingDeepLink,
           });
@@ -410,6 +453,7 @@ export function registerShowPipeline(commands: Commands) {
             resetGit: opts?.resetGit ?? false,
             withProgress: false,
             onLateGitProvider: onLateGitProvider,
+            onLateTicketProvider: onLateTicketProvider,
             onDevOrgsChanged: onDevOrgsChanged,
           });
           pipelineProperties = withCurrentAnswers(full);
@@ -483,6 +527,17 @@ export function registerShowPipeline(commands: Commands) {
       const onLateGitProvider = () => {
         void reloadAfterCurrentLoad();
       };
+      // The ticketing tool connected after the pipeline was drawn: only its button changes
+      const onLateTicketProvider = (ticketInfo: TicketProviderInfo) => {
+        if (pipelineProperties) {
+          Object.assign(pipelineProperties, ticketInfo);
+        }
+        panel.mergeInitializationData(ticketInfo);
+        panel.sendMessage({
+          type: "ticketProviderConnected",
+          data: ticketInfo,
+        });
+      };
       // sfdx-hardis read the development orgs in the background, and what the panel shows about
       // them changed: draw it from that result. Several passes can wait for the same read.
       let devOrgsRedrawPlanned = false;
@@ -533,6 +588,7 @@ export function registerShowPipeline(commands: Commands) {
             withProgress: false,
             devOrgsMaxAgeMs: opts?.devOrgsMaxAgeMs,
             onLateGitProvider: onLateGitProvider,
+            onLateTicketProvider: onLateTicketProvider,
             onDevOrgsChanged: onDevOrgsChanged,
           });
           pipelineProperties = withCurrentAnswers(full);
@@ -843,6 +899,7 @@ export function registerShowPipeline(commands: Commands) {
         }
         // Get PR info for modal
         else if (type === "getPrInfoForModal") {
+          const fromLastKnown = !!pipelineProperties?.lastKnownAt;
           const gitProvider = await GitProvider.getInstance();
           if (!gitProvider) {
             Logger.log("No Git provider available for getPrInfoForModal");
@@ -899,6 +956,13 @@ export function registerShowPipeline(commands: Commands) {
                 },
               });
               return;
+            }
+            // Opened on the last known state: it may have been merged or closed since
+            if (fromLastKnown && requestedPr.number && requestedPr.number > 0) {
+              requestedPr =
+                (await gitProvider.getPullRequestByNumber(requestedPr.number, {
+                  withJobs: true,
+                })) ?? requestedPr;
             }
             // Get full PR details with tickets and deployment actions
             // Its branch is fetched when its actions file is not in the checked out one, so the
@@ -1385,6 +1449,7 @@ export function registerShowPipeline(commands: Commands) {
             const gitProvider = await GitProvider.getInstance();
             if (gitProvider) {
               await gitProvider.disconnect();
+              await forgetLastKnownPipeline(getWorkspaceRoot());
               vscode.window.showInformationMessage(
                 t("disconnectedFrom", { providerName }),
               );
@@ -1523,13 +1588,20 @@ export function registerShowPipeline(commands: Commands) {
       // Same rule for the ticketing provider: step 2 only shows it when it is already there.
       // Both connect at the same time, so a server that does not answer delays the load only once.
       const [gitProvider, ticketProvider] = browseGitProvider
-        ? await Promise.all([
-            getGitProviderForPipeline(resetGit, options?.onLateGitProvider),
-            TicketProvider.getInstance({ reset: false, authenticate: false }),
-          ])
+        ? await connectProvidersForPipeline(resetGit, options)
         : [null, TicketProvider.instance];
       perfStep("GitProvider.getInstance + TicketProvider.getInstance");
-      let openPullRequests: PullRequest[] = [];
+      // Step 2 draws what was last known of the git provider, while step 3 asks it again
+      const lastKnown = browseGitProvider
+        ? null
+        : readLastKnownPipeline(getWorkspaceRoot());
+      let openPullRequests: PullRequest[] = lastKnown?.openPullRequests || [];
+      const majorOrgsPromise = listMajorOrgs({ browseGitProvider }).then(
+        (majorOrgs) =>
+          lastKnown ? withLastKnownState(majorOrgs, lastKnown) : majorOrgs,
+      );
+      // Awaited below: a failure before that must not be reported as unhandled
+      majorOrgsPromise.catch(() => {});
       let gitAuthenticated = false;
       let currentBranchPullRequest: PullRequest | null = null;
 
@@ -1567,8 +1639,9 @@ export function registerShowPipeline(commands: Commands) {
       if (gitProvider?.isActive) {
         gitAuthenticated = true;
         if (browseGitProvider) {
-          openPullRequests = await gitProvider.listOpenPullRequests();
-          perfStep("gitProvider.listOpenPullRequests");
+          // Read at the same time as the Pull Request of the current branch
+          const openPullRequestsPromise = gitProvider.listOpenPullRequests();
+          openPullRequestsPromise.catch(() => {});
           const currentGitBranch = await getCurrentGitBranch();
           if (currentGitBranch) {
             const prActionsFileDraft = path.join(
@@ -1623,9 +1696,11 @@ export function registerShowPipeline(commands: Commands) {
                 await gitProvider.completePullRequestsWithPrePostCommands([
                   currentBranchPullRequest,
                 ]);
+              // Like for the other Pull Requests, the window that shows the tickets asks for
+              // their subject and status
               const prListWithTickets =
                 await gitProvider.completePullRequestsWithTickets(prList, {
-                  fetchDetails: true,
+                  fetchDetails: false,
                 });
               currentBranchPullRequest = prListWithTickets[0];
             } else {
@@ -1650,25 +1725,16 @@ export function registerShowPipeline(commands: Commands) {
               currentBranchPullRequest &&
               currentBranchPullRequest.number !== -1
             ) {
-              const originBranchStatus =
-                await getOriginBranchUpdateStatus(currentGitBranch);
-
-              if (
-                originBranchStatus.hasNewRemoteCommit &&
-                originBranchStatus.remoteHeadSha
-              ) {
-                void promptToPullOriginBranchUpdate(
-                  currentGitBranch,
-                  prButtonInfo.pullRequestLabel || t("pullRequestLabel"),
-                  originBranchStatus.remoteHeadSha,
-                );
-              } else {
-                promptedRemoteUpdatesByBranch.delete(currentGitBranch);
-              }
+              void checkOriginBranchUpdate(
+                currentGitBranch,
+                prButtonInfo.pullRequestLabel || t("pullRequestLabel"),
+              );
             } else {
               promptedRemoteUpdatesByBranch.delete(currentGitBranch);
             }
           }
+          openPullRequests = await openPullRequestsPromise;
+          perfStep("gitProvider.listOpenPullRequests");
         }
       }
       const featureBranchGroupThreshold = config.get<number>(
@@ -1679,10 +1745,11 @@ export function registerShowPipeline(commands: Commands) {
       perfStep("devOrgs");
       const pipelineDataProvider = new PipelineDataProvider();
       const pipelineData = await pipelineDataProvider.getPipelineData(
-        gitAuthenticated,
+        gitAuthenticated || lastKnown !== null,
         {
           openPullRequests: openPullRequests,
           browseGitProvider: browseGitProvider,
+          majorOrgs: majorOrgsPromise,
           colorTheme: colorTheme,
           featureBranchGroupThreshold: featureBranchGroupThreshold,
           releaseVersions: releaseVersions,
@@ -1691,18 +1758,21 @@ export function registerShowPipeline(commands: Commands) {
         },
       );
       perfStep("getPipelineData (mermaid)");
-
-      let ticketAuthenticated = false;
-      // Brand name shown in the UI ("Jira", "ServiceNow"), and the separate key
-      // of its icon: the label is not always a usable file name ("Azure Boards")
-      let ticketProviderName = "";
-      let ticketProviderKey = "";
-      if (ticketProvider) {
-        ticketProviderName = ticketProvider.getProviderLabel();
-        ticketProviderKey = ticketProvider.getProviderIconKey();
-      }
-      if (ticketProvider?.isAuthenticated) {
-        ticketAuthenticated = true;
+      // Not when the git provider was disconnected meanwhile: its last state was just forgotten
+      if (gitAuthenticated && GitProvider.instance === gitProvider) {
+        void majorOrgsPromise
+          .then((majorOrgs) =>
+            saveLastKnownPipeline(
+              getWorkspaceRoot(),
+              majorOrgs,
+              openPullRequests,
+            ),
+          )
+          .catch((e: any) => {
+            Logger.log(
+              `[vscode-sfdx-hardis] Last state of the pipeline not kept: ${e?.message || e}`,
+            );
+          });
       }
 
       // Deployment-action modal data (apex scripts, SFDMU workspaces, apex test
@@ -1740,11 +1810,15 @@ export function registerShowPipeline(commands: Commands) {
       const enableDeploymentApexTestClasses =
         projectHardisConfig?.enableDeploymentApexTestClasses === true;
 
-      const availableApexTestClasses =
-        browseGitProvider && enableDeploymentApexTestClasses
-          ? await listProjectApexTestClasses()
-          : [];
-      perfStep("listProjectApexTestClasses");
+      // Every Apex class is read to list them, and only the Pull Request window uses them: same
+      // rule as the custom functions above. Without the key, the panel keeps the list it has
+      const availableApexTestClasses = enableDeploymentApexTestClasses
+        ? getCachedProjectApexTestClasses()
+        : [];
+      if (browseGitProvider && availableApexTestClasses === null) {
+        void sendApexTestClassesToPanel();
+      }
+      perfStep("listProjectApexTestClasses (cache)");
       Logger.logPerf(
         `[pipeline-perf][browseGit=${browseGitProvider}] loadData TOTAL: ${Date.now() - perfT0}ms`,
       );
@@ -1753,9 +1827,8 @@ export function registerShowPipeline(commands: Commands) {
         pipelineData: pipelineData,
         prButtonInfo: prButtonInfo,
         gitAuthenticated: gitAuthenticated,
-        ticketAuthenticated: ticketAuthenticated,
-        ticketProviderName: ticketProviderName,
-        ticketProviderKey: ticketProviderKey,
+        // It may have connected since this load stopped waiting for it
+        ...ticketProviderInfo(ticketProvider ?? TicketProvider.instance),
         currentBranchPullRequest: currentBranchPullRequest,
         openPullRequests: openPullRequests,
         repoPlatformLabel: repoPlatformLabel,
@@ -1765,7 +1838,8 @@ export function registerShowPipeline(commands: Commands) {
         projectCommunities: [],
         customFunctions: customFunctions,
         enableDeploymentApexTestClasses: enableDeploymentApexTestClasses,
-        availableApexTestClasses: availableApexTestClasses,
+        ...(availableApexTestClasses ? { availableApexTestClasses } : {}),
+        ...(lastKnown ? { lastKnownAt: lastKnown.savedAt } : {}),
       };
     };
 
@@ -1786,6 +1860,8 @@ export function registerShowPipeline(commands: Commands) {
 
 // Longest wait for the connection to the git provider: the pipeline is then drawn without it
 const GIT_CONNECTION_WAIT_MS = 15000;
+// Longest wait for the ticketing tool once the git provider is connected: only its button needs it
+const TICKET_CONNECTION_WAIT_MS = 1000;
 // Longest load of the pipeline: an error with a Retry button is then shown
 const PIPELINE_LOAD_MAX_MS = 3 * 60 * 1000;
 
@@ -1799,6 +1875,16 @@ type LoadPipelineOptions = {
   onDevOrgsChanged?: () => void;
   // Called when the git provider connects after the load stopped waiting for it
   onLateGitProvider?: () => void;
+  // Same for the ticketing tool
+  onLateTicketProvider?: (ticketInfo: TicketProviderInfo) => void;
+};
+
+type TicketProviderInfo = {
+  ticketAuthenticated: boolean;
+  // Brand name shown in the UI ("Jira", "ServiceNow"), and the separate key
+  // of its icon: the label is not always a usable file name ("Azure Boards")
+  ticketProviderName: string;
+  ticketProviderKey: string;
 };
 
 type PipelineInfo = {
@@ -1817,7 +1903,10 @@ type PipelineInfo = {
   projectCommunities: any[];
   customFunctions: any[];
   enableDeploymentApexTestClasses: boolean;
-  availableApexTestClasses: string[];
+  // Not set while they are read in the background
+  availableApexTestClasses?: string[];
+  // Date of the state shown, when it is the last known one and not an answer of the git provider
+  lastKnownAt?: string;
 };
 
 /**
@@ -1866,6 +1955,78 @@ async function getGitProviderForPipeline(
       Logger.log(`Git provider connection failed: ${e?.message || e}`);
     });
   return null;
+}
+
+/**
+ * The git provider and the ticketing tool of a full load. Both connect at the same time, and the
+ * git provider is the one that is waited for: a ticketing tool that is slow to answer is told to
+ * the panel when it is connected.
+ */
+async function connectProvidersForPipeline(
+  resetGit: boolean,
+  options: LoadPipelineOptions,
+): Promise<[GitProvider | null, TicketProvider | null]> {
+  const ticketConnection = TicketProvider.getInstance({
+    reset: false,
+    authenticate: false,
+  });
+  ticketConnection.catch(() => {});
+  const gitProvider = await getGitProviderForPipeline(
+    resetGit,
+    options.onLateGitProvider,
+  );
+  const connected = await waitAtMost(
+    ticketConnection,
+    TICKET_CONNECTION_WAIT_MS,
+  );
+  if (connected.done) {
+    return [gitProvider, connected.value];
+  }
+  ticketConnection
+    .then((ticketProvider) => {
+      if (ticketProvider) {
+        options.onLateTicketProvider?.(ticketProviderInfo(ticketProvider));
+      }
+    })
+    .catch((e: any) => {
+      Logger.log(`Ticketing connection failed: ${e?.message || e}`);
+    });
+  return [gitProvider, TicketProvider.instance];
+}
+
+function ticketProviderInfo(
+  ticketProvider: TicketProvider | null,
+): TicketProviderInfo {
+  return {
+    ticketAuthenticated: ticketProvider?.isAuthenticated === true,
+    ticketProviderName: ticketProvider?.getProviderLabel() || "",
+    ticketProviderKey: ticketProvider?.getProviderIconKey() || "",
+  };
+}
+
+// One reading of the Apex classes at a time, for every load that asks
+let apexTestClassesRead: Promise<void> | null = null;
+
+/** Lists the Apex test classes of the project in the background, then sends them to the panel */
+function sendApexTestClassesToPanel(): Promise<void> {
+  apexTestClassesRead ??= listProjectApexTestClasses()
+    .then((availableApexTestClasses) => {
+      const panel = LwcPanelManager.getInstance().getPanel("s-pipeline");
+      panel?.mergeInitializationData({ availableApexTestClasses });
+      panel?.sendMessage({
+        type: "apexTestClassesLoaded",
+        data: availableApexTestClasses,
+      });
+    })
+    .catch((e: any) => {
+      Logger.log(
+        `[vscode-sfdx-hardis] Apex test classes not listed: ${e?.message || e}`,
+      );
+    })
+    .finally(() => {
+      apexTestClassesRead = null;
+    });
+  return apexTestClassesRead;
 }
 
 /**

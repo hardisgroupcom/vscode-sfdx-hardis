@@ -151,6 +151,8 @@ export class PipelineDataProvider {
     isAuthenticated: boolean,
     options: {
       browseGitProvider?: boolean;
+      // The major branches, when the caller already started to read them
+      majorOrgs?: Promise<MajorOrg[]>;
       openPullRequests?: PullRequest[];
       colorTheme?: string;
       featureBranchGroupThreshold?: number;
@@ -163,9 +165,10 @@ export class PipelineDataProvider {
     } = {},
   ): Promise<PipelineData> {
     try {
-      let majorOrgs: MajorOrg[] = await listMajorOrgs({
-        browseGitProvider: options.browseGitProvider || false,
-      });
+      const majorOrgs: MajorOrg[] = await (options.majorOrgs ??
+        listMajorOrgs({
+          browseGitProvider: options.browseGitProvider || false,
+        }));
       // Get the git provider instance to pass to mermaid builder for create PR URLs.
       // Skip it entirely when not browsing the git provider (step 2 / no-PR
       // render) so the cold provider init (~10s) does not block the first paint.

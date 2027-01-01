@@ -2406,6 +2406,7 @@
   "pickFolderHint": "Choisissez un dossier pour lister son contenu",
   "pipelineConfig": "Paramètres de la pipeline",
   "pipelineDevOpsComparison": "Découvrez comment sfdx-hardis peut vous aider à automatiser et sécuriser vos déploiements Salesforce, et comparer avec d'autres solutions DevOps.",
+  "pipelineLastKnownState": "Mise à jour... Affiché tel qu'au {{date}}",
   "pipelineLegend": "Légende",
   "pipelineLegendTitle": "Afficher ou masquer la légende du diagramme",
   "pipelineLoadTooLong": "Le chargement du pipeline a pris plus de {{minutes}} minutes. Vérifiez votre connexion au serveur git et à l'outil de ticketing, puis réessayez.",

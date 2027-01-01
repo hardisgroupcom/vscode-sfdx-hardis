@@ -201,6 +201,10 @@
                                     <template if:true={showVersionsFailedLegend}>
                                         <span class="pipeline-versions-status" role="status"><span class="hardis-pill-dot legend-dot hardis-status-failed"></span>{i18n.releaseVersionsLoadFailed}</span>
                                     </template>
+                                    <!-- Last known state, shown while the git provider is asked again -->
+                                    <template if:true={lastKnownLabel}>
+                                        <span class="pipeline-versions-status" role="status"><span class="hardis-button-spinner" aria-hidden="true"></span>{lastKnownLabel}</span>
+                                    </template>
                                     <span class="pipeline-toolbar-fill"></span>
                                     <span class="hardis-segmented pipeline-legend-switch" title={i18n.pipelineLegendTitle}>
                                         <button type="button" class={legendButtonClass} aria-expanded={legendButtonPressed} onclick={handleToggleLegend}>{i18n.pipelineLegend}</button>
