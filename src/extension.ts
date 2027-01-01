@@ -32,6 +32,11 @@ import {
   setLinkedPluginPreloadScript,
   setNodeCompileCacheDir,
 } from "./utils/sfPerformanceUtils";
+import {
+  cancelLinkedManifestRefresh,
+  initLinkedManifest,
+  scheduleLinkedManifestRefresh,
+} from "./utils/linkedManifest";
 import * as path from "path";
 import * as fs from "fs";
 import {
@@ -84,7 +89,11 @@ export function activate(context: vscode.ExtensionContext) {
       path.join("resources", "disable-auto-transpile.mjs"),
     );
     if (fs.existsSync(preloadScript)) {
-      setLinkedPluginPreloadScript(preloadScript);
+      setLinkedPluginPreloadScript(
+        preloadScript,
+        path.join(context.globalStorageUri.fsPath, "linked-manifest"),
+      );
+      initLinkedManifest(context.extensionPath);
     }
   } catch (e: any) {
     Logger.log(`Could not prepare the linked plugin preload: ${e?.message}`);
@@ -462,6 +471,8 @@ export function activate(context: vscode.ExtensionContext) {
         Logger.log("Could not preload @salesforce/core: " + e?.message),
       );
   }, 3000);
+  // Once the panels opened at startup have read their data
+  scheduleLinkedManifestRefresh(30000);
 
   // Check for Salesforce Extensions settings killing the performances.
   // Deferred and lazily imported: it must never delay the activation, and runs
@@ -520,4 +531,5 @@ export function deactivate() {
   if (refreshInterval) {
     clearInterval(refreshInterval);
   }
+  cancelLinkedManifestRefresh();
 }

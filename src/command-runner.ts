@@ -43,6 +43,10 @@ import {
   SECRET_ENV_KEYS,
 } from "./utils/providerCredentials";
 import { disableProviderCliAuth } from "./utils/providerCliAuthEnv";
+import {
+  scheduleLinkedManifestRefresh,
+  setLinkedManifestBusyCheck,
+} from "./utils/linkedManifest";
 import { rememberSfCliUpgrade } from "./utils/sfCliInstallUtils";
 import {
   extractCommandId,
@@ -146,6 +150,7 @@ export class CommandRunner {
     if (Array.isArray(commandsInstance.terminalStack)) {
       this.terminalStack = commandsInstance.terminalStack;
     }
+    setLinkedManifestBusyCheck(() => this.activeCommands.size > 0);
   }
 
   /**
@@ -1097,6 +1102,8 @@ export class CommandRunner {
       unregisterActiveCommand();
       closeProgress();
       finalizePendingPanel(typeof code === "number" ? code : null);
+      // A linked sfdx-hardis may have been compiled again since the last build
+      scheduleLinkedManifestRefresh(5000);
       if (code && code !== 0) {
         tryNotifyCertificateIssue(stderrLines.join("\n"));
       }

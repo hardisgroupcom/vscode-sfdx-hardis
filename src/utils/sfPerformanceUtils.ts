@@ -60,16 +60,26 @@ export function getNodeCompileCacheDir(): string | null {
 export const LINKED_SFDX_HARDIS_AUTO_TRANSPILE_SETTING =
   "linkedSfdxHardisAutoTranspile";
 let linkedPluginPreloadScript: string | null = null;
+// Folder of the manifest built in the background for the linked plugin (see linkedManifest.ts)
+let linkedManifestDir: string | null = null;
 // Cache keyed on the mtime of the sf CLI plugin registry, so linking or
 // unlinking sfdx-hardis is picked up without re-reading the file every spawn
 let linkedDetectionCache: {
   registryMtimeMs: number;
-  preloadArg: string | null;
+  root: string | null;
 } | null = null;
 
-export function setLinkedPluginPreloadScript(scriptPath: string | null): void {
+export function setLinkedPluginPreloadScript(
+  scriptPath: string | null,
+  manifestDir: string | null = null,
+): void {
   linkedPluginPreloadScript = scriptPath;
+  linkedManifestDir = manifestDir;
   linkedDetectionCache = null;
+}
+
+export function getLinkedManifestDir(): string | null {
+  return linkedManifestDir;
 }
 
 // Folder where the sf CLI keeps its plugin registry (package.json) and its user plugins
@@ -111,6 +121,22 @@ function isLinkedAutoTranspileWanted(): boolean {
 export function getLinkedSfdxHardisPreloadArg(
   autoTranspileWanted: boolean = isLinkedAutoTranspileWanted(),
 ): string | null {
+  const root = getLinkedSfdxHardisRoot(autoTranspileWanted);
+  if (!root || !linkedPluginPreloadScript) {
+    return null;
+  }
+  const preloadUrl = pathToFileURL(linkedPluginPreloadScript);
+  if (linkedManifestDir) {
+    preloadUrl.searchParams.set("root", root);
+    preloadUrl.searchParams.set("manifests", linkedManifestDir);
+  }
+  return `--import ${preloadUrl.href}`;
+}
+
+/** The folder of the linked sfdx-hardis when it must run from its compiled lib folder, else null. */
+export function getLinkedSfdxHardisRoot(
+  autoTranspileWanted: boolean = isLinkedAutoTranspileWanted(),
+): string | null {
   if (!linkedPluginPreloadScript || autoTranspileWanted) {
     return null;
   }
@@ -121,9 +147,9 @@ export function getLinkedSfdxHardisPreloadArg(
       linkedDetectionCache &&
       linkedDetectionCache.registryMtimeMs === registryMtimeMs
     ) {
-      return linkedDetectionCache.preloadArg;
+      return linkedDetectionCache.root;
     }
-    let preloadArg: string | null = null;
+    let root: string | null = null;
     const registry = JSON.parse(fs.readFileSync(registryPath, "utf8"));
     const linked = (registry?.oclif?.plugins ?? []).find(
       (plugin: any) =>
@@ -139,10 +165,10 @@ export function getLinkedSfdxHardisPreloadArg(
         path.join(linked.root, "lib", "hooks", "init", "start-ws-client.js"),
       )
     ) {
-      preloadArg = `--import ${pathToFileURL(linkedPluginPreloadScript).href}`;
+      root = linked.root;
     }
-    linkedDetectionCache = { registryMtimeMs, preloadArg };
-    return preloadArg;
+    linkedDetectionCache = { registryMtimeMs, root };
+    return root;
   } catch {
     return null;
   }

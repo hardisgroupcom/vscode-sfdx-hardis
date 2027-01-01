@@ -1,5 +1,6 @@
 import * as assert from "assert";
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import {
   applySfPerformanceEnv,
@@ -185,6 +186,42 @@ suite("sfPerformanceUtils Test Suite", () => {
       assert.strictEqual(getLinkedSfdxHardisPreloadArg(true), null);
     } finally {
       setLinkedPluginPreloadScript(null);
+    }
+  });
+
+  test("the preload knows the linked plugin and the folder of its manifest", () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-data-"));
+    const root = path.join(dataDir, "my plugin");
+    const hook = path.join(root, "lib", "hooks", "init", "start-ws-client.js");
+    fs.mkdirSync(path.dirname(hook), { recursive: true });
+    fs.writeFileSync(hook, "");
+    fs.writeFileSync(
+      path.join(dataDir, "package.json"),
+      JSON.stringify({
+        oclif: { plugins: [{ name: "sfdx-hardis", type: "link", root }] },
+      }),
+    );
+    const previous = process.env.SF_DATA_DIR;
+    process.env.SF_DATA_DIR = dataDir;
+    try {
+      const script = path.join(dataDir, "disable-auto-transpile.mjs");
+      setLinkedPluginPreloadScript(script, path.join(dataDir, "manifests"));
+      const arg = getLinkedSfdxHardisPreloadArg(false) || "";
+      assert.match(arg, /^--import file:\S+$/, "one word for NODE_OPTIONS");
+      const url = new URL(arg.replace("--import ", ""));
+      assert.strictEqual(url.searchParams.get("root"), root);
+      assert.strictEqual(
+        url.searchParams.get("manifests"),
+        path.join(dataDir, "manifests"),
+      );
+    } finally {
+      setLinkedPluginPreloadScript(null);
+      if (previous === undefined) {
+        delete process.env.SF_DATA_DIR;
+      } else {
+        process.env.SF_DATA_DIR = previous;
+      }
+      fs.rmSync(dataDir, { recursive: true, force: true });
     }
   });
 });
