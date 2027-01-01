@@ -52,6 +52,7 @@ suite("Pictures of the users", function () {
       switch (request.url) {
         case "/ok.png":
         case "/signed?jwt=one":
+        case "/late?token=new":
           return answer(200, "image/png; api-version=7.1", PNG);
         case "/signin":
           return answer(200, "text/html", "<html>Sign in</html>");
@@ -247,7 +248,17 @@ suite("Pictures of the users", function () {
     assert.deepStrictEqual(await ask([person("Ann", "/signed?jwt=two")]), {
       "key-Ann": PNG_URI,
     });
+    assert.deepStrictEqual(await ask([person("Ann", "/signed?token=two")]), {
+      "key-Ann": PNG_URI,
+    });
     assert.deepStrictEqual(hits, ["/signed?jwt=one"]);
+  });
+
+  test("an address whose signature expired does not mean there is no picture", async () => {
+    assert.deepStrictEqual(await ask([person("Bob", "/late?token=old")]), {});
+    assert.deepStrictEqual(await ask([person("Bob", "/late?token=new")]), {
+      "key-Bob": PNG_URI,
+    });
   });
 
   test("addresses: small pictures, and none for the generated initials", () => {
