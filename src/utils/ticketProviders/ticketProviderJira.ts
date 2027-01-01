@@ -7,6 +7,7 @@ import { Logger } from "../../logger";
 import { getConfig } from "../pipeline/sfdxHardisConfig";
 import { SecretsManager, SecretSource } from "../secretsManager";
 import { PROVIDER_ENV_VAR_NAMES } from "../envFileCredentials";
+import { isSameServer } from "../userPictures";
 import { Config, Version2Client, Version3Client } from "jira.js";
 import { t } from "../../i18n/i18n";
 import {
@@ -21,6 +22,8 @@ export class JiraProvider extends TicketProvider {
   private jiraClient: Version2Client | Version3Client | null = null;
   private jiraHost: string = "";
   private hostKey: string = "";
+  // Authorization header of the connection, to download the pictures of the users
+  private authorization: string = "";
 
   constructor() {
     super();
@@ -307,6 +310,7 @@ export class JiraProvider extends TicketProvider {
         this.jiraClient = this.createJiraClient({
           oauth2: { accessToken: pat },
         });
+        this.authorization = `Bearer ${pat}`;
         await this.checkActiveUser("PersonalAccessToken");
       }
       // Check with Email/Username and API Token/Password (Basic auth)
@@ -314,6 +318,7 @@ export class JiraProvider extends TicketProvider {
         this.jiraClient = this.createJiraClient({
           basic: { email, apiToken: token },
         });
+        this.authorization = `Basic ${Buffer.from(`${email}:${token}`).toString("base64")}`;
         await this.checkActiveUser("EmailAndToken");
       }
 
@@ -358,6 +363,14 @@ export class JiraProvider extends TicketProvider {
         `JIRA authentication failed with mode ${mode}: Active user check failed. ${user ? JSON.stringify(user) : user}`,
       );
     }
+  }
+
+  async getPictureHeaders(url: string): Promise<Record<string, string>> {
+    return this.isAuthenticated &&
+      this.authorization &&
+      isSameServer(url, this.jiraHost)
+      ? { Authorization: this.authorization }
+      : {};
   }
 
   async getTicketIdentifierRegexes(): Promise<RegExp[]> {
@@ -424,9 +437,11 @@ export class JiraProvider extends TicketProvider {
         if (assignee?.displayName) {
           ticket.author = assignee.accountId || assignee.name || "";
           ticket.authorLabel = assignee.displayName;
+          ticket.authorPictureUrl = assignee.avatarUrls?.["48x48"];
         } else if (reporter?.displayName) {
           ticket.author = reporter.accountId || reporter.name || "";
           ticket.authorLabel = reporter.displayName;
+          ticket.authorPictureUrl = reporter.avatarUrls?.["48x48"];
         }
 
         // Extract body from description

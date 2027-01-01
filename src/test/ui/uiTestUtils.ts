@@ -193,6 +193,7 @@ export interface MockLogEntry {
   contextId: string | null;
   event?: string;
   promptName?: string;
+  answer?: unknown;
 }
 
 /**
@@ -209,4 +210,26 @@ export function readMockLog(): MockLogEntry[] {
     .split("\n")
     .filter((line) => line.trim().length > 0)
     .map((line) => JSON.parse(line) as MockLogEntry);
+}
+
+/**
+ * Waits until no tab opens or closes anymore: the last command of the previous test may still open
+ * its own over the page under test.
+ */
+export async function waitForTabsToSettle(quietMs = 3000, maxMs = 20000) {
+  const tabs = () =>
+    vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs.map((tab) => tab.label))
+      .join("|");
+  const deadline = Date.now() + maxMs;
+  let last = tabs();
+  let quietSince = Date.now();
+  while (Date.now() - quietSince < quietMs && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const current = tabs();
+    if (current !== last) {
+      last = current;
+      quietSince = Date.now();
+    }
+  }
 }

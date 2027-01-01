@@ -199,16 +199,18 @@ export class CdpWindow {
   /**
    * Press a key of the keyboard, as the window receives it: VS Code sees it too, and runs its
    * own shortcut for it unless the page stops it. `modifiers` is the CDP bit field: 1 Alt,
-   * 2 Ctrl, 4 Meta (Cmd), 8 Shift.
+   * 2 Ctrl, 4 Meta (Cmd), 8 Shift. `text` is the character the key types: a button reacts to
+   * Enter only when it comes with its "\r".
    */
   async press(key: {
     key: string;
     code: string;
     keyCode: number;
     modifiers?: number;
+    text?: string;
   }): Promise<void> {
     await this.connect();
-    for (const type of ["rawKeyDown", "keyUp"]) {
+    for (const type of [key.text ? "keyDown" : "rawKeyDown", "keyUp"]) {
       await this.send("Input.dispatchKeyEvent", {
         type,
         key: key.key,
@@ -216,6 +218,7 @@ export class CdpWindow {
         windowsVirtualKeyCode: key.keyCode,
         nativeVirtualKeyCode: key.keyCode,
         modifiers: key.modifiers ?? 0,
+        ...(key.text && type === "keyDown" ? { text: key.text } : {}),
       });
     }
   }
@@ -383,6 +386,32 @@ export async function inWebview(expression: string): Promise<any> {
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
   throw lastError;
+}
+
+/**
+ * What each webview shows, for the error of a test that waited for something in a page: a panel
+ * still loading, an empty one, or another panel in front.
+ */
+export async function describeWebviews(): Promise<string> {
+  const pages: any[] = [];
+  for (const target of await debugTargets()) {
+    if (!String(target.url || "").startsWith("vscode-webview://")) {
+      continue;
+    }
+    pages.push(
+      await evaluateInTarget(
+        target.webSocketDebuggerUrl,
+        `return {
+          frames: [...document.querySelectorAll("iframe")].map((element) => element.id),
+          panel: panelDocument.querySelector("#app > *")?.localName || "none",
+          loading: panelDocument.readyState,
+          visibility: panelDocument.visibilityState,
+          avatars: deepAll(panelDocument, ".hardis-avatar").length,
+          text: (panelDocument.body?.innerText || "").trim().slice(0, 200) };`,
+      ).catch((error) => String(error)),
+    );
+  }
+  return JSON.stringify(pages);
 }
 
 /**

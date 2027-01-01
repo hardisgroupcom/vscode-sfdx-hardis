@@ -18,7 +18,9 @@ import {
   readDevOrgsOutcome,
   resolveDevOrgConnection,
   sanitizeDevOrgs,
+  selectOrgsToRegister,
   withoutDevOrg,
+  withRegisteredDevOrg,
 } from "../../utils/pipeline/devOrgsUtils";
 import { BranchStrategyMermaidBuilder } from "../../utils/pipeline/branchStrategyMermaidBuilder";
 import {
@@ -282,7 +284,7 @@ suite("Development orgs", () => {
       assert.match(js, /case "addDevOrg":\s*this\.handleAddDevOrg\(key\);/);
       assert.match(
         js,
-        /SAFE_BRANCH_NAME\.test\(group\.targetBranch \|\| ""\)[\s\S]*?command: `sf hardis:project:dev-org:register --target-branch \$\{group\.targetBranch\}`/,
+        /SAFE_BRANCH_NAME\.test\(group\.targetBranch \|\| ""\)[\s\S]*?this\._openDevOrgRegistration\(group\.targetBranch\)/,
       );
     });
   });
@@ -364,6 +366,52 @@ suite("Development orgs", () => {
       assert.strictEqual(shown(view)[0], "a,uat,false,");
       assert.strictEqual(view.orgs[0].behind, null);
       assert.ok(view.orgs[1].behind);
+    });
+
+    test("an org just registered joins the list, and can take the place of the default one", () => {
+      const list = sanitizeDevOrgs({
+        orgs: [{ ...rawOrg(), isDefault: true }],
+      });
+      const [known] = list.orgs;
+      const entry = {
+        ...rawOrg(),
+        orgId: "00D5f0000099XycEAE",
+        name: "dev3",
+        targetBranch: known.targetBranch,
+        tags: ["qa"],
+        defaultSince: "2026-12-31T10:00:00Z",
+      };
+      const after = withRegisteredDevOrg(list, entry, true).orgs;
+      assert.deepStrictEqual(
+        after.map((org) => [org.name, org.isDefault]),
+        [
+          [known.name, false],
+          ["dev3", true],
+        ],
+      );
+      assert.deepStrictEqual(after[1].tags, ["qa"]);
+      assert.strictEqual(after[1].behind, null);
+      assert.strictEqual(
+        withRegisteredDevOrg({ ...list, orgs: after }, entry).orgs.length,
+        2,
+      );
+    });
+
+    test("the orgs offered are the logins that are neither a production org nor in the list", () => {
+      const login = (username: string, orgId: string, orgType: any) =>
+        ({ username, orgId, orgType, alias: username.split(".").pop() }) as any;
+      assert.deepStrictEqual(
+        selectOrgsToRegister(
+          [
+            login("me@example.com.prod", "00D5f0000000001EAA", "production"),
+            login("me@example.com.dev", ORG_A, "sandbox"),
+            login("me@example.com.dev3", "00D5f0000099XycEAE", "sandbox"),
+            login('a"b@example.com', "00D5f0000088XycEAE", "scratch"),
+          ],
+          [{ orgId: ORG_A }],
+        ),
+        [{ username: "me@example.com.dev3", alias: "dev3" }],
+      );
     });
 
     test("a removed org leaves the list, the others stay as they are", () => {
@@ -571,6 +619,35 @@ suite("Development orgs", () => {
           owner,
         );
       }
+    });
+
+    test("registering names the org by its login, which a shell cannot misread", () => {
+      const request = {
+        username: "me@example.com.dev3",
+        targetBranch: "integration",
+        owner: "",
+        users: "",
+        isDefault: true,
+        tags: "agentforce, qa",
+      };
+      assert.strictEqual(
+        buildDevOrgRegisterCommand(request, ["integration"]),
+        'sf hardis:project:dev-org:register --target-org "me@example.com.dev3" --target-branch integration --default --tags "agentforce, qa" --agent',
+      );
+      assert.match(
+        buildDevOrgRegisterCommand({ ...request, users: "tom@example.com" }, [
+          "integration",
+        ]),
+        / --users "tom@example\.com" /,
+      );
+      assert.throws(
+        () =>
+          buildDevOrgRegisterCommand(
+            { ...request, username: 'me@example.com" & calc' },
+            ["integration"],
+          ),
+        /invalidOrgId/,
+      );
     });
 
     test("Remove names the org by its id", () => {
@@ -1090,16 +1167,164 @@ suite("Development orgs", () => {
   });
 
   suite("webview", () => {
-    test("the details window shows the emails of the owner and the users, their name as tooltip", () => {
-      const html = readModuleFile("devOrgDetails", "devOrgDetails.html");
-      assert.match(html, /<span title=\{ownerName\}>\{ownerLabel\}<\/span>/);
-      assert.match(html, /title=\{user\.name\}>\{user\.label\}</);
-      const js = readModuleFile("devOrgDetails", "devOrgDetails.js");
-      assert.match(
-        js,
-        /return this\.devOrg\?\.owner\?\.email \|\| this\.i18n\.devOrgNotSet;/,
+    test("the details window shows the name, the email and the picture of the owner and the users", () => {
+      const person = new Function(
+        "getInitials",
+        "getUsernameInitials",
+        "getUserAvatarClass",
+        `return { ${extractMember(readModuleFile("devOrgDetails", "devOrgDetails.js"), "_person(person)")} };`,
+      )(
+        (name: string) => `initials of ${name}`,
+        (name: string) => `username initials of ${name}`,
+        (name: string) => `avatar of ${name}`,
       );
-      assert.match(js, /label: person\.email,/);
+      assert.deepStrictEqual(
+        person._person({ name: "Jane Doe", email: "jane@example.com" }),
+        {
+          key: "jane@example.com",
+          name: "Jane Doe",
+          email: "jane@example.com",
+          emailClass: "dev-org-person-email muted",
+          initials: "initials of Jane Doe",
+          avatarClass: "avatar of Jane Doe",
+        },
+      );
+      const onlyEmail = person._person({
+        name: "jane@example.com",
+        email: "jane@example.com",
+      });
+      assert.strictEqual(onlyEmail.name, "");
+      assert.strictEqual(
+        onlyEmail.initials,
+        "username initials of jane@example.com",
+      );
+    });
+
+    test("the missing Pull Requests go from the oldest to the newest, the older ones folded", () => {
+      const js = readModuleFile("devOrgDetails", "devOrgDetails.js");
+      const road = new Function(
+        "SHOWN_MISSING_PULL_REQUESTS",
+        `return { ${["get roadPullRequests()", "get hiddenMissingCount()"]
+          .map((signature) => extractMember(js, signature))
+          .join(",\n")} };`,
+      )(3);
+      road.missingPullRequests = [5, 4, 3, 2, 1];
+      assert.deepStrictEqual(road.roadPullRequests, [3, 4, 5]);
+      assert.strictEqual(road.hiddenMissingCount, 2);
+      road.showsAllMissing = true;
+      assert.deepStrictEqual(road.roadPullRequests, [1, 2, 3, 4, 5]);
+      assert.strictEqual(road.hiddenMissingCount, 0);
+    });
+
+    test("the missing Pull Requests are counted from the start date of the org, whatever its last backpromote", () => {
+      const js = readModuleFile("devOrgDetails", "devOrgDetails.js");
+      const start = (devOrg: any) => {
+        const road = new Function(
+          `return { ${["get roadStartDate()", "get roadStartLabel()"]
+            .map((signature) => extractMember(js, signature))
+            .join(",\n")} };`,
+        )();
+        Object.assign(road, {
+          devOrg,
+          i18n: {
+            devOrgRoadStartRegistered: "registered",
+            devOrgRoadStartNever: "never",
+          },
+          t: (_key: string, { branch }: any) => `backpromote from ${branch}`,
+          _formatDate: (date: string) => date,
+        });
+        return [road.roadStartDate, road.roadStartLabel];
+      };
+      const lastBackpromote = {
+        date: "2026-11-20",
+        parentBranch: "integration",
+      };
+      assert.deepStrictEqual(
+        start({ startDate: "2026-11-20", lastBackpromote }),
+        ["2026-11-20", "backpromote from integration"],
+      );
+      // The org targets another branch since
+      assert.deepStrictEqual(
+        start({ startDate: "2026-09-01", lastBackpromote }),
+        ["2026-09-01", "registered"],
+      );
+      assert.deepStrictEqual(
+        start({ startDate: "2026-09-01", lastBackpromote: null }),
+        ["2026-09-01", "never"],
+      );
+    });
+
+    test("registering an org sends its login, its tags and the default org, and waits for its own answers", () => {
+      const pipeline = readModuleFile("pipeline", "pipeline.js");
+      const sent: any[] = [];
+      const panel = new Function(
+        "window",
+        `return { ${[
+          "handleOrgsToRegister(data)",
+          "handleDevOrgSave(event)",
+          "handleDevOrgChanged(data)",
+          "handleCloseDevOrgModal()",
+          "_openDevOrgRegistration(targetBranch)",
+          "_startDevOrgChange()",
+        ]
+          .map((signature) => extractMember(pipeline, signature))
+          .join(",\n")} };`,
+      )({ sendMessageToVSCode: (message: any) => sent.push(message) });
+      Object.assign(panel, {
+        _devOrgChangeRequestId: 0,
+        _devOrgConnectionRequestId: 0,
+        pipelineData: {
+          devOrgs: [
+            {
+              name: "dev",
+              targetBranch: "integration",
+              isDefault: true,
+              tags: [],
+            },
+            { name: "dev2", targetBranch: "integration" },
+          ],
+        },
+      });
+      panel._openDevOrgRegistration("integration");
+      assert.strictEqual(panel.showDevOrgModal, true);
+      assert.deepStrictEqual(panel.devOrgRegistration, {
+        targetBranch: "integration",
+        orgs: null,
+        error: null,
+        defaultOrgNames: { integration: "dev" },
+        supportsTags: true,
+      });
+      const asked = sent.pop();
+      assert.strictEqual(asked.type, "listOrgsToRegister");
+      const orgs = [{ username: "me@example.com.dev3", alias: "dev3" }];
+      panel.handleOrgsToRegister({ requestId: -1, orgs });
+      assert.strictEqual(panel.devOrgRegistration.orgs, null);
+      panel.handleOrgsToRegister({ requestId: asked.data.requestId, orgs });
+      assert.deepStrictEqual(panel.devOrgRegistration.orgs, orgs);
+      panel.handleDevOrgSave({
+        detail: {
+          username: "me@example.com.dev3",
+          targetBranch: "integration",
+          owner: "",
+          users: "",
+          isDefault: true,
+          tags: "qa",
+        },
+      });
+      const saved = sent.pop();
+      assert.strictEqual(saved.type, "registerDevOrg");
+      assert.strictEqual(saved.data.username, "me@example.com.dev3");
+      assert.strictEqual(saved.data.orgId, undefined);
+      assert.strictEqual(saved.data.isDefault, true);
+      assert.strictEqual(saved.data.tags, "qa");
+      panel.handleDevOrgChanged({
+        requestId: saved.data.requestId,
+        error: "refused",
+      });
+      assert.strictEqual(panel.showDevOrgModal, true);
+      panel.handleDevOrgChanged({ requestId: panel._startDevOrgChange() });
+      assert.strictEqual(panel.showDevOrgModal, false);
+      assert.strictEqual(panel.devOrgRegistration, null);
     });
 
     test("the count bubbles are drawn again at every fit, never without a width", () => {
@@ -1191,6 +1416,7 @@ suite("Development orgs", () => {
       )({ sendMessageToVSCode: (message: any) => sent.push(message.data) });
       const members = [
         "handleEdit()",
+        "_openForm(devOrg)",
         "handleTargetBranchChange(event)",
         "handleDefaultChange(event)",
         "handleSave()",
@@ -1344,15 +1570,13 @@ suite("Development orgs", () => {
         /<s-dev-org-details[\s\S]*onrefresh=\{handleDevOrgRefresh\}/,
       );
       const js = readModuleFile("devOrgDetails", "devOrgDetails.js");
-      for (const event of [
-        "close",
-        "refresh",
-        "backpromote",
-        "save",
-        "remove",
-      ]) {
+      for (const event of ["close", "refresh", "backpromote", "remove"]) {
         assert.ok(js.includes(`new CustomEvent("${event}"`), event);
       }
+      assert.ok(
+        js.includes('new CustomEvent(this.isRegistering ? "register" : "save"'),
+      );
+      assert.match(html, /onregister=\{handleDevOrgSave\}/);
     });
 
     test("the Backpromote panel accepts the org and the parent branch it is opened for", () => {

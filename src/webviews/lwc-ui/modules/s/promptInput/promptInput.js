@@ -146,11 +146,13 @@ export default class PromptInput extends SharedMixin(LightningElement) {
             );
         }
         if (!selectedChoice && this.currentPrompt.initial) {
+          // A value, or the index of a choice: 1 for a yes/no question that proposes No
           selectedChoice =
             this.currentPrompt.choices &&
-            this.currentPrompt.choices.find((choice) =>
+            (this.currentPrompt.choices.find((choice) =>
               this.isEqual(choice.value, this.currentPrompt.initial),
-            );
+            ) ||
+              this.currentPrompt.choices[this.currentPrompt.initial]);
         }
         if (selectedChoice) {
           // Use reverse mapping to get identifier
@@ -164,6 +166,11 @@ export default class PromptInput extends SharedMixin(LightningElement) {
           this.selectedValue = "";
           this.selectedOptionDescription = "";
         }
+        // The focus starts on the answer the command proposes, or on the first one
+        this.focusedButtonIndex = Math.max(
+          0,
+          this.choiceIdentifiers.indexOf(this.selectedValue),
+        );
       } else if (this.currentPrompt.type === "multiselect") {
         // Ticked rows are read by their index: two rows may carry the same value
         this.selectedValues = (this.currentPrompt.choices || [])
@@ -318,18 +325,15 @@ export default class PromptInput extends SharedMixin(LightningElement) {
         }
         let firstInput;
         if (this.isSelectWithButtons) {
-          // Always set focus to the button matching the first selectOption
-          this.focusedButtonIndex = 0;
-          const firstValue =
-            this.selectOptions[0] && this.selectOptions[0].value;
+          const option = this.selectOptions[this.focusedButtonIndex];
+          const proposedValue = option && option.value;
           const buttons = this.template.querySelectorAll(
             ".select-option-button",
           );
-          // Find the button whose data-value matches the first selectOption value
           let btnToFocus = null;
-          if (firstValue) {
+          if (proposedValue) {
             btnToFocus = Array.from(buttons).find(
-              (btn) => btn.dataset.value === firstValue,
+              (btn) => btn.dataset.value === proposedValue,
             );
           }
           firstInput = btnToFocus || buttons[0];
@@ -649,9 +653,29 @@ export default class PromptInput extends SharedMixin(LightningElement) {
     this.error = null;
   }
 
+  // The Tab key moves the focus without the arrow keys navigation knowing it
+  syncFocusedButton(target) {
+    const button = target?.closest?.(".select-option-button");
+    const index = button
+      ? this.choiceIdentifiers.indexOf(button.dataset.value)
+      : -1;
+    if (index >= 0) {
+      this.focusedButtonIndex = index;
+    }
+    return index >= 0;
+  }
+
   handleKeyDown(event) {
+    const isOnOption = this.syncFocusedButton(event.target);
     // Submit on Enter key press
     if (event.key === "Enter" || event.keyCode === 13) {
+      // Enter on Cancel, Select all or the help icon acts on it, and answers nothing
+      if (
+        !isOnOption &&
+        event.target?.closest?.("button, lightning-button, lightning-helptext")
+      ) {
+        return;
+      }
       event.preventDefault();
       if (this.isSelectWithButtons) {
         // Use selectOptions for stable mapping
@@ -846,13 +870,8 @@ export default class PromptInput extends SharedMixin(LightningElement) {
       return;
     }
 
-    const response = {};
-    if (this.isMultiselectInput) {
-      response[this.promptName] = [];
-    } else {
-      response[this.promptName] = "exitNow";
-    }
-    this.dispatchPromptResponse(response);
+    // An empty list would be "nothing selected", which some commands save
+    this.dispatchPromptResponse({ [this.promptName]: "exitNow" });
   }
 
   buildResponse() {

@@ -1692,14 +1692,17 @@ function answerBackpromote() {
   }
   // A fixture universe can serve its own plan, so the Backpromote screenshots
   // of that universe show its own orgs and Pull Requests. Without one, the base
-  // plan is used, unchanged.
+  // plan is used, unchanged. SF_MOCK_BACKPROMOTE_PLAN_FILE serves another plan of the base
+  // project: the recordings use it, for a sandbox that is in the dev orgs of the pipeline.
+  const recordedPlan = process.env.SF_MOCK_BACKPROMOTE_PLAN_FILE || "";
   const universePlan = process.env.SF_MOCK_UNIVERSE_DIR
     ? path.join(process.env.SF_MOCK_UNIVERSE_DIR, "backpromote-plan.json")
     : "";
   const planFile =
-    universePlan && fs.existsSync(universePlan)
+    recordedPlan ||
+    (universePlan && fs.existsSync(universePlan)
       ? universePlan
-      : path.join(__dirname, "..", "backpromote", "backpromote-plan.json");
+      : path.join(__dirname, "..", "backpromote", "backpromote-plan.json"));
   const plan = JSON.parse(fs.readFileSync(planFile, "utf8"));
   const flagValue = (name) => {
     const index = args.indexOf(name);
@@ -2004,9 +2007,11 @@ function answerBackpromote() {
     // A fixture universe serves its own plan, so what the run reports has to
     // come from that plan. Without a universe the base fixture answers exactly
     // as before, which is what keeps the product screenshots unchanged.
-    const ownPlan = MOCK_UNIVERSE !== "";
+    const ownPlan = MOCK_UNIVERSE !== "" || recordedPlan !== "";
     const commentedPullRequests = ownPlan
-      ? plan.pullRequests.map((pullRequest) => pullRequest.number)
+      ? plan.pullRequests
+          .filter((pullRequest) => !recordedPlan || pullRequest.inWindow)
+          .map((pullRequest) => pullRequest.number)
       : [415, 417, 418];
     const runnableActionIds = ownPlan
       ? plan.actions
@@ -2019,9 +2024,21 @@ function answerBackpromote() {
           .filter((action) => action.manual)
           .map((action) => action.id)
       : ["enable-sla-approval"];
+    // "Keep org version": the item stays as it is in the sandbox
+    const keptFiles = flagValues("--on-diff")
+      .filter((value) => value.endsWith("=org"))
+      .map((value) => value.substring(0, value.length - "=org".length));
+    const kept = new Set(
+      plan.comparison
+        .filter((comparison) => keptFiles.includes(comparison.file))
+        .map((comparison) => comparison.item),
+    );
     plan.result = {
       deployed: plan.items.filter(
-        (item) => !held.has(item.key) && !excluded.includes(item.key),
+        (item) =>
+          !held.has(item.key) &&
+          !kept.has(item.key) &&
+          !excluded.includes(item.key),
       ).length,
       deleted: args.includes("--skip-destructive") ? 0 : plan.deletions.length,
       excluded: excluded.map((key) => ({ key, reason: "excluded" })),
@@ -2156,6 +2173,15 @@ async function runHardisCommand(commandId) {
         // Ignore unparseable messages
       }
     });
+    // The extension answers initClient once its panel can show a question, and the real CLI asks
+    // nothing before that
+    const panelReady = new Promise((r) => {
+      ws.on("message", (raw) => {
+        if (raw.toString().includes('"event":"userInput"')) {
+          r();
+        }
+      });
+    });
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const askPrompt = (prompt) => {
       const responsePromise = new Promise((r) => promptWaiters.push(r));
@@ -2200,6 +2226,12 @@ async function runHardisCommand(commandId) {
         // multiselect and report files
         clearTimeout(safetyTimeout);
         await runShowcaseScenario(send, askPrompt, sleep);
+        finish();
+        return;
+      }
+      if (commandId.includes("mock-yes-no")) {
+        await panelReady;
+        await runYesNoScenario(send, askPrompt);
         finish();
         return;
       }
@@ -2456,6 +2488,42 @@ async function runShowcaseScenario(send, askPrompt, sleep) {
   });
   log("success", "Data dictionary generated for 34 objects.");
   await sleep(200);
+}
+
+/**
+ * Yes/no questions as the real sfdx-hardis sends them: a list of two choices, whose initial is
+ * the index of the answer it proposes. Each answer is logged for the test that gave it.
+ */
+async function runYesNoScenario(send, askPrompt) {
+  const questions = [
+    { name: "proposesNo", initial: 1 },
+    { name: "proposesYes", initial: 0 },
+    { name: "cancelled", initial: 0 },
+  ];
+  for (const { name, initial } of questions) {
+    const message = `Make DEV1 the default org of integration, for the whole team? (${name})`;
+    send({
+      event: "commandLogLine",
+      logType: "action",
+      message,
+      isQuestion: true,
+    });
+    const response = await askPrompt({
+      name,
+      type: "select",
+      message,
+      choices: [
+        { title: "✅ Yes", value: true },
+        { title: "❌ No", value: false },
+      ],
+      initial,
+    });
+    logInvocation({
+      event: "promptAnswered",
+      promptName: name,
+      answer: response?.[0]?.[name],
+    });
+  }
 }
 
 /**

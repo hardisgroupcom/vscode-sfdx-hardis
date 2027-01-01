@@ -838,6 +838,7 @@ export class GitProviderBitbucket extends GitProvider {
       description: pr.description || "",
       state: (pr.state || "").toLowerCase() as PullRequest["state"],
       authorLabel: pr.author?.display_name || pr.author?.username || "unknown",
+      authorPictureUrl: pr.author?.links?.avatar?.href || undefined,
       webUrl: pr.links?.html?.href || pr.links?.self?.href || "",
       sourceBranch: pr.source?.branch?.name || "",
       targetBranch: pr.destination?.branch?.name || "",

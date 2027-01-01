@@ -12,6 +12,7 @@
       "username": "nvuillam"
     },
     "authorLabel": "Nicolas Vuillamy",
+    "authorPictureUrl": "https://avatars.githubusercontent.com/u/17500430?v=4",
     "state": "open",
     "createdAt": "2026-08-19T13:05:00.000Z",
     "updatedAt": "2026-08-20T09:02:00.000Z",
@@ -49,7 +50,8 @@
     "status": "In Review",
     "statusLabel": "In Review",
     "author": "Nicolas Vuillamy",
-    "authorLabel": "Nicolas Vuillamy"
+    "authorLabel": "Nicolas Vuillamy",
+    "authorPictureUrl": "https://avatars.githubusercontent.com/u/17500430?v=4"
   },
   "deploymentJobs": {
     "running": {
@@ -146,6 +148,111 @@
     }
   ],
   "markedDoneNote": "Done by hand by Nicolas Vuillamy",
+  "backpromote": {
+    "pullRequest": {
+      "number": 130,
+      "title": "CRM-1070 Agentforce case triage agent",
+      "author": "Nicolas Vuillamy",
+      "mergeDate": "2026-08-20T09:20:00.000Z",
+      "sourceBranch": "feature/CRM-1070-agentforce-case-triage",
+      "commit": "c130000000000000000000000000000000000000",
+      "webUrl": "https://github.com/mycompany/salesforce-crm/pull/130",
+      "itemCount": 3,
+      "actionCount": 0,
+      "backpromote": null,
+      "beforeRefresh": false,
+      "beforeLastBackpromote": false,
+      "selected": false,
+      "inWindow": true,
+      "scanned": true
+    },
+    "items": [
+      {
+        "key": "Bot:Case_Triage_Agent",
+        "type": "Bot",
+        "name": "Case_Triage_Agent",
+        "files": [
+          "force-app/main/default/bots/Case_Triage_Agent/Case_Triage_Agent.bot-meta.xml"
+        ],
+        "pullRequests": [130],
+        "excludedLastTime": false,
+        "noOverwrite": false
+      },
+      {
+        "key": "ApexClass:CaseTriageService",
+        "type": "ApexClass",
+        "name": "CaseTriageService",
+        "files": ["force-app/main/default/classes/CaseTriageService.cls"],
+        "pullRequests": [130],
+        "excludedLastTime": false,
+        "noOverwrite": false
+      },
+      {
+        "key": "PermissionSet:Case_Triage_Agent",
+        "type": "PermissionSet",
+        "name": "Case_Triage_Agent",
+        "files": [
+          "force-app/main/default/permissionsets/Case_Triage_Agent.permissionset-meta.xml"
+        ],
+        "pullRequests": [130],
+        "excludedLastTime": false,
+        "noOverwrite": false
+      }
+    ],
+    "comparison": [
+      {
+        "file": "force-app/main/default/bots/Case_Triage_Agent/Case_Triage_Agent.bot-meta.xml",
+        "item": "Bot:Case_Triage_Agent",
+        "status": "missingInOrg",
+        "versions": {
+          "base": null,
+          "sandbox": null,
+          "parentHead": null
+        },
+        "diffLines": 0,
+        "pullRequests": [130],
+        "threeWay": false,
+        "decision": null,
+        "prepared": false,
+        "markersRemaining": 0,
+        "conflictPending": false
+      },
+      {
+        "file": "force-app/main/default/classes/CaseTriageService.cls",
+        "item": "ApexClass:CaseTriageService",
+        "status": "missingInOrg",
+        "versions": {
+          "base": null,
+          "sandbox": null,
+          "parentHead": null
+        },
+        "diffLines": 0,
+        "pullRequests": [130],
+        "threeWay": false,
+        "decision": null,
+        "prepared": false,
+        "markersRemaining": 0,
+        "conflictPending": false
+      },
+      {
+        "file": "force-app/main/default/permissionsets/Case_Triage_Agent.permissionset-meta.xml",
+        "item": "PermissionSet:Case_Triage_Agent",
+        "status": "missingInOrg",
+        "versions": {
+          "base": null,
+          "sandbox": null,
+          "parentHead": null
+        },
+        "diffLines": 0,
+        "pullRequests": [130],
+        "threeWay": false,
+        "decision": null,
+        "prepared": false,
+        "markersRemaining": 0,
+        "conflictPending": false
+      }
+    ]
+  },
   "cards": {
     "intro": {
       "heading": "Salesforce DevOps, free and open source",

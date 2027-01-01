@@ -647,8 +647,7 @@ export default class CommandExecution extends SharedMixin(LightningElement) {
         this.embeddedPromptData.prompts[0]) ||
       null;
     const response = {};
-    response[(prompt && prompt.name) || "value"] =
-      prompt && prompt.type === "multiselect" ? [] : "exitNow";
+    response[(prompt && prompt.name) || "value"] = "exitNow";
     window.sendMessageToVSCode({
       type: "submit",
       data: response,

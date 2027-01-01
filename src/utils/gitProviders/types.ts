@@ -123,6 +123,7 @@ export type PullRequest = {
   };
 
   authorLabel: string; // computed label for author (username or name)
+  authorPictureUrl?: string; // address of the picture of the author, when the provider gives one
 
   // Status & timestamps
   // `PullRequestStatus` lists known provider-specific state values.

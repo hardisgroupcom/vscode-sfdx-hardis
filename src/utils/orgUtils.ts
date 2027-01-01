@@ -6,6 +6,7 @@ import {
 } from "../utils";
 import { t } from "../i18n/i18n";
 import { CacheManager } from "./cache-manager";
+import { failedCommandMessage } from "./cliAnswerUtils";
 import { getInternalCommandFailureReason } from "./internalCommandUtils";
 
 export type SalesforceOrg = {
@@ -58,6 +59,7 @@ export async function listAllOrgs(
   all = false,
   useCache = false,
   skipConnectionStatus = false,
+  failOnError = false,
 ): Promise<SalesforceOrg[]> {
   // List all orgs. Skipping the connection probes of each org (scratch orgs are
   // still checked with their Dev Hub, like the CLI) lets a panel show the orgs
@@ -68,6 +70,16 @@ export async function listAllOrgs(
       ? { cacheSection: "orgs", cacheExpiration: 1000 * 60 * 60 * 24 * 7 }
       : {}, // 1 week (milliseconds
   );
+  // By default a failed list is an empty one. noOrgsFound: no org was ever connected, not a failure
+  if (
+    failOnError &&
+    orgListRes?.status !== 0 &&
+    orgListRes?.name !== "noOrgsFound"
+  ) {
+    throw new Error(
+      failedCommandMessage(orgListRes, 2000) || "sf org list failed",
+    );
+  }
 
   // orgListRes.result may contain several arrays grouped by type (other, sandboxes, nonScratchOrgs, devHubs, scratchOrgs, ...)
   // We want to return a single flattened list of orgs. Deduplicate by orgId when present, otherwise by username.

@@ -4,7 +4,7 @@
 // eslint-env es6
 import { LightningElement, api, track } from "lwc";
 import { SharedMixin } from "s/sharedMixin";
-import { getAvatarClass, getInitials } from "s/avatarUtils";
+import { getInitials, getUserAvatarClass } from "s/avatarUtils";
 import {
   drawDevOrgList,
   drawFeatureList,
@@ -91,6 +91,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   releaseVersionsStatus = "notLoaded";
   // Details window of a development org
   @track showDevOrgModal = false;
+  // The window registers an org: what its form needs (see registration in s/devOrgDetails)
+  @track devOrgRegistration = null;
   @track selectedDevOrg = null;
   // Username of the selected org among the orgs authenticated on this computer (Backpromote)
   @track devOrgConnectionUsername = null;
@@ -985,7 +987,12 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       // Initials avatar for the author column (avatarText cell type). The
       // color variant is stable per author (hash of the name).
       copy.authorInitials = getInitials(copy.authorLabel) || "?";
-      copy.authorAvatarClass = getAvatarClass(copy.authorLabel);
+      copy.authorAvatarClass = getUserAvatarClass(
+        copy.authorLabel,
+        copy.authorPictureUrl,
+        "git",
+        copy.author?.name,
+      );
 
       // Compact merge date: "Aug 15, 18:30" (adds the year when not current)
       // so the column stays on a single line.
@@ -1846,6 +1853,9 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       case "devOrgChanged":
         this.handleDevOrgChanged(data);
         break;
+      case "orgsToRegister":
+        this.handleOrgsToRegister(data);
+        break;
       case "devOrgConnection":
         this.handleDevOrgConnection(data);
         break;
@@ -2447,8 +2457,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     }, 0);
   }
 
-  // "+" of a list: register an org on its branch; the org, the owner and the users are asked in the
-  // command runner
+  // "+" of a list: register an org on its branch
   handleAddDevOrg(nodeName) {
     const group = (this.pipelineData?.devOrgGroups || []).find(
       (candidate) => candidate.nodeName === nodeName,
@@ -2456,20 +2465,26 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     if (!group || !SAFE_BRANCH_NAME.test(group.targetBranch || "")) {
       return;
     }
-    window.sendMessageToVSCode({
-      type: "runCommand",
-      data: {
-        command: `sf hardis:project:dev-org:register --target-branch ${group.targetBranch}`,
-      },
-    });
+    this._openDevOrgRegistration(group.targetBranch);
   }
 
-  // Interactive: the owner, the users and the target branch are asked in the command runner
   handleRegisterDevOrg() {
-    window.sendMessageToVSCode({
-      type: "runCommand",
-      data: { command: "sf hardis:project:dev-org:register" },
-    });
+    this._openDevOrgRegistration("");
+  }
+
+  // The orgs of this computer that can be registered, or why they could not be read
+  handleOrgsToRegister(data) {
+    if (
+      !this.devOrgRegistration ||
+      data?.requestId !== this._devOrgChangeRequestId
+    ) {
+      return;
+    }
+    this.devOrgRegistration = {
+      ...this.devOrgRegistration,
+      orgs: data.orgs || null,
+      error: data.error || null,
+    };
   }
 
   handleOpenDevOrgsDashboard() {
@@ -2510,6 +2525,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
   handleCloseDevOrgModal() {
     this.showDevOrgModal = false;
     this.selectedDevOrg = null;
+    this.devOrgRegistration = null;
     this._devOrgConnectionRequestId += 1;
     // A save or removal still running goes on, its answer is not for the next window
     this._devOrgChangeRequestId += 1;
@@ -2583,7 +2599,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     });
   }
 
-  // The Edit form: sfdx-hardis writes it in the command runner, the pipeline reloads after
+  // The Edit form, and the one that registers an org: sfdx-hardis writes it in the background, the
+  // pipeline reloads after
   handleDevOrgSave(event) {
     const detail = event?.detail || {};
     window.sendMessageToVSCode({
@@ -2591,6 +2608,8 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       data: {
         requestId: this._startDevOrgChange(),
         orgId: detail.orgId,
+        // In place of orgId when the org is registered for the first time
+        username: detail.username,
         targetBranch: detail.targetBranch,
         owner: detail.owner,
         users: detail.users,
@@ -2629,6 +2648,31 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     window.sendMessageToVSCode({
       type: "removeDevOrg",
       data: { requestId: this._startDevOrgChange(), orgId },
+    });
+  }
+
+  _openDevOrgRegistration(targetBranch) {
+    const devOrgs = this.pipelineData?.devOrgs || [];
+    this.selectedDevOrg = null;
+    this.devOrgRegistration = {
+      targetBranch,
+      orgs: null,
+      error: null,
+      defaultOrgNames: Object.fromEntries(
+        devOrgs
+          .filter((devOrg) => devOrg.isDefault)
+          .map((devOrg) => [devOrg.targetBranch, devOrg.name]),
+      ),
+      // Older sfdx-hardis versions know neither tags nor default orgs
+      supportsTags:
+        devOrgs.length === 0 ||
+        devOrgs.some((devOrg) => Array.isArray(devOrg.tags)),
+    };
+    this._devOrgChangeRequestId += 1;
+    this.showDevOrgModal = true;
+    window.sendMessageToVSCode({
+      type: "listOrgsToRegister",
+      data: { requestId: this._devOrgChangeRequestId },
     });
   }
 
@@ -6605,7 +6649,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
         ...this._actionDisplayFields(
           typeCode,
           when,
-          this.modalActions[actionIndex].authorLabel,
+          this.modalActions[actionIndex],
         ),
         _fullAction: {
           ...action,
@@ -6636,11 +6680,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
         when: whenLabel,
         whenCode: when,
         typeCode: typeCode,
-        ...this._actionDisplayFields(
-          typeCode,
-          when,
-          this._modalPrAuthorLabel(),
-        ),
+        ...this._actionDisplayFields(typeCode, when, this._modalSinglePr()),
         prLabel: `#${prNumber} - ${action.pullRequest?.title || ""}`,
         prWebUrl: action.pullRequest?.webUrl || "",
         prNumber: prNumber,
@@ -6684,28 +6724,34 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     return {
       statusPillClass: getTicketStatusPillClass(ticket.statusLabel),
       authorInitials: getInitials(authorLabel),
-      authorAvatarClass: authorLabel ? getAvatarClass(authorLabel) : "",
+      authorAvatarClass: authorLabel
+        ? getUserAvatarClass(authorLabel, ticket.authorPictureUrl, "ticket")
+        : "",
     };
   }
 
   // Colored type/when pills + initials avatar of the pull request author,
   // shared by the aggregated actions and the ones edited in the modal
-  _actionDisplayFields(typeCode, whenCode, authorLabel) {
-    const author = authorLabel || "";
+  _actionDisplayFields(typeCode, whenCode, pr) {
+    const author = pr?.authorLabel || "";
+    const authorPictureUrl = pr?.authorPictureUrl || "";
     return {
       typePillClass: getActionTypePillClass(typeCode),
       whenPillClass: getActionWhenPillClass(whenCode),
       authorLabel: author,
+      authorPictureUrl,
       authorInitials: getInitials(author),
-      authorAvatarClass: author ? getAvatarClass(author) : "",
+      authorAvatarClass: author
+        ? getUserAvatarClass(author, authorPictureUrl, "git", pr.author?.name)
+        : "",
     };
   }
 
-  // Author of the pull request the modal is currently showing (single PR mode)
-  _modalPrAuthorLabel() {
+  // Pull request the modal is currently showing (single PR mode)
+  _modalSinglePr() {
     return this.modalPullRequests.length === 1
-      ? this.modalPullRequests[0].authorLabel || ""
-      : "";
+      ? this.modalPullRequests[0]
+      : null;
   }
 
   _aggregateTicketsFromPRs(prs) {
@@ -7526,7 +7572,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
               typeCode: typeCode,
               when: whenLabel,
               whenCode: when,
-              ...this._actionDisplayFields(typeCode, when, pr.authorLabel),
+              ...this._actionDisplayFields(typeCode, when, pr),
               prLabel: `#${pr.number} - ${pr.title || ""}`,
               prWebUrl: pr.webUrl || "",
               prNumber: pr.number || 0,
