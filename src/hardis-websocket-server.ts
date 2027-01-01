@@ -21,7 +21,6 @@ import {
   peekSinglePendingCommandPanel,
   takePendingCommandPanel,
 } from "./utils/pendingCommandPanels";
-import { markProposedChoice } from "./utils/promptChoiceUtils";
 
 const DEFAULT_PORT = parseInt(process.env.SFDX_HARDIS_WEBSOCKET_PORT || "2702");
 // Set next to SFDX_HARDIS_WEBSOCKET_PORT in the integrated terminals of a
@@ -696,7 +695,6 @@ export class LocalWebSocketServer {
     // Request user input
     else if (data.event === "prompts") {
       const prompt = data.prompts[0];
-      markProposedChoice(prompt);
       // If user input is set to LWC UI, use the LWC UI panel
       if (this.config.get("userInput") === "ui-lwc") {
         const panelManager = LwcPanelManager.getInstance(this.context);
@@ -869,11 +867,6 @@ export class LocalWebSocketServer {
             };
             return quickPickItem;
           });
-          if (prompt.type === "select") {
-            quickpick.activeItems = quickpick.items.filter(
-              (item) => item.picked === true,
-            );
-          }
           // Show quickpick item
           quickpick.show();
           // Handle user selection

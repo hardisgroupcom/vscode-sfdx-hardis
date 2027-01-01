@@ -146,11 +146,13 @@ export default class PromptInput extends SharedMixin(LightningElement) {
             );
         }
         if (!selectedChoice && this.currentPrompt.initial) {
+          // A value, or the index of a choice: 1 for a yes/no question that proposes No
           selectedChoice =
             this.currentPrompt.choices &&
-            this.currentPrompt.choices.find((choice) =>
+            (this.currentPrompt.choices.find((choice) =>
               this.isEqual(choice.value, this.currentPrompt.initial),
-            );
+            ) ||
+              this.currentPrompt.choices[this.currentPrompt.initial]);
         }
         if (selectedChoice) {
           // Use reverse mapping to get identifier
