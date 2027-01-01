@@ -61,6 +61,7 @@ const MAX_PEOPLE_PER_REQUEST = 500;
 const DOWNLOADS_AT_ONCE = 8;
 // Twice the size of an avatar, for the high density screens
 const PICTURE_SIZE = "64";
+const SIGNATURE_PARAMS = ["jwt", "token"];
 const PICTURE_TYPE =
   /^image\/(png|jpeg|jpg|gif|webp|avif|svg\+xml|x-icon|bmp)$/;
 const PICTURE_DATA_URI = /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$/i;
@@ -298,12 +299,20 @@ function isExpired(stored: StoredPicture): boolean {
 
 /**
  * Name of a picture in the cache: its address, without the signature GitHub adds to the ones of
- * managed users (private-avatars.githubusercontent.com). It changes each time they are listed.
+ * managed users (private-avatars.githubusercontent.com) and of GitHub Enterprise Cloud (ghe.com).
+ * It changes each time they are listed.
  */
 function cacheKey(url: string): string {
   const parsed = new URL(url);
-  parsed.searchParams.delete("jwt");
+  for (const signature of SIGNATURE_PARAMS) {
+    parsed.searchParams.delete(signature);
+  }
   return parsed.toString();
+}
+
+function isSigned(url: string): boolean {
+  const { searchParams } = new URL(url);
+  return SIGNATURE_PARAMS.some((signature) => searchParams.has(signature));
 }
 
 function filePath(url: string): string {
@@ -390,7 +399,8 @@ async function downloadNow(
     return picture;
   } catch (error) {
     const status = httpStatusOf(error);
-    if (status === 404 || status === 410) {
+    // A signed address answers the same once it expired: that says nothing about the picture
+    if ((status === 404 || status === 410) && !isSigned(url)) {
       await store(url, null);
       return null;
     }
