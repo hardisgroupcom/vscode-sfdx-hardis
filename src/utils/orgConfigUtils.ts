@@ -12,7 +12,7 @@ import {
 } from "./gitProviders/types";
 import { isMajorBranchCheckEnabled } from "./pipeline/majorBranchCheckUtils";
 import { GitProvider } from "./gitProviders/gitProvider";
-import { getConfig } from "./pipeline/sfdxHardisConfig";
+import { getConfig, getCurrentGitBranch } from "./pipeline/sfdxHardisConfig";
 import {
   annotateAlreadyPromoted,
   applyManualCherryPicks,
@@ -64,10 +64,6 @@ export async function listMajorOrgs(
   const branchConfigPattern = "config/branches/.sfdx-hardis.*.yml";
   const configFiles = await glob(branchConfigPattern, { cwd: workspaceRoot });
   const majorOrgs: MajorOrg[] = [];
-  const gitProvider = options.browseGitProvider
-    ? await GitProvider.getInstance()
-    : null;
-
   const projectConfig = await getConfig("project");
   const orgAuthenticationMode: string =
     projectConfig?.orgAuthenticationMode || "encryptedCert";
@@ -81,10 +77,7 @@ export async function listMajorOrgs(
         configFile,
         configFiles,
         workspaceRoot,
-        gitProvider,
-        options,
         orgAuthenticationMode,
-        readMajorBranchCheck,
       ),
     ),
   );
@@ -103,8 +96,15 @@ export async function listMajorOrgs(
   if (options.browseGitProvider) {
     const gitProvider = await GitProvider.getInstance();
     if (gitProvider?.isActive) {
+      // Read once for every window: each one would ask git again
+      const currentBranchRead = getCurrentGitBranch().catch(() => null);
+      const jobsRead = Promise.allSettled(
+        majorOrgsSorted.map((org) =>
+          completeMajorOrgWithJobs(org, gitProvider, readMajorBranchCheck),
+        ),
+      );
       // Complete with list of Pull Requests merged in each branch, using listPullRequestsInBranchSinceLastMerge
-      // Parallelize calls for better performance
+      // Parallelize calls for better performance, at the same time as the jobs
       await Promise.allSettled(
         majorOrgsSorted.map(async (org) => {
           // Get child branches names, then recursively child branches names of child branches
@@ -135,9 +135,12 @@ export async function listMajorOrgs(
           await gitProvider.completePullRequestsWithTickets(prs, {
             fetchDetails: false,
           });
-          await gitProvider.completePullRequestsWithPrePostCommands(prs);
+          await gitProvider.completePullRequestsWithPrePostCommands(prs, {
+            currentBranch: await currentBranchRead,
+          });
         }),
       );
+      await jobsRead;
       try {
         await completeMajorOrgsWithPromotionBranches(
           majorOrgsSorted,
@@ -254,10 +257,7 @@ async function processOrgSfdxHardisConfigFile(
   configFile: string,
   configFiles: string[],
   workspaceRoot: string,
-  gitProvider: GitProvider | null,
-  options: { browseGitProvider: boolean },
   orgAuthenticationMode: string = "encryptedCert",
-  readMajorBranchCheck: boolean = false,
 ): Promise<MajorOrg | null> {
   // `configFile` is workspace-relative (glob ran with cwd: workspaceRoot), so it
   // must be resolved against workspaceRoot rather than process.cwd() — the two
@@ -314,33 +314,6 @@ async function processOrgSfdxHardisConfigFile(
     }
   }
 
-  let jobs: Job[] = [];
-  let jobsStatus: JobStatus = "unknown";
-  let majorBranchCheck: MajorBranchCheck | null | undefined = undefined;
-  if (options.browseGitProvider && gitProvider?.isActive) {
-    // The git provider knows the branch by its git name: a config file name writes each / as __
-    // (.sfdx-hardis.release__uat.yml is the branch release/uat)
-    const gitBranchName = branchName.replace(/__/g, "/");
-    const [jobsRes, check] = await Promise.all([
-      gitProvider.getJobsForBranchLatestCommit(gitBranchName),
-      readMajorBranchCheck
-        ? gitProvider
-            .getMajorBranchDeploymentCheck(gitBranchName)
-            .catch((e) => {
-              Logger.log(
-                `Error reading the deployment check of branch ${branchName}: ${String(e)}`,
-              );
-              return null;
-            })
-        : Promise.resolve(undefined),
-    ]);
-    if (jobsRes) {
-      jobsStatus = jobsRes.jobsStatus;
-      jobs = jobsRes.jobs || [];
-    }
-    majorBranchCheck = check;
-  }
-
   return {
     branchName,
     orgType,
@@ -349,12 +322,40 @@ async function processOrgSfdxHardisConfigFile(
     level,
     instanceUrl: props.instanceUrl,
     warnings: warnings,
-    jobs: jobs,
-    jobsStatus: jobsStatus,
+    jobs: [],
+    jobsStatus: "unknown",
     enablePromotionBranches: props.enablePromotionBranches,
     ...(props.releaseVersioning === true ? { releaseVersioning: true } : {}),
-    ...(majorBranchCheck !== undefined ? { majorBranchCheck } : {}),
   };
+}
+
+// The deployment job of the branch and, when the project enables it, its last deployment check
+async function completeMajorOrgWithJobs(
+  org: MajorOrg,
+  gitProvider: GitProvider,
+  readMajorBranchCheck: boolean,
+): Promise<void> {
+  // The git provider knows the branch by its git name: a config file name writes each / as __
+  // (.sfdx-hardis.release__uat.yml is the branch release/uat)
+  const gitBranchName = org.branchName.replace(/__/g, "/");
+  const [jobsRes, check] = await Promise.all([
+    gitProvider.getJobsForBranchLatestCommit(gitBranchName),
+    readMajorBranchCheck
+      ? gitProvider.getMajorBranchDeploymentCheck(gitBranchName).catch((e) => {
+          Logger.log(
+            `Error reading the deployment check of branch ${org.branchName}: ${String(e)}`,
+          );
+          return null;
+        })
+      : Promise.resolve(undefined),
+  ]);
+  if (jobsRes) {
+    org.jobsStatus = jobsRes.jobsStatus;
+    org.jobs = jobsRes.jobs || [];
+  }
+  if (check !== undefined) {
+    org.majorBranchCheck = check;
+  }
 }
 
 /**

@@ -1030,7 +1030,7 @@ export class GitProvider {
 
   async completePullRequestsWithPrePostCommands(
     pullRequests: PullRequest[],
-    options: { fetch?: boolean } = {},
+    options: { fetch?: boolean; currentBranch?: string | null } = {},
   ): Promise<PullRequest[]> {
     return completePullRequestsWithActions(pullRequests, options);
   }
