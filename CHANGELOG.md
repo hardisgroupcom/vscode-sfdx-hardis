@@ -7,6 +7,7 @@
 - DevOps Pipeline: the window of a development org starts with the Pull Requests to bring since its last backpromote, date after date, then shows its owner, its users and its activity
 - DevOps Pipeline: registering a development org opens a form, where you also choose its tags and whether it is the default org of its target branch
 - The **pictures of the users** of GitHub, GitLab, Azure DevOps, Bitbucket and Jira replace their initials in the DevOps Pipeline, the Pull Request window, the DORA metrics and the scratch org pool. The initials stay when there is no picture
+- Pictures of the users on GitHub Enterprise Cloud are kept like the others, instead of being downloaded again at each refresh
 - Copying a cell with a user name, like the username in the Orgs Manager, no longer copies the initials
 - Cancel on a question with several possible answers stops the command, like on the other questions, instead of answering that nothing is selected
 - Yes/no questions: the focus starts on the answer the command proposes, so Enter no longer answers Yes when the command proposes No, and Enter on another button or on Cancel uses that button
