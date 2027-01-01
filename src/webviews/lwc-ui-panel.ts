@@ -526,6 +526,9 @@ export class LwcUiPanel {
         case "openExternal":
           await this.handleOpenExternal(data.url || data);
           break;
+        case "requestUserPictures":
+          await this.handleRequestUserPictures(data);
+          break;
         case "openPullRequest":
           await this.handleOpenPullRequest(data?.url);
           break;
@@ -979,6 +982,39 @@ export class LwcUiPanel {
       );
       vscode.window.showErrorMessage(t("failedToOpenFolder", { error }));
     }
+  }
+
+  /**
+   * Pictures of the users the page draws with their initials (s/avatarUtils): each one is sent as
+   * soon as it is there, and never when it can not be read.
+   */
+  private async handleRequestUserPictures(data: any): Promise<void> {
+    // Heavy modules: loaded on demand, not with every panel
+    const [{ resolveUserPictures }, gitModule, ticketModule] =
+      await Promise.all([
+        import("../utils/userPictures"),
+        import("../utils/gitProviders/gitProvider"),
+        import("../utils/ticketProviders/ticketProvider"),
+      ]);
+    const gitProvider = await gitModule.GitProvider.getInstance().catch(
+      () => null,
+    );
+    await resolveUserPictures(
+      data?.people,
+      {
+        host: gitProvider?.repoInfo?.host || "",
+        providers: {
+          git: gitProvider,
+          // Already connected when the page shows tickets: never connected for a picture
+          ticket: ticketModule.TicketProvider.instance,
+        },
+      },
+      (pictures) => {
+        if (!this._isDisposed) {
+          this.sendMessage({ type: "userPictures", data: { pictures } });
+        }
+      },
+    );
   }
 
   /**

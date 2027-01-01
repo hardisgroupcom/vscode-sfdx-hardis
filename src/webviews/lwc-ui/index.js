@@ -2,6 +2,7 @@
 // LWC: ignore parsing errors for import/export, handled by LWC compiler
 import "@lwc/synthetic-shadow";
 import { createElement } from "lwc";
+import { importWithRetry } from "./importWithRetry.js";
 
 console.log("LWC UI initializing...");
 
@@ -12,6 +13,9 @@ const pendingMessages = [];
 // the stale embedded data-init-data placeholder when content loads faster than
 // the webview mounts (otherwise a fast-loading panel stays stuck on its spinner).
 let componentInitialized = false;
+
+// True while the script of the component is on its way
+let componentLoading = false;
 
 function routeMessageToComponent(message) {
   const component = window.lwcComponentInstance;
@@ -59,6 +63,31 @@ function routeMessageToComponent(message) {
   }
 }
 
+// Pictures of the users, by class of their avatar (s/avatarUtils). A picture is only shown once the
+// browser could read it: until then, and when it can not, the avatar keeps its initials.
+function showUserPictures(pictures) {
+  for (const [key, picture] of Object.entries(pictures || {})) {
+    if (
+      !/^hardis-user-[a-z0-9-]+$/.test(key) ||
+      !/^data:image\//.test(picture)
+    ) {
+      continue;
+    }
+    const image = new Image();
+    image.onload = () => {
+      let style = document.getElementById(key);
+      if (!style) {
+        style = document.createElement("style");
+        style.id = key;
+        document.head.appendChild(style);
+      }
+      const avatar = `.slds-scope[data-theme] .hardis-avatar.${key}`;
+      style.textContent = `${avatar} { background: #ffffff url("${encodeURI(picture)}") center / cover no-repeat; } ${avatar}::before { content: none; }`;
+    };
+    image.src = picture;
+  }
+}
+
 function flushPendingMessages() {
   if (!window.lwcComponentInstance || pendingMessages.length === 0) {
     return;
@@ -66,6 +95,16 @@ function flushPendingMessages() {
   const messagesToProcess = pendingMessages.splice(0, pendingMessages.length);
   messagesToProcess.forEach((msg) => routeMessageToComponent(msg));
 }
+
+// VS Code keeps the scripts of a webview in a cache, by address: a script that arrived cut short
+// would come back cut short
+function askScriptsAtNewAddress() {
+  scriptsAddressSuffix = `?retry=${Date.now()}`;
+}
+let scriptsAddressSuffix = "";
+const getScriptFilename = __webpack_get_script_filename__;
+__webpack_get_script_filename__ = (chunkId) =>
+  getScriptFilename(chunkId) + scriptsAddressSuffix;
 
 // Static import map for all LWC modules (ensures Webpack bundles them)
 const lwcModules = {
@@ -120,6 +159,11 @@ window.addEventListener("message", (event) => {
   const message = event.data;
   console.log("Received message from VS Code:", message);
 
+  if (message?.type === "userPictures") {
+    showUserPictures(message.data?.pictures);
+    return;
+  }
+
   if (!window.lwcComponentInstance) {
     pendingMessages.push(message);
     return;
@@ -132,6 +176,13 @@ window.addEventListener("message", (event) => {
 // panel would simply stay empty with the failure visible only in the developer console. Paint a
 // plain-DOM message instead, so the panel always says something went wrong.
 window.addEventListener("error", (event) => {
+  // A script of the panel that arrives cut short is loaded again: nothing is lost yet
+  if (!componentLoading) {
+    showPanelError((event && event.message) || "");
+  }
+});
+
+function showPanelError(detail) {
   const appContainer = document.getElementById("app");
   if (!appContainer || appContainer.childElementCount > 0) {
     return;
@@ -140,13 +191,12 @@ window.addEventListener("error", (event) => {
   const message =
     translations.panelCouldNotBeDisplayed ||
     "This panel could not be displayed.";
-  const detail = (event && event.message) || "";
   const box = document.createElement("div");
   box.className = "hardis-note error";
   box.setAttribute("role", "alert");
   box.textContent = detail ? `${message} ${detail}` : message;
   appContainer.appendChild(box);
-});
+}
 
 // Wait for DOM to be ready
 document.addEventListener("DOMContentLoaded", async () => {
@@ -203,7 +253,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
 
       // Dynamically import the LWC class using the static import map
-      const lwcClass = (await lwcImportFn()).default;
+      componentLoading = true;
+      const lwcClass = (
+        await importWithRetry(lwcImportFn, askScriptsAtNewAddress)
+      ).default;
+      componentLoading = false;
 
       // Create the LWC element
       const element = createElement(lwcId, { is: lwcClass });
@@ -252,5 +306,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   } catch (error) {
     console.error("❌ Error creating LWC component:", error);
+    componentLoading = false;
+    showPanelError(error?.message || "");
   }
 });

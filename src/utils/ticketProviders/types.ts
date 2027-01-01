@@ -11,6 +11,8 @@ export interface Ticket {
   statusLabel?: string;
   author?: string;
   authorLabel?: string;
+  // Address of the picture of the author, when the ticketing tool gives one
+  authorPictureUrl?: string;
   foundOnServer?: boolean;
   // Where the ticket was found in a Pull Request, with the text around it (see ticketSourceUtils)
   foundIn?: TicketFoundIn[];

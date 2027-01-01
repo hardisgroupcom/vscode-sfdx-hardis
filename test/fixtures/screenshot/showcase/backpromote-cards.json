@@ -1,0 +1,20 @@
+{
+  "intro": {
+    "heading": "Backpromote to your dev sandbox",
+    "lines": [
+      "Get what your teammates merged, before it conflicts with your work"
+    ],
+    "ms": 3600
+  },
+  "outro": {
+    "heading": "Backpromote: sf hardis:work:backpromote",
+    "lines": [
+      "From VS Code, from a terminal, or with your coding agent",
+      "Metadata, deletions and deployment actions of the merged Pull Requests",
+      "An action never runs twice in the same sandbox",
+      "The next backpromote starts where this one ended"
+    ],
+    "footer": "sfdx-hardis.cloudity.com/salesforce-devops-backpromote",
+    "ms": 7000
+  }
+}

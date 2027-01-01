@@ -93,7 +93,9 @@ import {
   readDevOrgsOutcome,
   resolveDevOrgConnection,
   sanitizeDevOrgs,
+  selectOrgsToRegister,
   withoutDevOrg,
+  withRegisteredDevOrg,
 } from "../utils/pipeline/devOrgsUtils";
 
 const GIT_PULL_REFUSAL_COOLDOWN_MS = 60 * 60 * 1000;
@@ -1205,6 +1207,16 @@ export function registerShowPipeline(commands: Commands) {
               data?.orgId,
             ),
           );
+        } else if (type === "listOrgsToRegister") {
+          panel.sendMessage({
+            type: "orgsToRegister",
+            data: {
+              requestId: data?.requestId,
+              ...(await readOrgsToRegister(
+                pipelineProperties?.pipelineData?.devOrgs || [],
+              )),
+            },
+          });
         } else if (type === "registerDevOrg") {
           const pipelineData = pipelineProperties?.pipelineData;
           const registered = (pipelineData?.devOrgs || []).find((org: any) =>
@@ -2887,9 +2899,32 @@ function devOrgSave(
     buildCommand: () => buildDevOrgRegisterCommand(request, targetBranches),
     isDone: (answer) => !!answer?.devOrg,
     apply: (devOrgs, answer) =>
-      applySavedDevOrg(devOrgs, answer.devOrg, request.isDefault),
-    failure: (message) => t("devOrgSaveFailed", { message }),
+      request.orgId
+        ? applySavedDevOrg(devOrgs, answer.devOrg, request.isDefault)
+        : withRegisteredDevOrg(devOrgs, answer.devOrg, request.isDefault),
+    failure: (message) =>
+      request.orgId
+        ? t("devOrgSaveFailed", { message })
+        : t("devOrgRegisterFailed", { message }),
   };
+}
+
+/** The orgs the form offers to register. Not the list kept for a week: a login may be recent */
+async function readOrgsToRegister(registered: DevOrgView[]): Promise<any> {
+  try {
+    return {
+      orgs: selectOrgsToRegister(
+        await listAllOrgs(false, false, true, true),
+        registered,
+      ),
+    };
+  } catch (e: any) {
+    return {
+      error: t("devOrgRegisterOrgsFailed", {
+        message: String(e?.message || e),
+      }),
+    };
+  }
 }
 
 /** The Remove button of the details window, confirmed there */
