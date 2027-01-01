@@ -3,6 +3,7 @@ import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { CdpWindow, captureWindowTo, inWebview } from "./cdpWindow";
 import {
   activateExtension,
   readMockLog,
@@ -173,6 +174,88 @@ suite("Command Runner UI tests", function () {
       3,
       "all three showcase prompts must have been asked",
     );
+  });
+
+  test("the focus starts on the proposed answer, and Enter answers the button that has the focus", async function () {
+    const panelManager = api.getLwcPanelManager();
+    const mockLogStart = readMockLog().length;
+    const answerOf = (name: string) =>
+      readMockLog()
+        .slice(mockLogStart)
+        .find(
+          (entry) =>
+            entry.event === "promptAnswered" && entry.promptName === name,
+        );
+    const port = CdpWindow.portFromEnv();
+    assert.ok(port, "the window must have a debugging port");
+    const keyboard = new CdpWindow(port);
+    const enter = { key: "Enter", code: "Enter", keyCode: 13, text: "\r" };
+    const tab = { key: "Tab", code: "Tab", keyCode: 9 };
+
+    // The label of the control that has the focus while this question is shown
+    const focusedLabel = (question: string) =>
+      inWebview(`
+        const shown = deepAll(panelDocument, ".prompt-message-content")
+          .some((element) => element.textContent.includes("(${question})"));
+        if (!shown) { return null; }
+        let active = panelDocument.activeElement;
+        while (active?.shadowRoot?.activeElement) {
+          active = active.shadowRoot.activeElement;
+        }
+        return active?.localName === "button"
+          ? active.textContent.trim() : null;`);
+    const waitForFocus = async (question: string, label: string) => {
+      let focused: string | null = null;
+      const deadline = Date.now() + 20000;
+      while (Date.now() < deadline) {
+        focused = await focusedLabel(question);
+        if (focused?.endsWith(label)) {
+          return;
+        }
+        await sleep(200);
+      }
+      assert.fail(
+        `${question}: the focus is on "${focused}", expected "${label}"`,
+      );
+    };
+    const waitForAnswer = async (question: string) => {
+      await waitFor(
+        () => answerOf(question) !== undefined,
+        10000,
+        `the answer to ${question}`,
+      );
+      return answerOf(question)?.answer;
+    };
+
+    try {
+      await runCommandAndWaitForPanel(
+        panelManager,
+        "sf hardis:org:mock-yes-no",
+        10000,
+      );
+      await waitForFocus("proposesNo", "No");
+      await captureWindowTo(
+        process.env.SFDX_HARDIS_VISUAL_SHOWCASE_DIR || "",
+        "command-runner-proposes-no",
+      );
+      await keyboard.press(enter);
+      assert.strictEqual(await waitForAnswer("proposesNo"), false);
+
+      await waitForFocus("proposesYes", "Yes");
+      await keyboard.press(tab);
+      await waitForFocus("proposesYes", "No");
+      await keyboard.press(enter);
+      assert.strictEqual(await waitForAnswer("proposesYes"), false);
+
+      await waitForFocus("cancelled", "Yes");
+      await keyboard.press(tab);
+      await keyboard.press(tab);
+      await waitForFocus("cancelled", "Cancel");
+      await keyboard.press(enter);
+      assert.strictEqual(await waitForAnswer("cancelled"), "exitNow");
+    } finally {
+      keyboard.close();
+    }
   });
 
   test("pending panel shows Running as soon as the CLI connects, before initClient", async function () {

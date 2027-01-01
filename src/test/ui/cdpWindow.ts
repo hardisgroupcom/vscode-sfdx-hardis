@@ -199,16 +199,18 @@ export class CdpWindow {
   /**
    * Press a key of the keyboard, as the window receives it: VS Code sees it too, and runs its
    * own shortcut for it unless the page stops it. `modifiers` is the CDP bit field: 1 Alt,
-   * 2 Ctrl, 4 Meta (Cmd), 8 Shift.
+   * 2 Ctrl, 4 Meta (Cmd), 8 Shift. `text` is the character the key types: a button reacts to
+   * Enter only when it comes with its "\r".
    */
   async press(key: {
     key: string;
     code: string;
     keyCode: number;
     modifiers?: number;
+    text?: string;
   }): Promise<void> {
     await this.connect();
-    for (const type of ["rawKeyDown", "keyUp"]) {
+    for (const type of [key.text ? "keyDown" : "rawKeyDown", "keyUp"]) {
       await this.send("Input.dispatchKeyEvent", {
         type,
         key: key.key,
@@ -216,6 +218,7 @@ export class CdpWindow {
         windowsVirtualKeyCode: key.keyCode,
         nativeVirtualKeyCode: key.keyCode,
         modifiers: key.modifiers ?? 0,
+        ...(key.text && type === "keyDown" ? { text: key.text } : {}),
       });
     }
   }

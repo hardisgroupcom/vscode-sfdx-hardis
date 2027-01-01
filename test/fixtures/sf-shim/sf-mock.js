@@ -2220,6 +2220,11 @@ async function runHardisCommand(commandId) {
         finish();
         return;
       }
+      if (commandId.includes("mock-yes-no")) {
+        await runYesNoScenario(send, askPrompt);
+        finish();
+        return;
+      }
       // Documentation recordings of the three CI/CD workflow commands
       const docScenario = DOCS_SCENARIOS[commandId];
       if (DOCS_PROFILE && docScenario) {
@@ -2473,6 +2478,42 @@ async function runShowcaseScenario(send, askPrompt, sleep) {
   });
   log("success", "Data dictionary generated for 34 objects.");
   await sleep(200);
+}
+
+/**
+ * Yes/no questions as the real sfdx-hardis sends them: a list of two choices, whose initial is
+ * the index of the answer it proposes. Each answer is logged for the test that gave it.
+ */
+async function runYesNoScenario(send, askPrompt) {
+  const questions = [
+    { name: "proposesNo", initial: 1 },
+    { name: "proposesYes", initial: 0 },
+    { name: "cancelled", initial: 0 },
+  ];
+  for (const { name, initial } of questions) {
+    const message = `Make DEV1 the default org of integration, for the whole team? (${name})`;
+    send({
+      event: "commandLogLine",
+      logType: "action",
+      message,
+      isQuestion: true,
+    });
+    const response = await askPrompt({
+      name,
+      type: "select",
+      message,
+      choices: [
+        { title: "✅ Yes", value: true },
+        { title: "❌ No", value: false },
+      ],
+      initial,
+    });
+    logInvocation({
+      event: "promptAnswered",
+      promptName: name,
+      answer: response?.[0]?.[name],
+    });
+  }
 }
 
 /**

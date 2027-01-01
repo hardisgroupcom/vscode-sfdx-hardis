@@ -9,6 +9,7 @@
 - Copying a cell with a user name, like the username in the Orgs Manager, no longer copies the initials
 - A panel whose script did not load completely loads it again instead of staying empty
 - Cancel on a question with several possible answers stops the command, like on the other questions, instead of answering that nothing is selected
+- Yes/no questions: the focus starts on the answer the command proposes, so Enter no longer answers Yes when the command proposes No, and Enter on another button or on Cancel uses that button
 - Pull Request window: the manual actions of the sfdx-hardis comments are shown in bold, without stars around their name
 
 ## [8.27.0] 2026-12-31
