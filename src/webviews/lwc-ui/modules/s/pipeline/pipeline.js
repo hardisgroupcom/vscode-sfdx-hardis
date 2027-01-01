@@ -650,6 +650,7 @@ export default class Pipeline extends SharedMixin(LightningElement) {
 
     // Full data payload — update all content fields.
     this._isAutoRefresh = false;
+    const wasLastKnown = !!this.lastKnownAt;
     this.lastKnownAt = data.lastKnownAt || null;
 
     if (Object.prototype.hasOwnProperty.call(data, "pipelineData")) {
@@ -739,8 +740,14 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     this.error = undefined;
     this.lastDiagram = "";
 
+    const wasGitAuthenticated = this.gitAuthenticated;
     if (Object.prototype.hasOwnProperty.call(data, "gitAuthenticated")) {
       this.gitAuthenticated = data.gitAuthenticated ?? false;
+    }
+    // A window opened on the last known state could not ask the git provider yet
+    if (this.showPRModal && this.gitAuthenticated && !wasGitAuthenticated) {
+      this._requestRunningJobs();
+      this._requestJobDurations();
     }
     this.connectedLabel = this.gitAuthenticated
       ? this.t("connectedTo", { platform: this.repoPlatformLabel })
@@ -798,12 +805,41 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     if (!this.prLoading && this._releaseVersionsWanted) {
       this._requestReleaseVersions();
     }
+    if (wasLastKnown && !this.lastKnownAt) {
+      this._refreshListWindow();
+    }
     // Apply a pending deep link now that the pull requests are known
     this._maybeApplyPendingDeepLink();
   }
 
+  // A branch window opened on the last known state lists old Pull Requests: it is filled again
+  // with the answer of the git provider, on the same tab
+  _refreshListWindow() {
+    if (!this.showPRModal || this.explorerMode || this.modalMode !== "branch") {
+      return;
+    }
+    const branchName = this.modalBranchName;
+    const tab = this.modalActiveTabValue;
+    if (!this.isFeaturePrModal) {
+      applyModalState(this, null);
+      this.handleShowBranchPRs(branchName);
+      this._showModalTab(tab);
+      return;
+    }
+    const group = [...this.featureBranchGroupsMap.values()].find(
+      (candidate) => candidate.targetBranch === branchName,
+    );
+    if (group) {
+      this.handleShowFeatureBranchGroup(group.nodeName);
+      this._showModalTab(tab);
+    } else {
+      this._populateModalFromPrs([]);
+    }
+  }
+
   // Connection state of the ticketing tool, and the label of its button
   _applyTicketProvider(data) {
+    const wasAuthenticated = this.ticketAuthenticated;
     if (Object.prototype.hasOwnProperty.call(data, "ticketAuthenticated")) {
       this.ticketAuthenticated = data.ticketAuthenticated ?? false;
     }
@@ -822,6 +858,10 @@ export default class Pipeline extends SharedMixin(LightningElement) {
     this.ticketConnectedVariant = this.ticketAuthenticated
       ? "success"
       : "neutral";
+    // A window opened before the connection shows its tickets without their details
+    if (this.showPRModal && this.ticketAuthenticated && !wasAuthenticated) {
+      this._requestTicketDetails(this._ticketSourcePrs);
+    }
   }
 
   /**
@@ -1911,9 +1951,6 @@ export default class Pipeline extends SharedMixin(LightningElement) {
       case "ticketProviderConnected":
         // The ticketing tool answered after the pipeline was drawn
         this._applyTicketProvider(data || {});
-        if (this.showPRModal) {
-          this._requestTicketDetails(this._ticketSourcePrs);
-        }
         break;
       case "releaseVersionsStatus":
         this.releaseVersionsStatus = data?.status || "notLoaded";

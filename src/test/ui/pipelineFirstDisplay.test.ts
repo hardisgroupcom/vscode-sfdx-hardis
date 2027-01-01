@@ -197,8 +197,20 @@ suite("DevOps Pipeline first display UI tests", function () {
           text: toolbar.innerText,
           overlays: deepAll(panelDocument, ".pipeline-loading-overlay").length } : null;`);
     const updating = t("pipelineLastKnownState", { date: "" }).trim();
+    const openWindow = () =>
+      inWebview(`
+        const [node] = deepAll(panelDocument, '.mermaid g.node[id*="flowchart-first-uat"]');
+        if (!node) { return null; } // Another panel, or not drawn yet
+        node.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+        return true;`);
+    const storiesInWindow = () =>
+      inWebview(`
+        const [modal] = deepAll(panelDocument, ".slds-modal");
+        if (!modal) { return null; }
+        return deepAll(modal, "*").some((element) =>
+          element.children.length === 0 && element.textContent.includes("A story waiting in uat"));`);
     try {
-      const { payloads } = await openPipeline();
+      const { panel, payloads, messages } = await openPipeline();
       const fast = await waitFor(
         () => payloads.find((data) => data.pipelineData),
         30000,
@@ -212,6 +224,31 @@ suite("DevOps Pipeline first display UI tests", function () {
       const shown = await waitFor(notice, 30000, "the diagram to be drawn");
       assert.ok(shown.text.includes(updating), shown.text);
       assert.strictEqual(shown.overlays, 0);
+      // A Pull Request opened from that state is read again
+      const known = fast.pipelineData.orgs.find(
+        (org: any) => org.name === "first-uat",
+      ).pullRequestsInBranchSinceLastMerge[0];
+      provider.getPullRequestByNumber = async () => ({
+        ...known,
+        title: "Renamed since",
+      });
+      panel.simulateWebviewMessage({
+        type: "getPrInfoForModal",
+        data: { pullRequest: known, requestId: 77 },
+      });
+      const details = await waitFor(
+        () =>
+          messages.find(
+            (message) =>
+              message.type === "returnGetPrInfoForModal" &&
+              JSON.stringify(message.data).includes(known.sourceBranch),
+          ),
+        15000,
+        "the details of the Pull Request",
+      );
+      assert.ok(JSON.stringify(details.data).includes("Renamed since"));
+      await waitFor(openWindow, 15000, "the node of the branch");
+      await waitFor(storiesInWindow, 15000, "the window with the old story");
 
       open();
       const full = await loaded(payloads);
@@ -225,9 +262,15 @@ suite("DevOps Pipeline first display UI tests", function () {
         15000,
         "the notice to leave",
       );
+      await waitFor(
+        async () => (await storiesInWindow()) === false,
+        15000,
+        "the open window to follow the answer",
+      );
     } finally {
       open();
       delete provider.listPullRequestsInBranchSinceLastMerge;
+      delete provider.getPullRequestByNumber;
     }
   });
 
@@ -318,6 +361,62 @@ suite("DevOps Pipeline first display UI tests", function () {
         ticketProviderName: "ServiceNow",
         ticketProviderKey: "servicenow",
       });
+    } finally {
+      open();
+      TicketProvider.instance = instanceBefore;
+    }
+  });
+
+  test("a ticketing tool that connects during a refresh turns its button on", async function () {
+    const { panel, payloads, messages } = await openPipeline();
+    await loaded(payloads);
+    const { open, opened } = gate();
+    const slow: any = {
+      isAuthenticated: false,
+      getProviderLabel: () => "ServiceNow",
+      getProviderIconKey: () => "servicenow",
+      getTicketsFromString: async () => [],
+    };
+    const instanceBefore = TicketProvider.instance;
+    TicketProvider.instance = slow;
+    let asked = 0;
+    (TicketProvider as any).getInstance = async () => {
+      if (asked++ === 0) {
+        await opened;
+      }
+      return slow;
+    };
+    const before = payloads.length;
+    try {
+      panel.simulateWebviewMessage({
+        type: "refreshPipeline",
+        data: { manual: false },
+      });
+      const reloaded = await waitFor(
+        () =>
+          payloads
+            .slice(before)
+            .find((data) => data.ticketProviderName === "ServiceNow"),
+        30000,
+        "the refresh",
+      );
+      assert.strictEqual(reloaded.ticketAuthenticated, false);
+      slow.isAuthenticated = true;
+      open();
+      await waitFor(
+        () =>
+          messages.some(
+            (message) =>
+              message.type === "ticketProviderConnected" &&
+              message.data.ticketAuthenticated === true,
+          ),
+        10000,
+        "the ticketing tool to be told to the panel",
+      );
+      assert.strictEqual(
+        panel.getInitializationData().ticketAuthenticated,
+        true,
+      );
     } finally {
       open();
       TicketProvider.instance = instanceBefore;

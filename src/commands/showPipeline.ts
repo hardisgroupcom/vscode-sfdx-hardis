@@ -164,7 +164,11 @@ function checkOriginBranchUpdate(
   pullRequestLabel: string,
 ): Promise<void> {
   originBranchCheck ??= getOriginBranchUpdateStatus(branchName)
-    .then((status) => {
+    .then(async (status) => {
+      // Another branch was checked out meanwhile: "git pull" would pull that one
+      if ((await getCurrentGitBranch()) !== branchName) {
+        return;
+      }
       if (status.hasNewRemoteCommit && status.remoteHeadSha) {
         void promptToPullOriginBranchUpdate(
           branchName,
@@ -584,6 +588,7 @@ export function registerShowPipeline(commands: Commands) {
             withProgress: false,
             devOrgsMaxAgeMs: opts?.devOrgsMaxAgeMs,
             onLateGitProvider: onLateGitProvider,
+            onLateTicketProvider: onLateTicketProvider,
             onDevOrgsChanged: onDevOrgsChanged,
           });
           pipelineProperties = withCurrentAnswers(full);
@@ -894,6 +899,7 @@ export function registerShowPipeline(commands: Commands) {
         }
         // Get PR info for modal
         else if (type === "getPrInfoForModal") {
+          const fromLastKnown = !!pipelineProperties?.lastKnownAt;
           const gitProvider = await GitProvider.getInstance();
           if (!gitProvider) {
             Logger.log("No Git provider available for getPrInfoForModal");
@@ -950,6 +956,13 @@ export function registerShowPipeline(commands: Commands) {
                 },
               });
               return;
+            }
+            // Opened on the last known state: it may have been merged or closed since
+            if (fromLastKnown && requestedPr.number && requestedPr.number > 0) {
+              requestedPr =
+                (await gitProvider.getPullRequestByNumber(requestedPr.number, {
+                  withJobs: true,
+                })) ?? requestedPr;
             }
             // Get full PR details with tickets and deployment actions
             // Its branch is fetched when its actions file is not in the checked out one, so the
@@ -1814,7 +1827,8 @@ export function registerShowPipeline(commands: Commands) {
         pipelineData: pipelineData,
         prButtonInfo: prButtonInfo,
         gitAuthenticated: gitAuthenticated,
-        ...ticketProviderInfo(ticketProvider),
+        // It may have connected since this load stopped waiting for it
+        ...ticketProviderInfo(ticketProvider ?? TicketProvider.instance),
         currentBranchPullRequest: currentBranchPullRequest,
         openPullRequests: openPullRequests,
         repoPlatformLabel: repoPlatformLabel,

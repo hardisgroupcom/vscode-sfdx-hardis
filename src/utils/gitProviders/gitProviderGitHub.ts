@@ -55,8 +55,8 @@ export class GitProviderGitHub extends GitProvider {
   private static readonly PR_PAGE_SIZE = 100;
   // Stop rather than walk a huge closed history when no time bound applies
   private static readonly PR_MAX_PAGES = 10;
-  // Several windows of one pipeline load read the merged Pull Requests of the same branch. Short,
-  // so that the next load always asks again
+  // Several windows of one pipeline load read the merged Pull Requests of the same branch. Each
+  // load starts with forgetRecentCalls, so it always asks again
   private static readonly MERGED_PRS_SHARED_MS = 5000;
   // The runs of the major branch deployment check workflow are listed once for every branch of
   // the pipeline, and kept that long

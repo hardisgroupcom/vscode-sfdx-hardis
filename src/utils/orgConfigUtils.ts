@@ -96,6 +96,7 @@ export async function listMajorOrgs(
   if (options.browseGitProvider) {
     const gitProvider = await GitProvider.getInstance();
     if (gitProvider?.isActive) {
+      gitProvider.forgetRecentCalls();
       // Read once for every window: each one would ask git again
       const currentBranchRead = getCurrentGitBranch().catch(() => null);
       const jobsRead = Promise.allSettled(

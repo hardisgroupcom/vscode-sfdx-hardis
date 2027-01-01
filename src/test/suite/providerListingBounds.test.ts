@@ -94,6 +94,10 @@ suite("Pull Request listing bounds and fan-out", () => {
       }
       await read();
       assert.strictEqual(calls, 2);
+      // A load that starts just after another one does not reuse its lists
+      provider.forgetRecentCalls();
+      await read();
+      assert.strictEqual(calls, 3);
     });
 
     test("walks past the first page instead of stopping at 100", async () => {
