@@ -16,6 +16,11 @@ import { GitProviderGitHub } from "../../utils/gitProviders/gitProviderGitHub";
 const MINUTE_MS = 60 * 1000;
 const answer = (stdout: string) => ({ succeeded: true, stdout, stderr: "" });
 const failure = (stderr: string) => ({ succeeded: false, stdout: "", stderr });
+const found = (token: string): ProviderCliTokenResult => ({
+  token,
+  expiresAt: null,
+  reason: null,
+});
 const jwt = (expiresAt: number) =>
   `e30.${Buffer.from(JSON.stringify({ exp: expiresAt / 1000 })).toString("base64url")}.sig`;
 
@@ -142,8 +147,11 @@ suite("Provider CLI token: cache", () => {
     calls = 0;
   });
 
+  const refresh = () =>
+    getProviderCliToken(GITHUB_CLI, target, { read, refresh: true });
+
   test("asks gh once, then answers from the cache", async () => {
-    answers = [{ token: "gho_first", expiresAt: null, reason: null }];
+    answers = [found("gho_first")];
     assert.strictEqual(
       (await getProviderCliToken(GITHUB_CLI, target, { read })).token,
       "gho_first",
@@ -156,15 +164,9 @@ suite("Provider CLI token: cache", () => {
   });
 
   test("asks gh again on refresh, and keeps its new token", async () => {
-    answers = [
-      { token: "gho_first", expiresAt: null, reason: null },
-      { token: "gho_second", expiresAt: null, reason: null },
-    ];
+    answers = [found("gho_first"), found("gho_second")];
     await getProviderCliToken(GITHUB_CLI, target, { read });
-    const refreshed = await getProviderCliToken(GITHUB_CLI, target, {
-      read,
-      refresh: true,
-    });
+    const refreshed = await refresh();
     assert.strictEqual(refreshed.token, "gho_second");
     assert.strictEqual(
       (await getProviderCliToken(GITHUB_CLI, target, { read })).token,
@@ -174,17 +176,11 @@ suite("Provider CLI token: cache", () => {
   });
 
   test("drops the cached token when gh no longer has a login", async () => {
-    answers = [
-      { token: "gho_first", expiresAt: null, reason: null },
-      { token: null, reason: "notLoggedIn" },
-    ];
+    answers = [found("gho_first"), { token: null, reason: "notLoggedIn" }];
     await getProviderCliToken(GITHUB_CLI, target, { read });
-    const refreshed = await getProviderCliToken(GITHUB_CLI, target, {
-      read,
-      refresh: true,
-    });
+    const refreshed = await refresh();
     assert.strictEqual(refreshed.reason, "notLoggedIn");
-    answers = [{ token: "gho_again", expiresAt: null, reason: null }];
+    answers = [found("gho_again")];
     assert.strictEqual(
       (await getProviderCliToken(GITHUB_CLI, target, { read })).token,
       "gho_again",
@@ -192,7 +188,7 @@ suite("Provider CLI token: cache", () => {
   });
 
   test("shares one gh call between concurrent callers", async () => {
-    answers = [{ token: "gho_shared", expiresAt: null, reason: null }];
+    answers = [found("gho_shared")];
     const results = await Promise.all([
       getProviderCliToken(GITHUB_CLI, target, { read }),
       getProviderCliToken(GITHUB_CLI, target, { read }),
@@ -206,10 +202,7 @@ suite("Provider CLI token: cache", () => {
   });
 
   test("forgets the token of a host on disconnection", async () => {
-    answers = [
-      { token: "gho_first", expiresAt: null, reason: null },
-      { token: "gho_second", expiresAt: null, reason: null },
-    ];
+    answers = [found("gho_first"), found("gho_second")];
     await getProviderCliToken(GITHUB_CLI, target, { read });
     forgetProviderCliToken(GITHUB_CLI, target);
     assert.strictEqual(
@@ -309,10 +302,7 @@ suite("GitHub CLI token: client of the GitHub provider", () => {
 
   test("calls the API of the host with the cached token", async () => {
     const refreshes: boolean[] = [];
-    const client = cliClient(
-      [{ token: "gho_valid", expiresAt: null, reason: null }],
-      refreshes,
-    );
+    const client = cliClient([found("gho_valid")], refreshes);
     await client.request("GET /user");
     assert.deepStrictEqual(sentTokens, ["gho_valid"]);
     assert.ok(urls[0].startsWith("https://api.acme.ghe.com/user"));
@@ -322,10 +312,7 @@ suite("GitHub CLI token: client of the GitHub provider", () => {
   test("asks gh again when GitHub refuses the cached token, and sends the request again", async () => {
     const refreshes: boolean[] = [];
     const client = cliClient(
-      [
-        { token: "gho_revoked", expiresAt: null, reason: null },
-        { token: "gho_valid", expiresAt: null, reason: null },
-      ],
+      [found("gho_revoked"), found("gho_valid")],
       refreshes,
     );
     const response = await client.request("GET /user");
@@ -337,10 +324,7 @@ suite("GitHub CLI token: client of the GitHub provider", () => {
   test("gives up when gh has nothing better than the refused token", async () => {
     const refreshes: boolean[] = [];
     const client = cliClient(
-      [
-        { token: "gho_revoked", expiresAt: null, reason: null },
-        { token: "gho_revoked", expiresAt: null, reason: null },
-      ],
+      [found("gho_revoked"), found("gho_revoked")],
       refreshes,
     );
     await assert.rejects(
