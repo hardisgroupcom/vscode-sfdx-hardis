@@ -1,4 +1,5 @@
 import { GitProvider } from "./gitProvider";
+import * as vscode from "vscode";
 import { Gitlab } from "@gitbeaker/rest";
 import type {
   MergeRequestSchemaWithBasicLabels,
@@ -17,6 +18,18 @@ import type { JobTiming, MajorBranchCheck } from "./types";
 import { mapGitLabMergeStatus } from "./utils/mergeStatus";
 import { isMajorBranchCheckName } from "../pipeline/jobKindUtils";
 import { SecretsManager } from "../secretsManager";
+import { GITLAB_CLI } from "./utils/gitlabCli";
+import {
+  forgetProviderCliToken,
+  getCachedProviderCliToken,
+  getProviderCliToken,
+} from "./utils/providerCliToken";
+import {
+  ensureProviderCliLogin,
+  getProviderCliTokenOrWarn,
+  providerCliChoiceLabel,
+  warnNoValidProviderCliLogin,
+} from "./utils/providerCliSetup";
 import { PROVIDER_ENV_VAR_NAMES } from "../envFileCredentials";
 import { CacheManager } from "../cache-manager";
 import { Logger } from "../../logger";
@@ -76,6 +89,10 @@ export class GitProviderGitlab extends GitProvider {
   gitlabProjectPath: string | null = null;
   gitlabProjectId: number | null = null;
   secretTokenIdentifier: string = "";
+  // Connected with the login of the GitLab CLI (glab) rather than with a stored token
+  private usesCli = false;
+  // GitLab refused the token during the last access check
+  private tokenRefused = false;
 
   getCreateTokenOptions(): CreateTokenOption[] {
     if (!this.repoInfo?.host) {
@@ -92,17 +109,37 @@ export class GitProviderGitlab extends GitProvider {
   }
 
   async authenticate(): Promise<boolean | null> {
-    const token = await promptForToken({
-      providerLabel: "GitLab",
-      inputPrompt: t("gitlabEnterPAT"),
-      createTokenOptions: this.getCreateTokenOptions(),
-    });
-    if (token) {
-      await SecretsManager.setSecret(this.secretTokenIdentifier, token);
-      await this.initialize();
-      return this.isActive;
+    const tokenLabel = t("gitAuthToken");
+    const cliLabel = await providerCliChoiceLabel(GITLAB_CLI);
+    const choice = await vscode.window.showInformationMessage(
+      t("gitAuthMethod", { provider: "GitLab" }),
+      {
+        modal: true,
+        detail: t("gitAuthMethodDetail", {
+          cliName: GITLAB_CLI.name,
+          company: GITLAB_CLI.company,
+        }),
+      },
+      cliLabel,
+      tokenLabel,
+    );
+    if (choice === cliLabel) {
+      return (await ensureProviderCliLogin(GITLAB_CLI, this.cliTarget()))
+        ? await this.authenticateWithCli()
+        : null;
     }
-    return null;
+    return choice === tokenLabel ? await this.authenticateWithToken() : null;
+  }
+
+  /**
+   * The token the commands run from the extension get, when the provider is connected with the
+   * GitLab CLI login (collectProviderCredentialEnvVars). Null otherwise.
+   */
+  async getNativeSessionToken(): Promise<string | null> {
+    if (!this.isActive || !this.usesCli) {
+      return null;
+    }
+    return (await getProviderCliToken(GITLAB_CLI, this.cliTarget())).token;
   }
 
   async disconnect(): Promise<void> {
@@ -123,6 +160,14 @@ export class GitProviderGitlab extends GitProvider {
         // Ignore if secret doesn't exist
       }
     }
+
+    await SecretsManager.deleteSecret(this.hostKey + "_GITLAB_CLI_AUTH").catch(
+      () => {},
+    );
+    if (this.repoInfo?.host) {
+      forgetProviderCliToken(GITLAB_CLI, this.cliTarget());
+    }
+    this.usesCli = false;
 
     // Drop the cached project id (computed from host + path, both still set here)
     // so a future reconnect re-validates instead of trusting a stale entry.
@@ -154,20 +199,32 @@ export class GitProviderGitlab extends GitProvider {
     // Check if we have info to connect to Gitlab using Gitbeaker
     this.isActive = false;
     this.secretTokenIdentifier = this.hostKey + "_TOKEN";
-    const resolvedToken = await SecretsManager.resolveSecret(
-      this.secretTokenIdentifier,
-      PROVIDER_ENV_VAR_NAMES.gitlabToken,
-    );
-    const gitlabToken = resolvedToken?.value;
+    this.usesCli = !!(await SecretsManager.getSecret(
+      this.hostKey + "_GITLAB_CLI_AUTH",
+    ));
+    const resolvedToken = this.usesCli
+      ? undefined
+      : await SecretsManager.resolveSecret(
+          this.secretTokenIdentifier,
+          PROVIDER_ENV_VAR_NAMES.gitlabToken,
+        );
+    const gitlabToken =
+      this.usesCli && this.repoInfo?.host
+        ? await getProviderCliTokenOrWarn(GITLAB_CLI, this.cliTarget(), () =>
+            this.authenticateWithCli(),
+          )
+        : resolvedToken?.value;
     if (gitlabToken && this.repoInfo?.host && this.repoInfo?.remoteUrl) {
       const host =
         this.repoInfo.host === "gitlab.com"
           ? "https://gitlab.com"
           : `https://${this.repoInfo.host}`;
-      this.gitlabClient = new Gitlab({
-        host: host,
-        token: gitlabToken,
-      });
+      this.gitlabClient = this.usesCli
+        ? this.createCliClient(host)
+        : new Gitlab({
+            host: host,
+            token: gitlabToken,
+          });
       // Extract project path from current git remote url, supporting nested groups
       // Examples:
       // - https://gitlab.com/group/project.git => group/project
@@ -198,7 +255,11 @@ export class GitProviderGitlab extends GitProvider {
           `Could not extract GitLab project path from remote URL: ${this.repoInfo.remoteUrl}`,
         );
       }
-      if (!this.isActive) {
+      if (!this.isActive && this.usesCli && this.tokenRefused) {
+        void warnNoValidProviderCliLogin(GITLAB_CLI, this.cliTarget(), () =>
+          this.authenticateWithCli(),
+        );
+      } else if (!this.isActive) {
         await showAuthFailureGuidance({
           providerName: "GitLab",
           guidance: t("gitlabAuthInfo"),
@@ -210,6 +271,78 @@ export class GitProviderGitlab extends GitProvider {
         });
       }
     }
+  }
+
+  private async authenticateWithCli(): Promise<boolean> {
+    // Only the choice is stored, the token stays in glab
+    await SecretsManager.setSecret(this.hostKey + "_GITLAB_CLI_AUTH", "true");
+    await SecretsManager.deleteSecret(this.hostKey + "_TOKEN").catch(() => {});
+    await this.initialize();
+    return this.isActive;
+  }
+
+  private async authenticateWithToken(): Promise<boolean | null> {
+    const token = await promptForToken({
+      providerLabel: "GitLab",
+      inputPrompt: t("gitlabEnterPAT"),
+      createTokenOptions: this.getCreateTokenOptions(),
+    });
+    if (!token) {
+      return null;
+    }
+    await SecretsManager.setSecret(this.secretTokenIdentifier, token);
+    await SecretsManager.deleteSecret(this.hostKey + "_GITLAB_CLI_AUTH").catch(
+      () => {},
+    );
+    await this.initialize();
+    return this.isActive;
+  }
+
+  /**
+   * GitLab client authenticated with the glab login. The token of a browser login is only accepted
+   * as a Bearer token, like a personal access token can be. It expires: the current one is asked
+   * for at each call. When GitLab refuses it (401: revoked, or glab logged in again since), glab is
+   * asked again once and the request is sent again with the new token.
+   */
+  private createCliClient(host: string): InstanceType<typeof Gitlab> {
+    const client = new Gitlab({
+      host: host,
+      oauthToken: async () =>
+        (await getProviderCliToken(GITLAB_CLI, this.cliTarget())).token || "",
+    });
+    for (const resource of Object.values(client) as any[]) {
+      const requester = resource?.requester;
+      for (const method of ["get", "post", "put", "patch", "delete"]) {
+        const send = requester?.[method];
+        if (!send) {
+          continue;
+        }
+        requester[method] = async (...args: unknown[]) => {
+          const used = getCachedProviderCliToken(GITLAB_CLI, this.cliTarget());
+          try {
+            return await send(...args);
+          } catch (e) {
+            if (httpStatusOf(e) !== 401) {
+              throw e;
+            }
+            const { token } = await getProviderCliToken(
+              GITLAB_CLI,
+              this.cliTarget(),
+              { refresh: true },
+            );
+            if (!token || token === used) {
+              throw e;
+            }
+            return await send(...args);
+          }
+        };
+      }
+    }
+    return client;
+  }
+
+  private cliTarget(): { host: string } {
+    return { host: this.repoInfo?.host || "gitlab.com" };
   }
 
   // Cache key for the (stable) GitLab project id, scoped to host + project path.
@@ -228,6 +361,7 @@ export class GitProviderGitlab extends GitProvider {
     if (!this.gitlabClient || !this.gitlabProjectPath) {
       return false;
     }
+    this.tokenRefused = false;
     const cacheKey = this.gitlabProjectIdCacheKey();
     const cachedProjectId = CacheManager.get<number>("orgs", cacheKey);
     const PROJECT_ID_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
@@ -268,6 +402,9 @@ export class GitProviderGitlab extends GitProvider {
       await this.logApiCall("Projects.show", { caller: "initialize" });
       const currentUser =
         userResult.status === "fulfilled" ? userResult.value : null;
+      this.tokenRefused =
+        userResult.status === "rejected" &&
+        httpStatusOf(userResult.reason) === 401;
       const project =
         projectResult.status === "fulfilled" ? projectResult.value : null;
       if (!currentUser || !currentUser.id) {
@@ -288,6 +425,7 @@ export class GitProviderGitlab extends GitProvider {
       await CacheManager.set("orgs", cacheKey, project.id, PROJECT_ID_TTL_MS);
       return true;
     } catch (err) {
+      this.tokenRefused = httpStatusOf(err) === 401;
       Logger.log(`Gitlab access check failed: ${String(err)}`);
       return false;
     }
@@ -662,7 +800,8 @@ export class GitProviderGitlab extends GitProvider {
 
     const relevantMRs = allMergedMRs.filter((mr) => {
       const mergeCommitSha = (mr.mergeCommitSha || mr.merge_commit_sha) as
-        string | undefined;
+        | string
+        | undefined;
       if (mergeCommitSha && commitSHAs.has(mergeCommitSha)) {
         return true;
       }
