@@ -151,7 +151,8 @@
   color: var(--slds-g-color-neutral-base-40);
 }
 
-/* Who, when and where: as many columns as the width allows */
+/* Who, when and where: on the side, or below in a narrow panel, in as many columns as the width
+   allows */
 .dev-org-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
@@ -166,6 +167,20 @@
 
 .dev-org-facts > div {
   min-width: 0;
+}
+
+@media (min-width: 45rem) {
+  .dev-org-view {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 36%);
+  }
+
+  .dev-org-facts {
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    border-top: 0;
+    border-left: 1px solid var(--slds-g-color-neutral-base-90);
+  }
 }
 
 .dev-org-fact + .dev-org-fact {
@@ -215,10 +230,10 @@
   white-space: nowrap;
 }
 
-/* Form: the short fields share a line */
+/* Form: the short fields share a line, two at most */
 .dev-org-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(16rem, 40%), 1fr));
   gap: 0.9rem 1.25rem;
   padding: 1rem;
 }

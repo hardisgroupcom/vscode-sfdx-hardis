@@ -542,7 +542,7 @@ suite("DevOps Pipeline diagram UI tests", function () {
     await closeWindow();
   });
 
-  test("the window of an org starts with what it misses, oldest first, then who and when", async function () {
+  test("the window of an org shows what it misses, oldest first, with who and when on the side", async function () {
     await clickAction("devOrg", "devAlpha");
     await windowText();
     const { data } = await keptMessage("getDevOrgConnection");
@@ -560,7 +560,7 @@ suite("DevOps Pipeline diagram UI tests", function () {
         const one = (selector) => deepAll(modal, selector)[0];
         const box = (selector) => {
           const rect = one(selector).getBoundingClientRect();
-          return { top: rect.top, bottom: rect.bottom };
+          return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
         };
         const content = one(".dev-org-content");
         return {
@@ -569,10 +569,10 @@ suite("DevOps Pipeline diagram UI tests", function () {
           people: deepAll(modal, ".dev-org-person-text").map((person) =>
             [...person.children].map((text) => text.textContent.trim()).join(" ")),
           disabled: deepAll(modal, ".dev-org-callout lightning-button").map((button) => button.disabled),
-          order: [box(".dev-org-callout"), box(".dev-org-road"), box(".dev-org-facts")],
-          factsWidth: one(".dev-org-facts").clientWidth,
-          columns: new Set([...one(".dev-org-facts").children].map((column) =>
-            Math.round(column.getBoundingClientRect().left))).size,
+          calloutBox: box(".dev-org-callout"),
+          roadBox: box(".dev-org-road"),
+          factsBox: box(".dev-org-facts"),
+          onTheSide: page.matchMedia("(min-width: 45rem)").matches,
           overflow: content.scrollWidth - content.clientWidth,
         };`);
     const shown = await waitFor(
@@ -594,14 +594,15 @@ suite("DevOps Pipeline diagram UI tests", function () {
       "Jane Doe jane.doe@mycompany.com",
       "Tom Lee tom.lee@mycompany.com",
     ]);
-    for (const index of [1, 2]) {
-      assert.ok(shown.order[index].top >= shown.order[index - 1].bottom);
+    const { calloutBox, roadBox, factsBox } = shown;
+    assert.ok(roadBox.top >= calloutBox.bottom);
+    // Below in a narrow panel
+    if (shown.onTheSide) {
+      assert.ok(factsBox.left >= calloutBox.right, "on the side");
+      assert.ok(factsBox.top <= calloutBox.top, "from the top");
+    } else {
+      assert.ok(factsBox.top >= roadBox.bottom, "below");
     }
-    // On top of each other in a narrow window
-    assert.ok(
-      shown.columns >= (shown.factsWidth > 550 ? 2 : 1),
-      `${shown.columns} column(s) of facts in ${shown.factsWidth}px`,
-    );
     assert.ok(shown.overflow <= 1, "nothing is wider than the window");
 
     await inPipeline(

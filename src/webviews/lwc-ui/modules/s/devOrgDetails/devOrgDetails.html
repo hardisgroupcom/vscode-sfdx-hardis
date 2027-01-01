@@ -5,7 +5,7 @@
       tabindex="-1"
       aria-modal="true"
       aria-labelledby="dev-org-details-heading"
-      class="slds-modal slds-fade-in-open slds-modal_medium"
+      class="slds-modal slds-fade-in-open slds-modal_large"
     >
       <div class="slds-modal__container">
         <div class="modal-accent-strip"></div>
@@ -73,139 +73,141 @@
         </header>
 
         <div class="slds-modal__content dev-org-content">
-          <!-- What the org misses, with the button that brings it, then who and when -->
+          <!-- What the org misses, with the button that brings it, then who and when on the side -->
           <template if:true={isViewMode}>
-            <div class="dev-org-main">
-              <div class={calloutClass}>
-                <div class="dev-org-callout-text">
-                  <div class="dev-org-callout-title">{calloutTitle}</div>
-                  <div>{calloutText}</div>
+            <div class="dev-org-view">
+              <div class="dev-org-main">
+                <div class={calloutClass}>
+                  <div class="dev-org-callout-text">
+                    <div class="dev-org-callout-title">{calloutTitle}</div>
+                    <div>{calloutText}</div>
+                  </div>
+                  <template if:true={behindNotComputed}>
+                    <lightning-button
+                      variant="neutral"
+                      label={refreshLabel}
+                      title={i18n.devOrgRefreshTitle}
+                      icon-name="utility:refresh"
+                      disabled={refreshing}
+                      onclick={handleRefresh}
+                    ></lightning-button>
+                  </template>
+                  <!-- The tooltip sits on a wrapper: a disabled button shows none of its own -->
+                  <span title={backpromoteTitle}>
+                    <lightning-button
+                      variant="neutral"
+                      class={backpromoteClass}
+                      label={i18n.devOrgBackpromote}
+                      icon-name="utility:download"
+                      disabled={backpromoteDisabled}
+                      onclick={handleBackpromote}
+                    ></lightning-button>
+                  </span>
                 </div>
-                <template if:true={behindNotComputed}>
-                  <lightning-button
-                    variant="neutral"
-                    label={refreshLabel}
-                    title={i18n.devOrgRefreshTitle}
-                    icon-name="utility:refresh"
-                    disabled={refreshing}
-                    onclick={handleRefresh}
-                  ></lightning-button>
+                <template if:false={behindNotComputed}>
+                  <p class="dev-org-listed">
+                    {computedAtLabel}
+                    <button type="button" class="hardis-textlink" title={i18n.devOrgRefreshTitle} disabled={refreshing} onclick={handleRefresh}>{refreshLabel}</button>
+                  </p>
                 </template>
-                <!-- The tooltip sits on a wrapper: a disabled button shows none of its own -->
-                <span title={backpromoteTitle}>
-                  <lightning-button
-                    variant="neutral"
-                    class={backpromoteClass}
-                    label={i18n.devOrgBackpromote}
-                    icon-name="utility:download"
-                    disabled={backpromoteDisabled}
-                    onclick={handleBackpromote}
-                  ></lightning-button>
-                </span>
-              </div>
-              <template if:false={behindNotComputed}>
-                <p class="dev-org-listed">
-                  {computedAtLabel}
-                  <button type="button" class="hardis-textlink" title={i18n.devOrgRefreshTitle} disabled={refreshing} onclick={handleRefresh}>{refreshLabel}</button>
-                </p>
-              </template>
 
-              <!-- From the last backpromote to today, oldest first -->
-              <template if:true={hasMissingPullRequests}>
-                <ol class="dev-org-road">
-                  <li class="start">
-                    <div class="dev-org-road-date">{roadStartDate}</div>
-                    <div>{roadStartLabel}</div>
-                  </li>
-                  <template if:true={showCutOff}>
-                    <li class="more">{i18n.devOrgBehindCutOff}</li>
-                  </template>
-                  <template if:true={hiddenMissingCount}>
-                    <li class="more">
-                      <button type="button" class="hardis-textlink" onclick={handleShowAllMissing}>{hiddenMissingLabel}</button>
+                <!-- From the last backpromote to today, oldest first -->
+                <template if:true={hasMissingPullRequests}>
+                  <ol class="dev-org-road">
+                    <li class="start">
+                      <div class="dev-org-road-date">{roadStartDate}</div>
+                      <div>{roadStartLabel}</div>
                     </li>
-                  </template>
-                  <template for:each={roadPullRequests} for:item="pullRequest">
-                    <li key={pullRequest.key}>
-                      <div class="dev-org-road-date">{pullRequest.mergedDate}</div>
-                      <div class="dev-org-pr-head">
-                        <template if:true={pullRequest.url}>
-                          <a href="#" class="hardis-textlink dev-org-link" data-url={pullRequest.url} title={pullRequest.label} onclick={handleOpenUrl}>{pullRequest.label}</a>
-                        </template>
-                        <template if:false={pullRequest.url}>
-                          <span>{pullRequest.label}</span>
-                        </template>
-                        <template if:true={pullRequest.vehicle}>
-                          <span class="hardis-pill hardis-status-unknown">{i18n.devOrgVehicleBadge}</span>
-                        </template>
-                      </div>
-                      <template if:true={pullRequest.hasCarried}>
-                        <ul class="dev-org-carried-list">
-                          <template for:each={pullRequest.carried} for:item="carried">
-                            <li key={carried.key}>
-                              <template if:true={carried.url}>
-                                <a href="#" class="hardis-textlink dev-org-link" data-url={carried.url} title={carried.label} onclick={handleOpenUrl}>{carried.label}</a>
-                              </template>
-                              <template if:false={carried.url}>
-                                <span>{carried.label}</span>
-                              </template>
-                            </li>
+                    <template if:true={showCutOff}>
+                      <li class="more">{i18n.devOrgBehindCutOff}</li>
+                    </template>
+                    <template if:true={hiddenMissingCount}>
+                      <li class="more">
+                        <button type="button" class="hardis-textlink" onclick={handleShowAllMissing}>{hiddenMissingLabel}</button>
+                      </li>
+                    </template>
+                    <template for:each={roadPullRequests} for:item="pullRequest">
+                      <li key={pullRequest.key}>
+                        <div class="dev-org-road-date">{pullRequest.mergedDate}</div>
+                        <div class="dev-org-pr-head">
+                          <template if:true={pullRequest.url}>
+                            <a href="#" class="hardis-textlink dev-org-link" data-url={pullRequest.url} title={pullRequest.label} onclick={handleOpenUrl}>{pullRequest.label}</a>
                           </template>
-                        </ul>
-                      </template>
-                      <template if:true={pullRequest.carriedNotComputed}>
-                        <div class="dev-org-carried-list muted">{i18n.devOrgCarriedNotComputed}</div>
-                      </template>
-                    </li>
-                  </template>
-                </ol>
-              </template>
-              <template if:true={showCutOffAlone}>
-                <div class="hardis-note warning">{i18n.devOrgBehindCutOff}</div>
-              </template>
-            </div>
+                          <template if:false={pullRequest.url}>
+                            <span>{pullRequest.label}</span>
+                          </template>
+                          <template if:true={pullRequest.vehicle}>
+                            <span class="hardis-pill hardis-status-unknown">{i18n.devOrgVehicleBadge}</span>
+                          </template>
+                        </div>
+                        <template if:true={pullRequest.hasCarried}>
+                          <ul class="dev-org-carried-list">
+                            <template for:each={pullRequest.carried} for:item="carried">
+                              <li key={carried.key}>
+                                <template if:true={carried.url}>
+                                  <a href="#" class="hardis-textlink dev-org-link" data-url={carried.url} title={carried.label} onclick={handleOpenUrl}>{carried.label}</a>
+                                </template>
+                                <template if:false={carried.url}>
+                                  <span>{carried.label}</span>
+                                </template>
+                              </li>
+                            </template>
+                          </ul>
+                        </template>
+                        <template if:true={pullRequest.carriedNotComputed}>
+                          <div class="dev-org-carried-list muted">{i18n.devOrgCarriedNotComputed}</div>
+                        </template>
+                      </li>
+                    </template>
+                  </ol>
+                </template>
+                <template if:true={showCutOffAlone}>
+                  <div class="hardis-note warning">{i18n.devOrgBehindCutOff}</div>
+                </template>
+              </div>
 
-            <div class="dev-org-facts">
-              <div>
-                <template for:each={peopleGroups} for:item="group">
-                  <div key={group.key} class="dev-org-fact">
-                    <h3 class="dev-org-fact-title">{group.title}</h3>
-                    <template for:each={group.people} for:item="person">
-                      <div key={person.key} class="dev-org-person">
-                        <span class={person.avatarClass} data-initials={person.initials} aria-hidden="true"></span>
-                        <span class="dev-org-person-text">
-                          <template if:true={person.name}><span class="dev-org-person-name">{person.name}</span></template>
-                          <span class={person.emailClass}>{person.email}</span>
-                        </span>
-                      </div>
-                    </template>
-                    <template if:true={group.isEmpty}><span class="muted">{i18n.devOrgNotSet}</span></template>
-                  </div>
-                </template>
-              </div>
-              <div class="dev-org-fact">
-                <h3 class="dev-org-fact-title">{i18n.devOrgActivity}</h3>
-                <dl class="dev-org-dates">
-                  <template for:each={dates} for:item="date">
-                    <div key={date.key}><dt>{date.label}</dt><dd>{date.value}</dd></div>
+              <div class="dev-org-facts">
+                <div>
+                  <template for:each={peopleGroups} for:item="group">
+                    <div key={group.key} class="dev-org-fact">
+                      <h3 class="dev-org-fact-title">{group.title}</h3>
+                      <template for:each={group.people} for:item="person">
+                        <div key={person.key} class="dev-org-person">
+                          <span class={person.avatarClass} data-initials={person.initials} aria-hidden="true"></span>
+                          <span class="dev-org-person-text">
+                            <template if:true={person.name}><span class="dev-org-person-name">{person.name}</span></template>
+                            <span class={person.emailClass}>{person.email}</span>
+                          </span>
+                        </div>
+                      </template>
+                      <template if:true={group.isEmpty}><span class="muted">{i18n.devOrgNotSet}</span></template>
+                    </div>
                   </template>
-                </dl>
-              </div>
-              <div>
-                <template if:true={hasFeatureBranches}>
-                  <div class="dev-org-fact">
-                    <h3 class="dev-org-fact-title">{i18n.devOrgFeatureBranches}</h3>
-                    <template for:each={featureBranches} for:item="branch">
-                      <span key={branch.key} class="hardis-branch-chip" title={branch.title}>{branch.name}</span>
+                </div>
+                <div class="dev-org-fact">
+                  <h3 class="dev-org-fact-title">{i18n.devOrgActivity}</h3>
+                  <dl class="dev-org-dates">
+                    <template for:each={dates} for:item="date">
+                      <div key={date.key}><dt>{date.label}</dt><dd>{date.value}</dd></div>
                     </template>
-                  </div>
-                </template>
-                <template if:true={hasInstanceUrl}>
-                  <div class="dev-org-fact">
-                    <h3 class="dev-org-fact-title">{i18n.devOrgInstanceUrl}</h3>
-                    <a href="#" class="hardis-textlink dev-org-link" data-url={instanceUrl} title={instanceUrl} onclick={handleOpenUrl}>{instanceUrlLabel}</a>
-                  </div>
-                </template>
+                  </dl>
+                </div>
+                <div>
+                  <template if:true={hasFeatureBranches}>
+                    <div class="dev-org-fact">
+                      <h3 class="dev-org-fact-title">{i18n.devOrgFeatureBranches}</h3>
+                      <template for:each={featureBranches} for:item="branch">
+                        <span key={branch.key} class="hardis-branch-chip" title={branch.title}>{branch.name}</span>
+                      </template>
+                    </div>
+                  </template>
+                  <template if:true={hasInstanceUrl}>
+                    <div class="dev-org-fact">
+                      <h3 class="dev-org-fact-title">{i18n.devOrgInstanceUrl}</h3>
+                      <a href="#" class="hardis-textlink dev-org-link" data-url={instanceUrl} title={instanceUrl} onclick={handleOpenUrl}>{instanceUrlLabel}</a>
+                    </div>
+                  </template>
+                </div>
               </div>
             </div>
           </template>
